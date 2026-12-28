@@ -1,0 +1,5 @@
+namespace marrow.drill
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } {
+    marrow.pause_at_commit() ?? 5
+}

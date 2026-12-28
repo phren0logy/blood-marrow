@@ -1,0 +1,55 @@
+namespace marrow
+
+// One accepted transition per row. The request and its complete input
+// deterministically recreate the receipt, draft and consumed version.
+priv fn replay(mut owner: Owner, body: str) fails { bsqlite.Error } {
+    let command = std.json.decode<Command>(body) ?? { fail .Corrupt }
+    if std.json.encode(command) != body { fail .Corrupt }
+    let (_, changed) = transition(mut owner, command) ?? { fail .Corrupt }
+    if !changed { fail .Corrupt }
+}
+
+priv fn recover(mut db: bsqlite.Database) -> Owner needs { std.sys.Fs } fails { bsqlite.Error } {
+    let _ = db.exec("CREATE TABLE IF NOT EXISTS commands (seq INTEGER PRIMARY KEY, body TEXT NOT NULL)")?
+    let log = db.query("SELECT seq, body FROM commands ORDER BY seq")?
+    let owner = Owner {}
+    let expected: i64 = 1
+    for row in log.rows {
+        let .Int(seq) = row.vals[0] else { fail .Corrupt }
+        if seq != expected { fail .Corrupt }
+        let .Text(bytes) = row.vals[1] else { fail .Corrupt }
+        let body = bytes.to_str() ?? { fail .Corrupt }
+        replay(mut owner, body)?
+        expected += 1
+    }
+    owner
+}
+
+priv fn inspect(path: str) -> Owner needs { std.sys.Fs } fails { bsqlite.Error } {
+    let db = bsqlite.Database.open_rw(path)?
+    defer bsqlite.Database.close(move db)
+    recover(mut db)?
+}
+
+// Acquire the write lease before checking the displayed version. Close on
+// any error so failed or uncertain writes are resolved by fresh recovery.
+priv fn stage(mut db: bsqlite.Database, command: Command) -> Reply needs { std.sys.Fs } fails { bsqlite.Error, Rejection } {
+    let _ = db.exec("BEGIN IMMEDIATE")?
+    let owner = recover(mut db)?
+    let (reply, changed) = transition(mut owner, command)?
+    if changed {
+        let params: Vec<bsqlite.OwnedVal> = [.Text(std.bytes.of_str(std.json.encode(command)))]
+        if db.exec_params("INSERT INTO commands(body) VALUES (?)", params.view_of())? != 1 {
+            fail bsqlite.Error.Corrupt
+        }
+    }
+    reply
+}
+
+priv fn transact(path: str, command: Command) -> Reply needs { std.sys.Fs } fails { bsqlite.Error, Rejection } {
+    let db = bsqlite.Database.open_rw(path)?
+    defer bsqlite.Database.close(move db)
+    let reply = stage(mut db, command)?
+    let _ = db.exec("COMMIT")?
+    reply
+}

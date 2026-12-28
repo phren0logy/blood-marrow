@@ -1,0 +1,175 @@
+namespace marrow
+
+@derive(Eq, std.Json)
+priv struct Note {
+    text: str = "",
+    tags: Vec<str> = [],
+    flagged: bool = false,
+}
+
+// A version identifies one immutable editor snapshot within this profile.
+@derive(Copy, Eq, std.Json)
+priv enum Version {
+    Capture { generation: u64 },
+    Pad { id: u64, revision: u64 },
+}
+
+@derive(Eq, std.Json)
+priv struct Buffer {
+    version: Version,
+    note: Note,
+}
+
+@derive(Eq, std.Json)
+priv enum Command {
+    OpenPad,
+    Edit { base: Version, note: Note },
+    Submit { request: u64, displayed: Buffer },
+}
+
+@derive(Copy, Eq, std.Json)
+priv enum Reply {
+    Ready { version: Version },
+    Saved { id: u64 },
+}
+
+@derive(Copy, Eq, std.Json)
+priv enum Rejection { Stale, Empty, ReusedRequest }
+
+@derive(Eq, std.Json)
+priv struct Draft {
+    note: Note,
+    history: Vec<Note> = [],
+}
+
+@derive(Copy, Eq)
+priv struct Receipt {
+    request: u64,
+    version: Version,
+    id: u64,
+}
+
+@derive(Eq)
+priv struct Owner {
+    generation: u64 = 0,
+    stash: Note = Note {},
+    active: Option<u64> = .None,
+    // IDs are one-based positions. Promotion only changes membership.
+    drafts: Vec<Draft> = [],
+    inbox: Vec<u64> = [],
+    receipts: Vec<Receipt> = [],
+}
+
+priv fn capture(owner: Owner) -> Buffer {
+    Buffer { version: .Capture(owner.generation), note: owner.stash.clone() }
+}
+
+priv fn active_pad(owner: Owner) -> Option<Buffer> {
+    let .Some(id) = owner.active else { return .None }
+    let draft = owner.drafts[id - 1]
+    .Some(Buffer { version: .Pad { id, revision: draft.history.len() }, note: draft.note.clone() })
+}
+
+priv fn current(owner: Owner, base: Version) -> bool {
+    match base {
+        .Capture(generation) => generation == owner.generation,
+        .Pad { id, revision } => owner.active == .Some(id) && owner.drafts[id - 1].history.len() == revision,
+    }
+}
+
+priv fn create(mut owner: Owner, note: Note) -> u64 {
+    owner.drafts.push(Draft { note: note.clone() })
+    owner.drafts.len()
+}
+
+priv fn edit(mut owner: Owner, base: Version, note: Note) -> Reply fails { Rejection } {
+    if !current(owner, base) { fail .Stale }
+    match base {
+        .Capture(_) => {
+            owner.stash = note.clone()
+            owner.generation += 1
+            .Ready(.Capture(owner.generation))
+        },
+        .Pad { id, revision } => {
+            let previous = std.mem.replace(mut owner.drafts[id - 1].note, note.clone())
+            owner.drafts[id - 1].history.push(move previous)
+            .Ready(.Pad { id, revision: revision + 1 })
+        },
+    }
+}
+
+// Match the reference Unicode whitespace rule without trimming stored text.
+priv fn empty_submission(text: str, pad: bool) -> bool {
+    let heading = "# Scratchpad"
+    for (offset, ch) in text.char_indices() {
+        if std.text.is_whitespace(ch) { continue }
+        if !pad || !text[offset..text.len()].starts_with(heading) { return false }
+        for tail in text[offset + heading.len()..text.len()].chars() {
+            if !std.text.is_whitespace(tail) { return false }
+        }
+        return true
+    }
+    true
+}
+
+priv fn submit(mut owner: Owner, request: u64, displayed: Buffer) -> Reply fails { Rejection } {
+    let version = displayed.version
+    // Saved drafts are immutable here. Check the complete original input
+    // before consulting the live editor, which may have moved on.
+    for receipt in owner.receipts {
+        if receipt.request == request {
+            if receipt.version != version || owner.drafts[receipt.id - 1].note != displayed.note {
+                fail .ReusedRequest
+            }
+            return .Saved(receipt.id)
+        }
+    }
+    if !current(owner, version) { fail .Stale }
+    let id = match version {
+        .Capture(_) => {
+            if displayed.note != owner.stash { fail .Stale }
+            if empty_submission(displayed.note.text, false) { fail .Empty }
+            let id = create(mut owner, displayed.note)
+            owner.stash = Note {}
+            owner.generation += 1
+            id
+        },
+        .Pad { id, .. } => {
+            if displayed.note != owner.drafts[id - 1].note { fail .Stale }
+            if empty_submission(displayed.note.text, true) { fail .Empty }
+            owner.active = .None
+            id
+        },
+    }
+    owner.inbox.push(id)
+    owner.receipts.push(Receipt { request, version, id })
+    .Saved(id)
+}
+
+priv fn apply(mut owner: Owner, command: Command) -> Reply fails { Rejection } {
+    match command {
+        .OpenPad => {
+            if owner.active.is_none() {
+                let id = create(mut owner, Note { text: "# Scratchpad\n\n" })
+                owner.active = .Some(id)
+            }
+            let .Some(pad) = active_pad(owner) else { fail .Stale }
+            .Ready(pad.version)
+        },
+        .Edit { base, note } => edit(mut owner, base, note)?,
+        .Submit { request, displayed } => submit(mut owner, request, displayed)?,
+    }
+}
+
+// Return a reply for an idempotent command without adding a journal entry.
+priv fn transition(mut owner: Owner, command: Command) -> (Reply, bool) fails { Rejection } {
+    let count = owner.receipts.len()
+    let had_pad = owner.active.is_some()
+    let reply = apply(mut owner, command)?
+    let changed = match command {
+        .OpenPad => !had_pad,
+        .Edit { .. } => true,
+        .Submit { .. } => count != owner.receipts.len(),
+    }
+    (reply, changed)
+}

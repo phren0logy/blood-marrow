@@ -25,10 +25,28 @@ flag through promotion. Renaming the draft cannot break the active pointer.
 Use the [reference behavior](https://github.com/phren0logy/dashtext/blob/032a362ab8c44fcd1c9ed3185945ba9612f884f9/crates/dashtext-core/src/store/scratchpad.rs)
 to settle ambiguities. Keep the stash and active pointer device-local.
 
-**Current evidence** · The executable in `marrow/main.blood` chooses an action
-for each surface and key. Three named tests exercise that decision. The demo
-has no store, input handling, IPC or desktop integration. Its numeric IDs are
-fixtures. No timing or durability claim has been established.
+**Checkpoint** · The [CLI](README.md) runs the owner and recovery paths.
+See [claims](CLAIMS.md) for the proof and Linux kill boundaries. The next
+gate is the isolated editor. Launcher IPC and timing trials remain open.
+
+## Reference review and ownership
+
+[Upstream capture](https://github.com/joshuadavidthomas/dashtext/blob/e2c383a03d42fd0c7965f6da5410eaacfd97a1cf/crates/dashtext/src/capture.rs)
+rejects blank text, removes trailing whitespace on save and stashes text
+separately after creation. [The fork](https://github.com/phren0logy/dashtext/blob/032a362ab8c44fcd1c9ed3185945ba9612f884f9/crates/dashtext/src/capture.rs)
+commits tags and flag with capture, then opens optional system tagging.
+Keep the fork's pad identity and blank-template check. Preserve exact text
+including Markdown line breaks. Defer alternate destinations and shared tags.
+This comparison is source-only.
+
+One transition function handles live writes and replay. One accepted command
+row reconstructs both the receipt and the changed surface. After an uncertain
+commit, discard the connection, reacquire ownership and replay before checking
+the original request. This avoids a separate stash-clear write. It costs a full
+log replay per command and retains prior text. Profile-local draft numbers
+identify immutable saved rows. Before allowing edits or compaction, bind
+receipts to immutable original content independently of the latest draft.
+After local success, retry only the separate tag operation.
 
 ## First implementation sequence
 

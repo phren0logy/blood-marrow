@@ -1,0 +1,116 @@
+namespace marrow
+
+// Only generation 1 can be submitted in this protocol. Both request IDs
+// address that snapshot, even when a later edit is already visible.
+@derive(Copy, Eq, Hash)
+priv enum Phase { Blank, Typed, Saved(u64), Later(u64), Invalid }
+
+@derive(Copy, Eq, Show)
+priv enum Event { Type, Hide, Submit(u64), Next, Restart }
+
+@derive(Copy)
+priv struct Protocol {}
+
+impl verify.Named<Event> for Protocol {
+    fn action_name(_m: Protocol, event: Event) -> str { std.text.show(event) }
+}
+
+impl verify.Model<Phase, Event> for Protocol {
+    fn init(_m: Protocol, mut out: Vec<Phase>) { out.push(.Blank) }
+
+    fn actions(_m: Protocol, _s: Phase, mut out: Vec<Event>) {
+        out.push(.Type)
+        out.push(.Hide)
+        out.push(.Submit(11))
+        out.push(.Submit(12))
+        out.push(.Next)
+        out.push(.Restart)
+    }
+
+    fn step(_m: Protocol, s: Phase, event: Event) -> Option<Phase> {
+        match event {
+            .Type if s is .Blank => .Some(.Typed),
+            .Submit(id) if s is .Typed => .Some(.Saved(id)),
+            .Next => {
+                if s is .Saved(id) { return .Some(.Later(id)) }
+                .Some(s)
+            },
+            _ => .Some(s),
+        }
+    }
+}
+
+priv struct Trial {
+    owner: Owner = Owner {},
+    log: Vec<str> = [],
+}
+
+impl verify.Sut<Phase, Event> for Trial {
+    fn reset(mut t: Trial) { t = Trial {} }
+
+    fn apply(mut t: Trial, event: Event) fails { verify.Refused } {
+        let command: Command = match event {
+            .Type => .Edit { base: .Capture(0), note: Note { text: "first" } },
+            .Hide => {
+                if plan(capture(t.owner), .Escape).is_some() { fail verify.Refused {} }
+                return
+            },
+            .Submit(request) => .Submit {
+                request,
+                displayed: Buffer { version: .Capture(1), note: Note { text: "first" } },
+            },
+            .Next => .Edit { base: .Capture(2), note: Note { text: "next" } },
+            .Restart => {
+                t.owner = Owner {}
+                for body in t.log { replay(mut t.owner, body) ?? { fail verify.Refused {} } }
+                return
+            },
+        }
+        let before = t.observe()
+        let expected: Option<(Reply, bool)> = match event {
+            .Type if before is .Blank => .Some((.Ready(.Capture(1)), true)),
+            .Next if before is .Saved(_) => .Some((.Ready(.Capture(3)), true)),
+            .Submit(request) => match before {
+                .Typed => .Some((.Saved(1), true)),
+                .Saved(id) if id == request => .Some((.Saved(1), false)),
+                .Later(id) if id == request => .Some((.Saved(1), false)),
+                _ => .None,
+            },
+            _ => .None,
+        }
+        let (reply, changed) = transition(mut t.owner, command) catch {
+            Rejection.Stale if expected.is_none() => { return },
+            _ => { fail verify.Refused {} },
+        }
+        if expected != .Some((reply, changed)) { fail verify.Refused {} }
+        if changed { t.log.push(std.json.encode(command)) }
+    }
+
+    fn observe(t: Trial) -> Phase {
+        let o = t.owner
+        if (o == Owner {}) { return .Blank }
+        if (o == Owner { generation: 1, stash: Note { text: "first" } }) { return .Typed }
+        if o.receipts.len() != 1 { return .Invalid }
+        let id = o.receipts[0].request
+        let saved = Owner {
+            generation: 2,
+            inbox: [1],
+            drafts: [Draft { note: Note { text: "first" } }],
+            receipts: [Receipt { request: id, version: .Capture(1), id: 1 }],
+        }
+        if o == saved { return .Saved(id) }
+        if (o == Owner { generation: 3, stash: Note { text: "next" }, ..saved }) { return .Later(id) }
+        .Invalid
+    }
+}
+
+test "exhaust two competing submissions with hide later typing and journal replay" {
+    let spec = verify.spec<Protocol, Phase, Event>(Protocol {})
+    let found = spec.try_explore(verify.ExploreOptions {})
+    found.verdict.assert_proved()
+    assert found.space.is_exhausted()
+    assert found.space.states_len() == 6
+    assert found.space.generated_edges() == 36
+    let trial = Trial {}
+    spec.try_conform(found.space, mut trial, verify.ConformOptions {}).assert_proved()
+}

@@ -1,0 +1,129 @@
+namespace marrow
+
+test "a fresh connection restores the stash pad and original receipt" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-restart")?
+        defer std.r#test.TempDir.close(move dir) ?? ()
+        let path = dir.join("owner.db")?
+        let _ = transact(path, .Edit { base: .Capture(0), note: fixture() })?
+        let _ = transact(path, .OpenPad)?
+        let _ = transact(path, .Edit { base: .Pad { id: 1, revision: 0 }, note: Note { text: "# Finch" } })?
+        let reopened = inspect(path)?
+        assert capture(reopened) == Buffer { version: .Capture(1), note: fixture() }
+        assert reopened.inbox.is_empty()
+        assert reopened.active == .Some(1)
+        let save = Command.Submit { request: 81, displayed: capture(reopened) }
+        assert transact(path, save)? == .Saved(2)
+        let _ = transact(path, .Edit { base: .Capture(2), note: Note { text: "next" } })?
+        assert transact(path, save)? == .Saved(2)
+        let after = inspect(path)?
+        assert after.inbox == [2]
+        assert after.stash.text == "next"
+        assert after.drafts[1].note == fixture()
+        assert after.drafts[0].note.text == "# Finch"
+    }
+}
+
+@target(os: "linux")
+@timeout(ms: 120000)
+test "terminate a locked writer before commit and after commit before reply" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-kill")?
+        defer std.r#test.TempDir.close(move dir) ?? ()
+        let binary = dir.join("writer")?
+        let build = std.sys.command("blood")
+        build.args = ["--db", dir.join("build-store")?, "build", "--dev", "marrow.drill.main", "-o", binary.clone()]
+        build.stderr = .Inherit
+        build.timeout_ns = 90000000000
+        let _ = std.sys.Process.run(build)?
+        for phase in ["before", "after"] {
+            let profile = dir.join(phase)?
+            let path = std.path.join(profile, "marrow-drill.db")
+            let _ = transact(path, .OpenPad)?
+            let _ = transact(path, .Edit { base: .Pad { id: 1, revision: 0 }, note: fixture() })?
+            let retry = Command.Submit {
+                request: 94,
+                displayed: Buffer { version: .Pad { id: 1, revision: 1 }, note: fixture() },
+            }
+            let cmd = std.sys.command(binary)
+            cmd.args = [phase.clone()]
+            cmd.cwd = profile.clone()
+            {
+                let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+                defer std.sys.IoChild.abort(move child)
+                let signal = std.bytes.Bytes.new()
+                assert child.read_stdout_within(mut signal, 5000000000)? == 1
+                assert signal.to_str()? == "!"
+                assert child.try_wait()?.is_none()
+                if phase == "before" {
+                    assert (try inspect(path)).err() == .Some(.Busy)
+                    assert try {
+                        let _ = transact(path, retry)?
+                        false
+                    } catch { bsqlite.Error.Busy => true, _ => ? }
+                }
+                std.sys.Process.kill(child.pid().to_u64(), std.sys.SIGKILL)?
+                assert child.wait_within(5000000000)? == .Some(.Signal(9))
+            }
+            let recovered = inspect(path)?
+            assert recovered.drafts.len() == 1
+            assert recovered.drafts[0].note == fixture()
+            assert recovered.drafts[0].history == [Note { text: "# Scratchpad\n\n" }]
+            if phase == "before" {
+                assert recovered.active == .Some(1)
+                assert recovered.inbox.is_empty()
+                assert recovered.receipts.is_empty()
+            } else {
+                assert recovered.active.is_none()
+                assert recovered.inbox == [1]
+                assert recovered.receipts.len() == 1
+            }
+            assert transact(path, retry)? == .Saved(1)
+            let final_state = inspect(path)?
+            assert final_state.inbox == [1]
+            assert final_state.active.is_none()
+            assert final_state.receipts.len() == 1
+        }
+    }
+}
+
+test "a malformed journal row blocks new commands instead of resetting the owner" {
+    provide { std.sys.MemFs } {
+        let path = "/lab/owner.db"
+        let _ = transact(path, .OpenPad)?
+        {
+            let db = bsqlite.Database.open_rw(path)?
+            defer bsqlite.Database.close(move db)
+            let _ = db.exec("INSERT INTO commands(body) VALUES ('broken')")?
+        }
+        assert (try inspect(path)).err() == .Some(.Corrupt)
+        assert try { let _ = transact(path, .OpenPad)?; false } catch { bsqlite.Error.Corrupt => true, _ => ? }
+        let db = bsqlite.Database.open_rw(path)?
+        defer bsqlite.Database.close(move db)
+        assert db.query("SELECT * FROM commands")?.rows.len() == 2
+    }
+}
+
+test "after a lost reply reopen under the write lock before retrying against a newer pad" {
+    provide { std.sys.MemFs } {
+        let path = "/profile/owner.db"
+        let _ = transact(path, .OpenPad)?
+        let version = Version.Pad { id: 1, revision: 0 }
+        let _ = transact(path, .Edit { base: version, note: fixture() })?
+        let saved = Buffer { version: .Pad { id: 1, revision: 1 }, note: fixture() }
+        let promote = Command.Submit { request: 6, displayed: saved.clone() }
+        let _ = transact(path, promote)?
+        let _ = transact(path, .OpenPad)?
+        let _ = transact(path, .Edit { base: .Pad { id: 2, revision: 0 }, note: Note { text: "new pad" } })?
+        let newer = inspect(path)?
+        assert transact(path, promote)? == .Saved(1)
+        assert try {
+            let _ = transact(path, .Submit { request: 7, displayed: saved })?
+            false
+        } catch { Rejection.Stale => true, _ => ? }
+        assert inspect(path)? == newer
+        assert newer.active == .Some(2)
+        assert newer.inbox == [1]
+        assert newer.drafts[1].note.text == "new pad"
+    }
+}

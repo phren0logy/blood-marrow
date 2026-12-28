@@ -1,0 +1,12 @@
+namespace marrow
+
+@derive(Copy)
+priv enum Key { Escape, CtrlEnter { request: u64 } }
+
+// Hiding is local. It never writes an older buffer back over the owner.
+priv fn plan(displayed: Buffer, key: Key) -> Option<Command> {
+    match key {
+        .Escape => .None,
+        .CtrlEnter(request) => .Some(.Submit { request, displayed: displayed.clone() }),
+    }
+}

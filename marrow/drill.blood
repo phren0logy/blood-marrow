@@ -1,0 +1,19 @@
+namespace marrow
+
+// Test child. The parent supplies a disposable working directory, then
+// terminates us while stdin is still open, without a submission reply.
+pub fn pause_at_commit() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } fails { bsqlite.Error, Rejection, std.sys.IoError } {
+    let args = std.os.args()
+    if args != ["before"] && args != ["after"] { return 2 }
+    if !std.sys.Fs.exists("marrow-drill.db")? { return 2 }
+    let db = bsqlite.Database.open_rw("marrow-drill.db")?
+    defer bsqlite.Database.close(move db)
+    let o = recover(mut db)?
+    let .Some(pad) = active_pad(o) else { return 3 }
+    let _ = stage(mut db, .Submit { request: 94, displayed: pad })?
+    if args == ["after"] { let _ = db.exec("COMMIT")? }
+    std.sys.Stdio.write_out("!")?
+    let input = std.bytes.Bytes.new()
+    let _ = std.sys.Stdio.read_in(mut input)?
+    1
+}
