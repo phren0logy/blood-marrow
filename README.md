@@ -9,6 +9,9 @@ and [our fork](https://github.com/phren0logy/dashtext).
 handle Ctrl+Enter. The tests also cover Escape. The demo uses invented IDs,
 opens no windows and saves no data.
 
+See [How the phren0logy Blood projects fit together](docs/blood-ecosystem.md)
+for independent uses and planned integrations.
+
 ## Run the demo
 
 Use Blood 0.0.26 and a compatible Clang 16+ driver. Blood warns about a
