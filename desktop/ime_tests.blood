@@ -1,0 +1,136 @@
+namespace desktop
+
+// Minimal input-method-v2 client for the private Sway socket. Object IDs
+// 1 display, 2 registry, 3 sync, 4 seat, 5 manager, 6 input method.
+priv fn wire_string(mut body: std.bytes.Bytes, text: str) {
+    body.push_u32_le((text.len() + 1).to_u32())
+    body.push_str(text)
+    body.push_byte(0)
+    while body.len() % 4 != 0 { body.push_byte(0) }
+}
+
+priv fn request(fd: std.os.Fd, id: u32, opcode: u32, body: std.bytes.Bytes)
+    needs { std.sys.Net } fails { std.sys.IoError } {
+    let msg = std.bytes.Bytes.new()
+    msg.push_u32_le(id)
+    msg.push_u32_le((body.len() + 8).to_u32() * 65536 + opcode)
+    msg.push_bytes(body.view_of())
+    std.sys.Net.send(fd, msg.view_of())?
+}
+
+priv fn word(fd: std.os.Fd, id: u32, opcode: u32, value: u32)
+    needs { std.sys.Net } fails { std.sys.IoError } {
+    let body = std.bytes.Bytes.new()
+    body.push_u32_le(value)
+    request(fd, id, opcode, body)?
+}
+
+priv fn receive(fd: std.os.Fd, mut bytes: std.bytes.Bytes, size: u64) -> bool
+    needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
+    for _ in 0..500 {
+        if bytes.len() == size { return true }
+        if std.sys.Net.readable(fd)? == 0 {
+            std.sys.Clock.sleep(std.time.millis(5))
+            continue
+        }
+        if std.sys.Net.recv_upto(fd, mut bytes, size - bytes.len())? == 0 { return false }
+    }
+    false
+}
+
+priv fn activate(fd: std.os.Fd, bind_globals: bool) -> u32 needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
+    if bind_globals {
+        word(fd, 1, 1, 2)?
+        word(fd, 1, 0, 3)?
+    }
+    let active = false
+    let serial: u32 = 0
+    let seat = std.bytes.Bytes.new()
+    let manager = std.bytes.Bytes.new()
+    for _ in 0..256 {
+        let header = std.bytes.Bytes.new()
+        if !receive(fd, mut header, 8)? { return 0 }
+        let h = std.bytes.Reader.new(header.view_of())
+        let id = h.u32_le() ?? { return 0 }
+        let opcode = h.u16_le() ?? { return 0 }
+        let size = (h.u16_le() ?? 0).to_u64()
+        let payload = std.bytes.Bytes.new()
+        if size < 8 || !receive(fd, mut payload, size - 8)? { return 0 }
+        if id == 2 && opcode == 0 {
+            let r = std.bytes.Reader.new(payload.view_of())
+            let global = r.u32_le() ?? { return 0 }
+            let len = (r.u32_le() ?? 0).to_u64()
+            if len < 1 || len > payload.len() - 8 { return 0 }
+            let name = std.bytes.Bytes.new()
+            name.push_bytes(payload.view_range(8, 7 + len))
+            let iface = name.to_str() ?? ""
+            if iface != "wl_seat" && iface != "zwp_input_method_manager_v2" { continue }
+            let bind = std.bytes.Bytes.new()
+            bind.push_u32_le(global)
+            wire_string(mut bind, iface)
+            bind.push_u32_le(1)
+            bind.push_u32_le(if iface == "wl_seat" { 4u32 } else { 5u32 })
+            if iface == "wl_seat" { seat = move bind } else { manager = move bind }
+        } else if id == 3 {
+            if seat.len() == 0 || manager.len() == 0 { return 0 }
+            request(fd, 2, 0, seat)?
+            request(fd, 2, 0, manager)?
+            let body = std.bytes.Bytes.new()
+            body.push_u32_le(4)
+            body.push_u32_le(6)
+            request(fd, 5, 0, body)?
+            return 1
+        } else if id == 6 {
+            if opcode == 0 { active = true }
+            if opcode == 1 { active = false }
+            if opcode == 5 {
+                serial += 1
+                if active { return serial }
+            }
+            if opcode == 6 { return 0 }
+        } else if id == 1 && opcode == 0 { return 0 }
+    }
+    0
+}
+
+priv fn compose(fd: std.os.Fd, serial: u32, text: str, commit: bool)
+    needs { std.sys.Net } fails { std.sys.IoError } {
+    let body = std.bytes.Bytes.new()
+    wire_string(mut body, text)
+    if !commit {
+        body.push_u32_le(text.len().to_u32())
+        body.push_u32_le(text.len().to_u32())
+    }
+    request(fd, 6, if commit { 0u32 } else { 1u32 }, body)?
+    word(fd, 6, 3, serial)?
+}
+
+priv fn composition_trial(dir: str, display: str, ipc: str, binary: str, cli: str) -> bool
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Unix, std.sys.Net }
+    fails { std.sys.IoError, std.sys.Nonzero } {
+    let profile = "$dir/ime"
+    let _ = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "init"]))?
+    let fd = std.sys.Unix.connect("$dir/$display")?
+    defer std.sys.Net.close_quiet(move fd)
+    if activate(fd, true)? == 0 { std.sys.Stdio.eprintln("no input manager"); return false }
+    let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--resident"]))?
+    defer std.sys.IoChild.abort(move app)
+    if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? || !expect_line(mut app, "focused\n")? { return false }
+    let serial = activate(fd, false)?
+    if serial == 0 { std.sys.Stdio.eprintln("input method inactive"); return false }
+    for commit in [false, true] {
+        compose(fd, serial, "かな", false)?
+        if !expect_line(mut app, "composing\n")? { std.sys.Stdio.eprintln("no preedit"); return false }
+        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Escape", "-M", "ctrl", "-k", "Return", "-m", "ctrl"]))?
+        let .Some(s) = marrow.open_session(profile, false) else { return false }
+        if s.text() != "" { return false }
+        compose(fd, serial, if commit { "仮名" } else { "" }, commit)?
+        if !expect_line(mut app, "ready\n")? { std.sys.Stdio.eprintln("composition still pending"); return false }
+    }
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Escape"]))?
+    if !expect_line(mut app, "hidden\n")? { return false }
+    app.close_stdin()
+    let .Some(s) = marrow.open_session(profile, false) else { return false }
+    let status = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "status"]))?
+    s.text() == "仮名" && status.stdout.ends_with("\"inbox\":[]}\n") && app.wait_within(5000000000)? == .Some(.Code(0))
+}

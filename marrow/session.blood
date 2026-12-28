@@ -41,6 +41,16 @@ pub fn Session.keep_later(mut s: Session, text: str) -> Outcome needs { std.sys.
 
 pub fn Session.text(s: Session) -> str { s.state.visible.text.clone() }
 
+// A hidden capture may have been edited or submitted by another process.
+pub fn Session.reopen(mut s: Session) -> bool needs { std.sys.Fs } {
+    if !s.state.closed || !(s.state.intent is .Some(.Hide)) ||
+        !(s.state.acknowledged.version is .Capture(_)) { return false }
+    let owner = inspect(s.path) ?? { return false }
+    if owner.account != s.account { return false }
+    s.state = editor(capture(owner))
+    true
+}
+
 pub fn Session.sync(mut s: Session, text: str, gesture: Gesture) -> Outcome needs { std.sys.Fs, std.sys.Random } {
     if s.state.closed { return .Failed }
     if !(gesture is .Retry) { s.state.visible.text = text.clone() }

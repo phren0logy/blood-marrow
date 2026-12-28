@@ -4,15 +4,40 @@ namespace marrow
 // terminates us while stdin is still open, without a submission reply.
 pub fn pause_at_commit() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } fails { bsqlite.Error, Rejection, std.sys.IoError } {
     let args = std.os.args()
-    if args != ["before"] && args != ["after"] { return 2 }
-    if !std.sys.Fs.exists("marrow-drill.db")? { return 2 }
-    let db = bsqlite.Database.open_rw("marrow-drill.db")?
+    let path = "marrow-drill.db"
+    let guest = args.len() == 2 && args[0] == "guest" && std.sys.Fs.exists("/marrow-guest")?
+    let phase = if guest { args[1].clone() } else if args.len() == 1 { args[0].clone() } else { return 2 }
+    if guest {
+        let note = Note { text: "lake Δ", tags: ["pond"], flagged: true }
+        if phase == "read-before" || phase == "read-after" {
+            let o = inspect(path)?
+            if o.drafts.len() != 1 || o.drafts[0].note != note || o.drafts[0].history != [plain("")] { return 3 }
+            if phase == "read-before" {
+                if o.active != .Some(1) || !o.inbox.is_empty() || !o.receipts.is_empty() { return 3 }
+            } else if o.active.is_some() || o.inbox != [1] || o.receipts.len() != 1 { return 3 }
+            let displayed = Buffer { version: .Pad { id: 1, revision: 1 }, note }
+            if transact(path, .Submit { request: 94, displayed })? != .Saved(1) { return 3 }
+            let final = inspect(path)?
+            if final.inbox != [1] || final.receipts.len() != 1 || final.active.is_some() { return 3 }
+            std.sys.Stdio.write_out("verified-$phase\n")?
+            let input = std.bytes.Bytes.new()
+            let _ = std.sys.Stdio.read_in(mut input)?
+            return 0
+        }
+        if phase != "before" && phase != "after" { return 2 }
+        initialize(path, "00000000000000000000000000000001")?
+        let _ = transact(path, .OpenPad)?
+        let _ = transact(path, .Edit { base: .Pad { id: 1, revision: 0 }, note })?
+    }
+    if phase != "before" && phase != "after" { return 2 }
+    if !std.sys.Fs.exists(path)? { return 2 }
+    let db = bsqlite.Database.open_rw(path)?
     defer bsqlite.Database.close(move db)
     let o = recover(mut db)?
     let .Some(pad) = active_pad(o) else { return 3 }
     let _ = stage(mut db, .Submit { request: 94, displayed: pad })?
-    if args == ["after"] { let _ = db.exec("COMMIT")? }
-    std.sys.Stdio.write_out("!")?
+    if phase == "after" { let _ = db.exec("COMMIT")? }
+    std.sys.Stdio.write_out(if guest { "cut-$phase\n" } else { "!" })?
     let input = std.bytes.Bytes.new()
     let _ = std.sys.Stdio.read_in(mut input)?
     1

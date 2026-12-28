@@ -1,0 +1,56 @@
+namespace workflow
+
+// Only the disposable ext4 image is attached. No shared host paths or network.
+priv fn boot(kernel: str, disk: str, phase: str, recover: bool) -> bool
+    needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let action = if recover { "read-$phase" } else { phase.clone() }
+    let marker = if recover { "verified-$action" } else { "cut-$action" }
+    let cmd = std.sys.command("/usr/bin/qemu-system-x86_64")
+    cmd.args = ["-nodefaults", "-no-reboot", "-display", "none", "-nic", "none",
+        "-accel", "kvm", "-cpu", "host", "-m", "512", "-serial", "stdio",
+        "-kernel", kernel.clone(), "-drive", "file=$disk,format=raw,if=virtio,cache=none",
+        "-append", "console=ttyS0 quiet root=/dev/vda rw rootfstype=ext4 init=/writer panic=1 -- guest $action"]
+    let options = std.sys.SpawnOptions.piped()
+    options.stderr = .Inherit
+    let vm = std.sys.spawn_io(cmd, options)?
+    defer std.sys.IoChild.abort(move vm)
+    let serial = std.bytes.Bytes.new()
+    while serial.len() < 32768 {
+        if vm.read_stdout_within(mut serial, 10000000000)? == 0 { break }
+        let log = serial.to_str() ?? { continue }
+        if log.contains(marker) && vm.try_wait()?.is_none() {
+            std.sys.Process.kill(vm.pid().to_u64(), std.sys.SIGKILL) ?? { return false }
+            if vm.wait_within(5000000000)? != .Some(.Signal(9)) { return false }
+            std.sys.Stdio.eprintln(marker)
+            return true
+        }
+    }
+    std.sys.Stdio.eprintln(serial.to_str() ?? "invalid serial output")
+    false
+}
+
+priv fn power_trial(kernel: str) -> bool needs { std.sys.Process, std.sys.Fs, std.sys.Env, std.sys.Stdio }
+    fails { std.sys.IoError, std.sys.Nonzero } {
+    let temp = std.r#test.TempDir.with_prefix("marrow-power")?
+    defer std.r#test.TempDir.close_quiet(move temp)
+    let root = temp.join("root")?
+    std.sys.Fs.make_dir_all("$root/lib64")?
+    std.sys.Fs.make_dir_all("$root/usr/lib")?
+    std.sys.Fs.make_dir_all("$root/dev")?
+    std.sys.write_text("$root/marrow-guest", "invented data only")?
+    let _ = std.sys.Fs.copy_file("/usr/lib/ld-linux-x86-64.so.2", "$root/lib64/ld-linux-x86-64.so.2")?
+    for lib in ["libc.so.6", "libm.so.6"] {
+        let _ = std.sys.Fs.copy_file("/usr/lib/$lib", "$root/usr/lib/$lib")?
+    }
+    run(["build", "--dev", "cli.drill.main", "-o", "$root/writer"])?
+    for phase in ["before", "after"] {
+        let disk = temp.join("$phase.img")?
+        if disk.contains(",") { return false }
+        let mk = std.sys.command("/usr/bin/mkfs.ext4")
+        mk.args = ["-q", "-d", root.clone(), disk.clone(), "128M"]
+        mk.stderr = .Inherit
+        let _ = std.sys.Process.run(mk)?
+        if !boot(kernel, disk, phase, false)? || !boot(kernel, disk, phase, true)? { return false }
+    }
+    true
+}

@@ -198,3 +198,66 @@ revision 6 with one local draft and the expected assignment. Escape and
 Foot return passed in both. This samples two delivery schedules and
 does not cover arbitrary repeat intervals. All 27 headless tests ran
 uncached. Lint and CLI build passed. Only tests changed since b0ed551.
+
+## Resident capture, composition and virtual power cuts
+
+Linux x86-64, Blood 0.0.26 (#9278c48e). Git trees for this checkpoint
+are desktop `05c0acea88515a32fe968d818818fe3abeb9a7fc`,
+marrow `7b0f75579ae47ee255d12a7eda65967a50a0da58` and
+workflow `da7596a13f6f7621ec33a457a49ea7cc43dda3b4`.
+All 29 headless tests ran uncached. Check, lint and CLI build passed
+with the Clang 23.1.5 optimizer warning. The separate editor workflow
+passed with Fibril b41b078b91b268f971ca53fd7d49a5a35a5c16c4.
+
+**Guest recovery · observed.** An acknowledged pad must survive a guest
+cut before promotion. A committed promotion must survive a cut before
+reply. Both must accept the same request once on replay. The
+[power drill](workflow/power.blood) booted two disposable 128 MiB ext4
+images on QEMU 11.1.3 with KVM, virtio, cache=none and guest Linux
+7.3.11-1-omarchy. Each first boot created and edited a flagged pad with
+a tag and Unicode text. The host killed QEMU on the [writer's](marrow/drill.blood)
+serial marker once before COMMIT and once after COMMIT. Booting the
+same images recovered the active pad and the Inbox draft respectively,
+with the expected history. Retrying request 94 left one receipt and one
+Inbox ID in each case. This samples two transaction boundaries. The host
+remained powered. Mid-commit loss, volatile hardware caches and physical
+power failure remain unverified.
+
+**Composition · observed.** The [headless example](desktop/document.blood)
+replaced a selected span in one undo step and ignored empty commits.
+Dead-key composition works without the extra input method SDK.
+The pinned UI package alone lacked text-input-v3 bindings. With the
+optional SDK privately mounted, the [Blood input method](desktop/ime_tests.blood)
+registered on Sway before map, cancelled one かな preedit and committed
+仮名 once. Escape and Ctrl+Enter during both preedits left Inbox empty.
+The standard SDK used wayland-scanner 1.26.0 and wayland-protocols
+1.50-1. This does not cover late input method startup, candidate geometry,
+surrounding-text deletion or a third-party IME.
+
+**Keyboard readiness · sampled.** The [private seat](desktop/seat_tests.blood)
+must recover every typed character after readiness. All four desktop tests
+passed with the optional SDK. Sway logged an unavailable wallpaper helper.
+With a keyboard present, 100 fresh profiles passed map, scratchpad reveal,
+recovery, undo, submission and Foot return. Process start to observed map
+was 126.04 ms median and 126.49 ms p95. In a separate process, a keyboard
+attached after map. Waiting for keyboard enter preserved the initial b
+and dead_acute plus e produced é. All 100 subsequent same-process
+hide/reopen cycles retained the first Δ and the full preceding stash.
+Reopen request to observed focus was 1.75 ms median and 2.31 ms p95.
+The two timings have different endpoints. No physical keyboard change,
+typing before enter, undo across hide or durable acknowledgement timing
+claim. [Session tests](marrow/session_tests.blood) cover another writer
+changing the stash and rejection of a replacement account.
+
+**Picker · sampled.** A missing first character must never silently assign
+afé/Δ in place of café/Δ. The [integrated trial](desktop/tagging_tests.blood)
+removed all keyboards after chooser map and checked Sway inputs. All five
+unactivated sequences with Down, repeated Return and Escape cancelled
+at catalogue revision 4. Of five immediate Ctrl+K sequences on replacement
+keyboards, four attached café/Δ and one cancelled. All six ready-seat
+retries attached café/Δ. Each of ten independent stores ended at revision 5,
+one Inbox draft and keyboard return to Foot. The two stale and repeated-key
+traces passed with explicit canonical kitchen/b selection. In an earlier
+trial a second Down picked the renamed alias after the sort order changed.
+The fixture now selects by name. Mid-query disconnects, arbitrary delivery
+schedules and physical hotplug are outside this sample.

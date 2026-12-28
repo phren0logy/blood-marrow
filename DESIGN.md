@@ -26,8 +26,9 @@ Use the [reference behavior](https://github.com/phren0logy/dashtext/blob/032a362
 to settle ambiguities. Keep the stash and active pointer device-local.
 
 **Checkpoint** · The [CLI](README.md) runs the owner and recovery paths.
-See [claims](CLAIMS.md) for the proof and Linux kill boundaries. The next
-gate is the isolated editor. Launcher IPC and timing trials remain open.
+See [claims](CLAIMS.md) for the proof, Linux process and guest termination
+drills, isolated editor, resident timing and picker trials. Desktop-wide
+launcher IPC remains open.
 
 ## Reference review and ownership
 
@@ -37,7 +38,7 @@ separately after creation. [The fork](https://github.com/phren0logy/dashtext/blo
 commits tags and flag with capture, then opens optional system tagging.
 Keep the fork's pad identity. Start empty so a typed heading is real content.
 Reject Unicode whitespace alone on either surface. Preserve exact text
-including Markdown line breaks. Defer alternate destinations and shared tags.
+including Markdown line breaks. Keep shared tagging optional after save.
 This comparison is source-only.
 
 One transition function handles live writes and replay. One accepted command
@@ -261,6 +262,19 @@ a private compositor and the lab environment guard. The default is Quick
 Capture. The optional `--pad` argument selects the active Scratchpad.
 The renderer, multiline document, keyboard commands and selection belong
 to desktop. The CLI exposes no renderer or clipboard operations.
+
+The isolated Quick Capture mode `--resident` keeps a single window. Escape
+persists the capture before unmapping. The parent waits for `hidden`, sends
+one byte `s` to reopen and waits for `focused` before typing. Closing the
+pipe while hidden ends the process. Reloading checks the account and starts
+a fresh document with the current stash. Undo history ends at hide, so a
+later edit cannot undo another writer's work. This private pipe has one
+controller and does not register a system launcher or keyboard shortcut.
+
+Keyboard enter marks readiness. A key sent before enter may never reach
+the client. Composition stays separate from the draft and blocks editor
+shortcuts until cancellation or commit. The candidate anchor is the
+field origin. Caret tracking and candidate-window placement remain open.
 
 ## Saved view and picker
 

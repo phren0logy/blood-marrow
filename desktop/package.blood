@@ -3,6 +3,7 @@ Package {
     version: "0.1.0"
     entry: "desktop.main"
     caps: [.Stdio, .Env, .Fs, .Random, .Clock, .Process]
+    test_caps: [.Net]
     deps: [
         Dep { name: "marrow", caps: [.Stdio, .Fs, .Clock, .Env, .Random] }
         Dep { name: "ui.doc", source: .Blood }

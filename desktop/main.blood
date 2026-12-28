@@ -2,7 +2,7 @@ namespace desktop
 
 priv fn ignore(mut _p: Page, move _msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> { cmds }
 
-priv fn window(mut session: marrow.Session, pad: bool, picker: Option<Picker>) -> u8
+priv fn window(mut session: marrow.Session, pad: bool, picker: Option<Picker>, resident: bool) -> u8
     needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Random, std.sys.Process } fails { std.sys.IoError } {
     let sh = ui.Window.open(560.0, 340.0, "io.github.phren0logy.MarrowLab", .Dark, .Standard {})
     defer sh.close()
@@ -34,9 +34,22 @@ priv fn window(mut session: marrow.Session, pad: bool, picker: Option<Picker>) -
         let before = p.doc.rev()
         let intent: Option<marrow.Gesture> = .None
         let frozen: Option<str> = .None
+        let quit = false
         for i in 0..n {
             let event = events[i]
+            if event.kind == ui.engine.EV_FOCUS && p.tagging.is_none() {
+                // Anchor candidates at the field origin until the multiline
+                // renderer exposes the caret rectangle.
+                let _ = sh.set_ime_cursor(ui.ImeCursor.at(ui.Rect.new(16.0, 48.0, 1.0, 18.0), 0, 0))
+                if resident { std.sys.Stdio.write_out("focused\n")? }
+            }
+            if event.kind == ui.engine.EV_BLUR {
+                p.preedit = ""
+                let _ = sh.set_ime_cursor(ui.ImeCursor.inactive())
+                scene.invalidate()
+            }
             if event.kind == ui.engine.EV_QUIT {
+                quit = true
                 if p.tagging.is_some() { return 0 }
                 if intent.is_none() { intent = .Some(.Escape) }
                 break
@@ -51,7 +64,11 @@ priv fn window(mut session: marrow.Session, pad: bool, picker: Option<Picker>) -
                 if input is .Resize { .. } {
                     scene.input_with(mut p, input, paint, ignore)
                 } else {
+                    let idle = p.preedit.is_empty()
                     let action = handle(mut p, sh, input)
+                    if resident && idle != p.preedit.is_empty() {
+                        std.sys.Stdio.write_out(if idle { "composing\n" } else { "ready\n" })?
+                    }
                     if intent.is_none() && action.is_some() {
                         if action is .Some(.Submit) { frozen = .Some(p.doc.to_str()) }
                         intent = action
@@ -68,7 +85,18 @@ priv fn window(mut session: marrow.Session, pad: bool, picker: Option<Picker>) -
             .Empty => { p.status = "Enter text before sending" },
             .TooLarge => { p.status = "Not saved   ·   Shorten the note or copy the text" },
             .Failed => { p.failed = true; p.status = "Save unresolved   ·   Ctrl+R retry   ·   Ctrl+A then Ctrl+C copy" },
-            .Hidden => { return 0 },
+            .Hidden => {
+                if !resident || quit { return 0 }
+                let _ = sh.set_ime_cursor(ui.ImeCursor.inactive())
+                sh.set_visible(false)
+                std.sys.Stdio.write_out("hidden\n")?
+                let command = std.bytes.Bytes.new()
+                if std.sys.Stdio.read_in(mut command)? == 0 { return 0 }
+                if (command.to_str() ?? "") != "s" { return 2 }
+                if !session.reopen() { return 4 }
+                p = page(session.text(), false)
+                sh.set_visible(true)
+            },
             .Saved { account, id } => {
                 std.sys.Stdio.write_out("{\"account\":\"$account\",\"id\":$id}\n")?
                 if snapshot == p.doc.text() {
@@ -99,12 +127,13 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Rand
         return if (line.to_str() ?? "") == "back\n" { 0u8 } else { 9u8 }
     }
     let pad = args.len() == 3 && args[2] == "--pad"
+    let resident = args.len() == 3 && args[2] == "--resident"
     let picker: Option<Picker> = .None
     if args.len() == 6 && args[2] == "--tag" {
         for i in 3..6 { if !args[i].starts_with("/") { return 2 } }
         picker = .Some(Picker { api: args[3].clone(), binary: args[4].clone(), store: args[5].clone() })
     }
-    if (args.len() != 2 && !pad && picker.is_none()) || args[0] != "--profile" { return 2 }
+    if (args.len() != 2 && !pad && !resident && picker.is_none()) || args[0] != "--profile" { return 2 }
     let .Some(session) = marrow.open_session(args[1], pad) else { return 4 }
-    provide { ui.WindowHost } { window(mut session, pad, picker)? }
+    provide { ui.WindowHost } { window(mut session, pad, picker, resident)? }
 }

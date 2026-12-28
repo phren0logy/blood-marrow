@@ -5,7 +5,7 @@ priv struct Page {
     pad: bool,
     selection: ui.doc.Selection,
     status: str = "Saved locally",
-    composing: bool = false,
+    preedit: str = "",
     failed: bool = false,
     tagging: Option<TagState> = .None,
     review: str = "",
@@ -25,6 +25,7 @@ priv fn paint(p: Page, mut v: ui.View<u8>) {
         v.platform_field_with_hint("body", "Draft text", "Write a note…", p.doc.text(), p.selection,
             p.doc.rev(), true, ui.FieldSpec { h: .Fill, follow_caret: true })
         v.text("status", p.status, ui.StyleId.none())
+        if !p.preedit.is_empty() { v.text("composition", p.preedit, ui.StyleId.none()) }
         if !p.review.is_empty() { v.text("membership", p.review, ui.StyleId.none()) }
         let help = match p.tagging {
             .None => "Ctrl+Enter   Send to Inbox      Esc   Keep for later",
@@ -56,13 +57,13 @@ priv fn span(p: Page) -> str {
 
 priv fn handle(mut p: Page, sh: ui.Window, input: ui.Input) -> Option<marrow.Gesture> needs { ui.WindowHost } {
     match input {
-        .Preedit { text, .. } => { p.composing = !text.is_empty() },
+        .Preedit { text, .. } => { p.preedit = text.clone() },
         .Commit { text, .. } => {
-            p.composing = false
-            if !p.failed { insert(mut p, text) }
+            p.preedit = ""
+            if !p.failed && !text.is_empty() { insert(mut p, text) }
         },
         .Key { key, mods } => {
-            if p.composing { return .None }
+            if !p.preedit.is_empty() { return .None }
             if mods.cmd {
                 match key {
                     .Char('a') => { p.selection = ui.doc.Selection { caret: p.doc.len() } },
@@ -106,4 +107,30 @@ priv fn handle(mut p: Page, sh: ui.Window, input: ui.Input) -> Option<marrow.Ges
         _ => (),
     }
     .None
+}
+
+test "preedit leaves selection and history intact until one committed replacement" {
+    provide { ui.WindowHost } {
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let p = page("a lake", false)
+        p.selection = ui.doc.Selection { anchor: 2, caret: 6 }
+        let pending = ui.Input.Preedit { text: "かな", cursor_start: 6, cursor_end: 6 }
+        let clear = ui.Input.Preedit { text: "", cursor_start: 0, cursor_end: 0 }
+        let accept = ui.Input.Key { key: .Enter, mods: ui.Mods { cmd: true } }
+        let escape = ui.Input.Key { key: .Escape, mods: ui.Mods {} }
+        assert handle(mut p, sh, pending).is_none()
+        assert handle(mut p, sh, accept).is_none()
+        assert handle(mut p, sh, escape).is_none()
+        assert p.doc.text() == "a lake" && p.preedit == "かな"
+        assert handle(mut p, sh, clear).is_none()
+        assert handle(mut p, sh, .Commit { text: "", composed: true }).is_none()
+        assert span(p) == "lake"
+        assert handle(mut p, sh, pending).is_none()
+        assert handle(mut p, sh, .Commit { text: "仮名", composed: true }).is_none()
+        assert p.doc.text() == "a 仮名" && p.preedit.is_empty()
+        assert handle(mut p, sh, accept) is .Some(.Submit)
+        edit(mut p, .Undo)
+        assert p.doc.text() == "a lake"
+    }
 }

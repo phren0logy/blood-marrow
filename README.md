@@ -86,7 +86,7 @@ desktop experiment, recovery tests and integration boundaries. The
 
 ## Optional editor integration trial
 
-Build both CLIs first. The [Fibril contract](https://github.com/phren0logy/blood-fibril/blob/48442b706c69d29bb505a9796f42b8cd542cf092/docs/editor-api.md)
+Build both CLIs first. The [Fibril contract](https://github.com/phren0logy/blood-fibril/blob/b41b078b91b268f971ca53fd7d49a5a35a5c16c4/docs/editor-api.md)
 is exercised separately from normal capture. With sibling checkouts, run
 
 ```sh
@@ -99,7 +99,21 @@ With a catalogue session open, it removes the last assignment and resolves
 the unused tag by name before reattaching it. A fork registers the same
 local ID with its own account and starts without shared tags.
 
-## Isolated Linux input trial
+## Virtual power cuts
+
+On x86-64 Linux with KVM, QEMU, mkfs.ext4 and glibc under `/usr/lib`,
+use a trusted kernel with built-in virtio PCI, virtio block, ext4, devtmpfs
+and serial console support. The [drill](workflow/power.blood) creates two
+temporary disk images and boots each twice with networking disabled.
+
+```sh
+blood run workflow.main -- power /absolute/path/to/vmlinuz
+```
+
+It terminates QEMU at a guest marker before or after commit, then boots
+the same disk to check recovery and replay. It never powers down the host.
+
+## Isolated Linux input trials
 
 The optional desktop test needs Sway, swaymsg, Foot, wtype, the Blood UI
 development libraries, wgpu-native v29 and a Vulkan driver compatible with
@@ -109,6 +123,7 @@ Run separately after the headless workflow.
 
 ```sh
 BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "100 private" --show-output
+BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "keyboard attached" --show-output
 ```
 
 The keyboard-only trial checks multiline recovery after Escape, undo,
@@ -117,7 +132,8 @@ character on initial keyboard attachment and the tested bounds.
 
 To include the [picker trial](desktop/tagging_tests.blood), build
 `cli.main` as `blood-fibril` and `desktop.main` as `fibril-picker` in
-the sibling Fibril checkout. Run both private desktop tests from Marrow.
+the sibling Fibril checkout at `b41b078b91b268f971ca53fd7d49a5a35a5c16c4`.
+The full suite also needs the optional Wayland text-input-v3 SDK described below.
 
 ```sh
 MARROW_FIBRIL="$PWD/../blood-fibril/blood-fibril" \
@@ -126,8 +142,22 @@ BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop --show-output
 ```
 
 The picker trial saves locally, cancels tagging, rejects a stale selection
-and attaches a tag after fresh review. R reopens tagging and Escape closes
-the saved view. Normal capture works without either Fibril binary.
+and attaches a tag after fresh review. Press Ctrl+K in the chooser, wait
+for the search field, type, check the canonical name, select with Down
+and confirm with Enter. R reopens tagging and Escape closes the saved
+view. Normal capture works without either Fibril binary.
+
+### Optional input method SDK
+
+The pinned UI backend detects the system protocol files at compile time.
+The [composition test](desktop/ime_tests.blood) needs the standard
+`wayland-scanner` client header and private protocol metadata for the
+installed `text-input-unstable-v3.xml`. In a private build environment
+expose them on the include path as
+`third_party/text-input-unstable-v3-client-protocol.h` and
+`third_party/text-input-unstable-v3-protocol.c`. Keep these SDK files
+outside the checkout. Without them the composition trial reports an
+inactive input method. Dead keys and the headless tests work independently.
 
 ## License
 

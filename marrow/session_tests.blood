@@ -1,5 +1,28 @@
 namespace marrow
 
+test "resident capture refreshes after hide and refuses a replacement profile" {
+    provide { std.sys.MemFs, std.sys.Random.Fixed } {
+        let path = "/profile/marrow-lab.db"
+        fixture_profile(path)?
+        let .Some(s) = open_session("/profile", false) else { assert false; return }
+        assert !s.reopen()
+        assert s.sync("first", .Escape) == .Hidden
+        let .Some(other) = open_session("/profile", false) else { assert false; return }
+        assert other.sync("second", .Flush) == .Current
+        assert s.reopen()
+        assert s.text() == "second"
+        assert s.sync("third", .Escape) == .Hidden
+        {
+            let db = bsqlite.Database.open_rw(path)?
+            defer bsqlite.Database.close(move db)
+            let _ = db.exec("UPDATE profile SET token = '00000000000000000000000000000002'")?
+        }
+        assert !s.reopen()
+        assert s.sync("fourth", .Flush) == .Failed
+        assert inspect(path)?.stash == plain("third")
+    }
+}
+
 test "desktop pad flush and submit preserve native fields and expose only the saved binding" {
     provide { std.sys.MemFs, std.sys.Random.Fixed } {
         let path = "/profile/marrow-lab.db"

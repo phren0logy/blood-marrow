@@ -46,19 +46,68 @@ priv fn mapped(dir: str, display: str, ipc: str, name: str) -> bool needs { std.
 @tag("desktop")
 @timeout(ms: 240000)
 test "100 private Wayland launches and scratchpad reveals retain Unicode and return focus" {
-    provide { std.sys.Host } { assert exercise_seat(false)? }
+    provide { std.sys.Host } { assert exercise_seat(.Cold)? }
 }
 
 @target(os: "linux")
 @tag("desktop")
 @timeout(ms: 160000)
 test "private editor launches Fibril and retries only tags after cancellation and stale selection" {
-    provide { std.sys.Host } { assert exercise_seat(true)? }
+    provide { std.sys.Host } { assert exercise_seat(.Picker)? }
+}
+
+@target(os: "linux")
+@tag("desktop")
+@timeout(ms: 160000)
+test "keyboard attached after map and 100 resident reveals preserve first input" {
+    provide { std.sys.Host } { assert exercise_seat(.Resident)? }
+}
+
+@target(os: "linux")
+@tag("desktop")
+@timeout(ms: 120000)
+test "Wayland input method cancels preedit and commits a single Unicode replacement" {
+    provide { std.sys.Host } { assert exercise_seat(.Composition)? }
+}
+
+@derive(Copy)
+priv enum Trial { Cold, Picker, Resident, Composition }
+
+priv fn resident_trial(dir: str, display: str, ipc: str, binary: str, cli: str) -> bool
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio }
+    fails { std.sys.IoError, std.sys.Nonzero } {
+    let profile = "$dir/resident"
+    let _ = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "init"]))?
+    let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--resident"]))?
+    defer std.sys.IoChild.abort(move app)
+    if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
+    let seat = launch_child(isolated("/usr/bin/wtype", dir, display, ["-s", "160000"]))?
+    defer std.sys.IoChild.abort(move seat)
+    if !expect_line(mut app, "focused\n")? { std.sys.Stdio.eprintln("no keyboard enter"); return false }
+    let expected = "buy pears café"
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["buy pears caf", "-k", "dead_acute", "-k", "e", "-k", "Escape"]))?
+    let times: Vec<u64> = []
+    for i in 0..101 {
+        if !expect_line(mut app, "hidden\n")? { std.sys.Stdio.eprintln("no hide $i"); return false }
+        let .Some(saved) = marrow.open_session(profile, false) else { return false }
+        if saved.text() != expected { std.sys.Stdio.eprintln("cycle $i got ${saved.text()}"); return false }
+        if i == 100 { break }
+        let start = std.sys.Clock.now()
+        app.write_all(std.bytes.of_str("s"))?
+        if !expect_line(mut app, "focused\n")? { std.sys.Stdio.eprintln("no refocus $i"); return false }
+        times.push(std.sys.Clock.now() - start)
+        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["Δ", "-k", "Escape"]))?
+        expected = "${expected}Δ"
+    }
+    app.close_stdin()
+    times.sort()
+    std.sys.Stdio.eprintln("resident request to focus ns p50 ${times[49]} p95 ${times[94]}")
+    app.wait_within(5000000000)? == .Some(.Code(0))
 }
 
 // Unwind every owned process before an assertion can terminate the test.
-priv fn exercise_seat(picker: bool) -> bool
-    needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock, std.sys.Stdio }
+priv fn exercise_seat(trial: Trial) -> bool
+    needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock, std.sys.Stdio, std.sys.Net, std.sys.Unix }
     fails { std.sys.IoError, std.sys.Nonzero } {
         let temp = std.r#test.TempDir.with_prefix("marrow-seat")?
         defer std.r#test.TempDir.close_quiet(move temp)
@@ -79,11 +128,26 @@ priv fn exercise_seat(picker: bool) -> bool
         let display = socket(dir, "wayland-", "")?
         let ipc = socket(dir, "sway-ipc.", ".sock")?
         if display.is_empty() || ipc.is_empty() { return false }
+        if trial is .Resident { return resident_trial(dir, display, ipc, binary, cli)? }
+        if trial is .Picker {
+            for i in 0..10 {
+                if !hotplug_picker(dir, display, ipc, binary, cli, i)? {
+                    std.sys.Stdio.eprintln("hotplug failure $i")
+                    return false
+                }
+            }
+        }
         // A headless seat initially lacks a keyboard. Attach one before
         // opening either window, without sending any priming keystroke.
         let seat = launch_child(isolated("/usr/bin/wtype", dir, display, ["-s", "240000"]))?
         defer std.sys.IoChild.abort(move seat)
-        if picker {
+        if trial is .Composition {
+            return composition_trial(dir, display, ipc, binary, cli) catch {
+                std.sys.IoError { path, kind } => { std.sys.Stdio.eprintln("IME $path ${std.text.show(kind)}"); false },
+                _ => ?
+            }
+        }
+        if trial is .Picker {
             for repeated in [false, true] {
                 if !test_picker(dir, display, ipc, binary, cli, repeated)? { return false }
             }
