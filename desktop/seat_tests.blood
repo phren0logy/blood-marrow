@@ -46,11 +46,18 @@ priv fn mapped(dir: str, display: str, ipc: str, name: str) -> bool needs { std.
 @tag("desktop")
 @timeout(ms: 240000)
 test "100 private Wayland launches and scratchpad reveals retain Unicode and return focus" {
-    provide { std.sys.Host } { assert exercise_seat()? }
+    provide { std.sys.Host } { assert exercise_seat(false)? }
+}
+
+@target(os: "linux")
+@tag("desktop")
+@timeout(ms: 160000)
+test "private editor launches Fibril and retries only tags after cancellation and stale selection" {
+    provide { std.sys.Host } { assert exercise_seat(true)? }
 }
 
 // Unwind every owned process before an assertion can terminate the test.
-priv fn exercise_seat() -> bool
+priv fn exercise_seat(picker: bool) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock, std.sys.Stdio }
     fails { std.sys.IoError, std.sys.Nonzero } {
         let temp = std.r#test.TempDir.with_prefix("marrow-seat")?
@@ -76,6 +83,7 @@ priv fn exercise_seat() -> bool
         // opening either window, without sending any priming keystroke.
         let seat = launch_child(isolated("/usr/bin/wtype", dir, display, ["-s", "240000"]))?
         defer std.sys.IoChild.abort(move seat)
+        if picker { return test_picker(dir, display, ipc, binary, cli)? }
         let cold: Vec<u64> = []
         let warm: Vec<u64> = []
         for i in 0..100 {

@@ -176,7 +176,8 @@ control only if the user has stayed in the flow. While waiting, show
 cancelled” or “Saved locally · Tagging failed” as appropriate. Offer retry
 for tagging alone. Resolve uncertain registration by replaying the same
 tuple and revision. Read back uncertain membership before any new edit.
-This is an agreement for the UI. Only the CLI recovery path has run.
+The private seat exercises cancellation, stale selection and successful
+attachment. Switching to an unrelated application mid-picker remains open.
 
 ## Editor acknowledgement boundary
 
@@ -260,3 +261,22 @@ a private compositor and the lab environment guard. The default is Quick
 Capture. The optional `--pad` argument selects the active Scratchpad.
 The renderer, multiline document, keyboard commands and selection belong
 to desktop. The CLI exposes no renderer or clipboard operations.
+
+## Saved view and picker
+
+The optional Quick Capture invocation adds `--tag API PICKER STORE` after
+the profile argument. All three paths must be absolute and trusted. Keep
+the picker opt-in. A normal submission only requires Marrow. After local
+commit, freeze the account and saved numeric ID and present a read-only
+saved view. The binding goes to the API over stdin. Only the catalogue
+directory and resolved object ID go to the picker. No body, title, native
+tags, path to the draft or access grant is part of registration.
+
+A single saved view owns the reference across retries. While that view
+is active, keyboard actions can close it or retry tagging. They cannot
+issue another local command. A missing picker reply triggers a get on
+the original reference. Show observed tag names for review and require
+a new action to launch again. Explicit stale registration discards only
+the rejected revision. Unknown registration retains the original revision.
+The picker process currently runs synchronously. Focus restoration relies
+on the compositor and the picker must close before Marrow can process input.

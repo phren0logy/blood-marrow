@@ -1,0 +1,115 @@
+namespace desktop
+
+priv struct Picker {
+    api: str,
+    binary: str,
+    store: str,
+}
+
+priv struct Binding {
+    account: str,
+    draft: u64,
+    revision: Option<u64> = .None,
+    reference: Option<str> = .None,
+    observed: Vec<str> = [],
+}
+
+@derive(Eq, Copy)
+priv enum TagState { Pending, Attached, Cancelled, Failed, Stale, Review, Unknown }
+
+priv fn feedback(state: TagState) -> str {
+    match state {
+        .Pending => "Saved to Inbox. Shared tag pending.",
+        .Attached => "Saved to Inbox. Shared tag added.",
+        .Cancelled => "Saved to Inbox. Tagging cancelled.",
+        .Failed => "Saved to Inbox. Tagging failed.",
+        .Stale => "Saved to Inbox. Tags changed. Review again.",
+        .Review => "Saved to Inbox. Review current tags before retrying.",
+        .Unknown => "Saved to Inbox. Tag status unavailable.",
+    }
+}
+
+priv fn exchange(config: Picker, input: str) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command(config.api)
+    cmd.args = ["--api", config.store.clone()]
+    cmd.timeout_ns = 5000000000
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+    child.write_all(std.bytes.of_str(input)) catch {
+        std.sys.IoError { path, kind } => {
+            std.sys.IoChild.abort(move child)
+            fail std.sys.IoError { path, kind }
+        },
+    }
+    child.close_stdin()
+    std.sys.IoChild.close(move child)?
+}
+
+@derive(std.Json)
+priv struct Tag { id: str, name: str }
+@derive(std.Json)
+priv struct Object { id: str, kind: str, tags: Vec<Tag> }
+@derive(std.Json)
+priv struct Response {
+    version: u64,
+    code: str,
+    revision: u32,
+    objects: Vec<Object>,
+    capabilities: Vec<str>,
+}
+
+priv fn read_reply(config: Picker, input: str) -> Option<Response> needs { std.sys.Process } {
+    let output = exchange(config, input) ?? { return .None }
+    if output.timed_out || !output.stdout.ends_with("\n") { return .None }
+    let reply = std.json.decode<Response>(output.stdout) ?? { return .None }
+    if reply.version != 1 { return .None }
+    if reply.code == "stale" && output.status == .Code(1) { return .Some(move reply) }
+    if reply.code != "ok" || output.status != .Code(0) { return .None }
+    .Some(move reply)
+}
+
+priv fn register(config: Picker, mut binding: Binding) -> Option<str> needs { std.sys.Process } {
+    if binding.reference is .Some(id) { return .Some(id.clone()) }
+    if binding.revision.is_none() {
+        let caps = read_reply(config, r#"{"version":1,"op":"capabilities"}"#)?
+        if caps.code != "ok" || !caps.capabilities.contains("register") || !caps.capabilities.contains("get") { return .None }
+        binding.revision = .Some(caps.revision.to_u64())
+    }
+    let revision = binding.revision?
+    let request = "{\"version\":1,\"op\":\"register\",\"revision\":$revision,\"app\":\"marrow\",\"account\":\"${binding.account}\",\"key\":\"${binding.draft}\"}"
+    let reply = read_reply(config, request)?
+    // Only an explicit stale refusal permits a fresh revision on the
+    // next user action. Missing replies reuse the original registration.
+    if reply.code == "stale" { binding.revision = .None; return .None }
+    if reply.objects.len() != 1 || reply.objects[0].kind != "draft" || reply.objects[0].id.is_empty() { return .None }
+    let id = reply.objects[0].id.clone()
+    binding.reference = .Some(id.clone())
+    .Some(id)
+}
+
+priv fn classify(output: std.sys.Output) -> TagState {
+    if output.timed_out { return .Unknown }
+    match (output.status, output.stdout) {
+        (.Code(0), "ok\n") => .Attached,
+        (.Code(2), "cancelled\n") => .Cancelled,
+        (.Code(1), "stale\n") => .Stale,
+        (.Code(3), "") => .Failed,
+        _ => .Unknown,
+    }
+}
+
+priv fn pick(config: Picker, mut binding: Binding, previous: TagState) -> TagState needs { std.sys.Process } {
+    let .Some(id) = register(config, mut binding) else { return .Failed }
+    if previous != .Unknown {
+        let cmd = std.sys.command(config.binary)
+        cmd.args = [config.store.clone(), id.clone()]
+        let result: Option<std.sys.Output> = try std.sys.Process.run_status(cmd)
+        let state = if result is .Some(output) { classify(output) } else { TagState.Unknown }
+        if state != .Unknown { return state }
+    }
+    let request = "{\"version\":1,\"op\":\"get\",\"id\":${std.json.encode(id)}}"
+    let .Some(reply) = read_reply(config, request) else { return .Unknown }
+    if reply.code != "ok" || reply.objects.len() != 1 || reply.objects[0].id != id || reply.objects[0].kind != "draft" { return .Unknown }
+    binding.observed.clear()
+    for tag in reply.objects[0].tags { binding.observed.push(tag.name.clone()) }
+    .Review
+}

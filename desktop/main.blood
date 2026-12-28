@@ -2,17 +2,34 @@ namespace desktop
 
 priv fn ignore(mut _p: Page, move _msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> { cmds }
 
-priv fn window(mut session: marrow.Session, pad: bool) -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Random } fails { std.sys.IoError } {
+priv fn window(mut session: marrow.Session, pad: bool, picker: Option<Picker>) -> u8
+    needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Random, std.sys.Process } fails { std.sys.IoError } {
     let sh = ui.Window.open(560.0, 340.0, "io.github.phren0logy.MarrowLab", .Dark, .Standard {})
     defer sh.close()
     if !sh.is_open() { return 3 }
     let scene = ui.Scene.new<u8>(560.0, 340.0)
     let p = page(session.text(), pad)
+    let binding: Option<Binding> = .None
+    let launch = false
     let events = Vec.filled(128, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
     loop {
         let kind = scene.step_host_with(p, mut sh, paint)
         let active = scene.wants_frame()
         if !(kind is .Idle) || sh.has_pending_submit() { let _ = sh.present(mut scene, kind, active) }
+        if launch && picker is .Some(config) && binding is .Some(target) {
+            launch = false
+            let frozen = target.clone()
+            let state = pick(config, mut frozen, p.tagging ?? .Pending)
+            p.review = if state == .Review {
+                if frozen.observed.is_empty() { "No shared tags" } else { std.text.join(frozen.observed, ", ") }
+            } else { "" }
+            binding = .Some(move frozen)
+            p.tagging = .Some(state)
+            p.status = feedback(state)
+            std.sys.Stdio.write_out("${p.status}\n")?
+            scene.invalidate()
+            continue
+        }
         let n = sh.poll_window(16, mut events.items.slice_mut(0, 128), mut scene, ui.OutlineText {})
         let before = p.doc.rev()
         let intent: Option<marrow.Gesture> = .None
@@ -20,10 +37,17 @@ priv fn window(mut session: marrow.Session, pad: bool) -> u8 needs { ui.WindowHo
         for i in 0..n {
             let event = events[i]
             if event.kind == ui.engine.EV_QUIT {
+                if p.tagging.is_some() { return 0 }
                 if intent.is_none() { intent = .Some(.Escape) }
                 break
             }
             if sh.event_input(event, 0.0, 0.0) is .Some(input) {
+                if p.tagging is .Some(state) && input is .Key { key, .. } {
+                    if key == .Escape { return 0 }
+                    if key == .Char('r') && state != .Attached { launch = true }
+                    continue
+                }
+                if p.tagging.is_some() && !(input is .Resize { .. }) { continue }
                 if input is .Resize { .. } {
                     scene.input_with(mut p, input, paint, ignore)
                 } else {
@@ -47,7 +71,15 @@ priv fn window(mut session: marrow.Session, pad: bool) -> u8 needs { ui.WindowHo
             .Hidden => { return 0 },
             .Saved { account, id } => {
                 std.sys.Stdio.write_out("{\"account\":\"$account\",\"id\":$id}\n")?
-                if snapshot == p.doc.text() { return 0 }
+                if snapshot == p.doc.text() {
+                    if picker.is_none() { return 0 }
+                    binding = .Some(Binding { account: account.clone(), draft: id })
+                    p.tagging = .Some(.Pending)
+                    p.status = feedback(.Pending)
+                    launch = true
+                    scene.invalidate()
+                    continue
+                }
                 p.pad = false
                 let next = session.keep_later(p.doc.to_str())
                 p.failed = next != .Current
@@ -58,7 +90,7 @@ priv fn window(mut session: marrow.Session, pad: bool) -> u8 needs { ui.WindowHo
     }
 }
 
-pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Random } fails { std.sys.IoError } {
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Random, std.sys.Process } fails { std.sys.IoError } {
     if std.sys.Env.var("MARROW_ISOLATED") != .Some("1") { return 2 }
     let args = std.os.args()
     if args == ["control"] {
@@ -67,7 +99,12 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Rand
         return if (line.to_str() ?? "") == "back\n" { 0u8 } else { 9u8 }
     }
     let pad = args.len() == 3 && args[2] == "--pad"
-    if (args.len() != 2 && !pad) || args[0] != "--profile" { return 2 }
+    let picker: Option<Picker> = .None
+    if args.len() == 6 && args[2] == "--tag" {
+        for i in 3..6 { if !args[i].starts_with("/") { return 2 } }
+        picker = .Some(Picker { api: args[3].clone(), binary: args[4].clone(), store: args[5].clone() })
+    }
+    if (args.len() != 2 && !pad && picker.is_none()) || args[0] != "--profile" { return 2 }
     let .Some(session) = marrow.open_session(args[1], pad) else { return 4 }
-    provide { ui.WindowHost } { window(mut session, pad)? }
+    provide { ui.WindowHost } { window(mut session, pad, picker)? }
 }

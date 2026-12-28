@@ -157,3 +157,32 @@ only. No timing-independent proof of keyboard delivery or disk failure UI.
 All 26 uncached headless tests passed with clean lint. The split CLI built
 with the same Clang warning. The two-CLI trial passed against Fibril
 c571cf33e897e97628d0ea217efdc7a70a2f0666.
+
+## Independent macOS CLI observation
+
+A separate fresh checkout of 5d03fa966e866d0ba8ca68938c5f701c0d8f06de
+on macOS arm64 with Blood 0.0.26 (#26b18274) verified all 12 dependencies
+before and after the frozen check, with an unchanged lock. The workflow
+passed 25 tests and skipped the Linux-only termination case. Lint, build,
+init, status and fork passed. The fork had a distinct account and the
+original remained empty and unchanged. No macOS UI result.
+
+## Saved editor to picker · observed
+
+Blood 0.0.26 on Linux, desktop tree `ae54b19100e29119f9e6b9b2dfe0564d2990d317`
+with Fibril 48442b706c69d29bb505a9796f42b8cd542cf092. The uncached
+workflow passed 27 headless tests and lint, built the CLI with the previously
+noted Clang warning, and the separate two-CLI recovery trial passed.
+
+The [private picker trial](desktop/tagging_tests.blood) saved one draft,
+read it while the picker was open, cancelled, reopened and changed a tag
+from another process. Enter reported a stale selection. A third launch
+attached kitchen/b after fresh input. The test checked the status stream,
+catalogue revision 6, unchanged local draft, single Inbox ID and keyboard
+return to Foot. These checks do not verify rendered pixels, switching to
+a third application, a real lost picker reply, or a hung picker. Matching
+reply and exit codes are checked separately by a named headless test.
+
+The store-backed 100-profile trial also passed again. Observed map p50
+and p95 were 126.15 and 128.87 ms. Reveal command p50 and p95 were
+0.695 and 0.780 ms. The prior persistent-keyboard bounds still apply.

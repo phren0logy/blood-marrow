@@ -84,14 +84,9 @@ See the [design and implementation handoff](DESIGN.md) for the first
 desktop experiment, recovery tests and integration boundaries. The
 [project instructions](AGENTS.md) include the pinned Blood skill.
 
-## License
-
-[MIT](LICENSE) © 2026 Andrew Nanton. The bundled Blood skill carries its
-[own MIT notice](.agents/skills/blood/LICENSE).
-
 ## Optional editor integration trial
 
-Build both CLIs first. The [Fibril contract](https://github.com/phren0logy/blood-fibril/blob/ca7463d7bd6e225a3afec1972cceda75120d8183/docs/editor-api.md)
+Build both CLIs first. The [Fibril contract](https://github.com/phren0logy/blood-fibril/blob/48442b706c69d29bb505a9796f42b8cd542cf092/docs/editor-api.md)
 is exercised separately from normal capture. With sibling checkouts, run
 
 ```sh
@@ -109,13 +104,32 @@ local ID with its own account and starts without shared tags.
 The optional desktop test needs Sway, swaymsg, Foot, wtype, the Blood UI
 development libraries, wgpu-native v29 and a Vulkan driver compatible with
 headless Wayland. The [fixture](desktop/seat_tests.blood) starts its own
-private compositor. It does not use the installed desktop or the CLI store.
+private compositor and fresh CLI profiles.
 Run separately after the headless workflow.
 
 ```sh
-BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop --show-output
+BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "100 private" --show-output
 ```
 
 The keyboard-only trial checks multiline recovery after Escape, undo,
 Ctrl+Enter and Inbox readback. See [claims](CLAIMS.md) for the lost first
 character on initial keyboard attachment and the tested bounds.
+
+To include the [picker trial](desktop/tagging_tests.blood), build
+`cli.main` as `blood-fibril` and `desktop.main` as `fibril-picker` in
+the sibling Fibril checkout. Run both private desktop tests from Marrow.
+
+```sh
+MARROW_FIBRIL="$PWD/../blood-fibril/blood-fibril" \
+MARROW_PICKER="$PWD/../blood-fibril/fibril-picker" \
+BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop --show-output
+```
+
+The picker trial saves locally, cancels tagging, rejects a stale selection
+and attaches a tag after fresh review. R reopens tagging and Escape closes
+the saved view. Normal capture works without either Fibril binary.
+
+## License
+
+[MIT](LICENSE) © 2026 Andrew Nanton. The bundled Blood skill carries its
+[own MIT notice](.agents/skills/blood/LICENSE).

@@ -7,6 +7,8 @@ priv struct Page {
     status: str = "Saved locally",
     composing: bool = false,
     failed: bool = false,
+    tagging: Option<TagState> = .None,
+    review: str = "",
 }
 
 priv fn page(text: str, pad: bool) -> Page {
@@ -23,7 +25,14 @@ priv fn paint(p: Page, mut v: ui.View<u8>) {
         v.platform_field_with_hint("body", "Draft text", "Write a note…", p.doc.text(), p.selection,
             p.doc.rev(), true, ui.FieldSpec { h: .Fill, follow_caret: true })
         v.text("status", p.status, ui.StyleId.none())
-        v.text("keys", "Ctrl+Enter   Send to Inbox      Esc   Keep for later", ui.StyleId.none())
+        if !p.review.is_empty() { v.text("membership", p.review, ui.StyleId.none()) }
+        let help = match p.tagging {
+            .None => "Ctrl+Enter   Send to Inbox      Esc   Keep for later",
+            .Some(.Attached) => "Esc   Close",
+            .Some(.Unknown) => "R   Check tags      Esc   Close",
+            .Some(_) => "R   Review tags      Esc   Close",
+        }
+        v.text("keys", help, ui.StyleId.none())
     }
 }
 
