@@ -55,3 +55,16 @@ desktop experiment, recovery tests and integration boundaries. The
 
 [MIT](LICENSE) © 2026 Andrew Nanton. The bundled Blood skill carries its
 [own MIT notice](.agents/skills/blood/LICENSE).
+
+## Optional editor integration trial
+
+Build both CLIs first. The [Fibril contract](https://github.com/phren0logy/blood-fibril/blob/f70b19894ff81487330ba62812e1a0c715033497/docs/editor-api.md)
+is exercised separately from normal capture. With sibling checkouts, run
+
+```sh
+blood run workflow.main -- editor "$PWD/blood-marrow" "$PWD/../blood-fibril/blood-fibril"
+```
+
+The trial creates two temporary directories, saves once, discards registration
+and tag replies and verifies both stores. It uses an invented account valid
+only in that temporary catalogue.

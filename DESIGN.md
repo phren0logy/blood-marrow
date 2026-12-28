@@ -158,3 +158,20 @@ compiler compatibility before claiming coverage.
 
 Evaluate other platforms separately. Existing-data transition, global
 shortcuts and production cutover are outside this experiment.
+
+## Optional tag picker agreement
+
+Marrow owns the save, shows “Saved locally” and freezes the opaque profile
+token, decimal saved ID and invoking control before opening Fibril. A recovery
+attempt must never take its target from the currently focused draft. A
+writable clone or rollback can reuse numeric IDs for different notes. Give it
+a fresh profile token before registering new references. Replication writer
+identity is a separate concern.
+
+Fibril focuses the query. Arrow keys move a visible selection. Enter confirms
+only that selection. Escape cancels without a tag edit. Restore the invoking
+control only if the user has stayed in the flow. Show “Saved locally · Tagging
+cancelled” or “Saved locally · Tagging failed” as appropriate. Offer retry
+for tagging alone. Resolve uncertain registration by replaying the same
+tuple and revision. Read back uncertain membership before any new edit.
+This is an agreement for the UI. Only the CLI recovery path has run.

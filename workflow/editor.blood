@@ -1,0 +1,74 @@
+namespace workflow
+
+priv fn invoke(binary: str, dir: str, move args: Vec<str>, input: str = "") -> str needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command(binary)
+    cmd.cwd = dir.clone()
+    cmd.args = move args
+    cmd.timeout_ns = 5000000000
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+    child.write_all(std.bytes.of_str(input)) catch {
+        std.sys.IoError { path, kind } => {
+            std.sys.IoChild.abort(move child)
+            fail std.sys.IoError { path, kind }
+        },
+    }
+    child.close_stdin()
+    let output = std.sys.IoChild.close(move child)?
+    if output.status != .Code(0) || output.timed_out || !output.stderr.is_empty() { return "" }
+    output.stdout.clone()
+}
+
+priv fn api(binary: str, dir: str, input: str) -> str needs { std.sys.Process } fails { std.sys.IoError } {
+    invoke(binary, dir, ["--api", dir.clone()], input)?
+}
+
+priv fn editor_trial(marrow: str, fibril: str) -> bool needs { std.sys.Process, std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+    let local = std.r#test.TempDir.with_prefix("marrow-local")?
+    defer std.r#test.TempDir.close_quiet(move local)
+    let profile = local.path().clone()
+    let edit = r#"{"Edit":{"base":{"Capture":{"generation":0}},"note":{"text":"swifts","tags":["roof"],"flagged":true}}}"#
+    if invoke(marrow, profile, ["apply"], edit)? != "{\"Ready\":{\"version\":{\"Capture\":{\"generation\":1}}}}\n" { return false }
+    let submit = r#"{"Submit":{"request":9,"displayed":{"version":{"Capture":{"generation":1}},"note":{"text":"swifts","tags":["roof"],"flagged":true}}}}"#
+    let saved = invoke(marrow, profile, ["apply"], submit)?
+    let key = saved_id(saved) ?? { return false }
+    if key != 1 { return false }
+
+    let remote = std.r#test.TempDir.with_prefix("marrow-catalogue")?
+    defer std.r#test.TempDir.close_quiet(move remote)
+    let dir = remote.path().clone()
+    let init = std.sys.command(fibril)
+    init.args = ["--init", dir.clone()]
+    init.timeout_ns = 5000000000
+    let _ = std.sys.Process.run(init) ?? { return false }
+    let caps = api(fibril, dir, r#"{"version":1,"op":"capabilities"}"#)?
+    if caps != "{\"version\":1,\"code\":\"ok\",\"revision\":0,\"objects\":[],\"capabilities\":[\"register\",\"get\",\"find\",\"create_tag\",\"assign\",\"remove\"]}\n" { return false }
+
+    // Discard delivery of each write reply. Only the observed reads below
+    // establish the reference and membership used by the editor.
+    let register = "{\"version\":1,\"op\":\"register\",\"revision\":0,\"app\":\"marrow\",\"account\":\"fixture-a\",\"key\":\"$key\"}"
+    if api(fibril, dir, register)?.is_empty() { return false }
+    let resolved = api(fibril, dir, register)?
+    let id = object_id(resolved) ?? { return false }
+    if resolved != "{\"version\":1,\"code\":\"ok\",\"revision\":1,\"objects\":[{\"id\":\"$id\",\"kind\":\"draft\",\"tags\":[]}],\"capabilities\":[]}\n" { return false }
+    let create = "{\"version\":1,\"op\":\"create_tag\",\"revision\":1,\"id\":\"$id\",\"name\":\"sky/birds\"}"
+    if api(fibril, dir, create)?.is_empty() { return false }
+    let read = api(fibril, dir, "{\"version\":1,\"op\":\"get\",\"id\":\"$id\"}")?
+    let tag = tag_id(read) ?? { return false }
+    if tag.is_empty() || tag == id || read != "{\"version\":1,\"code\":\"ok\",\"revision\":2,\"objects\":[{\"id\":\"$id\",\"kind\":\"draft\",\"tags\":[{\"id\":\"$tag\",\"name\":\"sky/birds\"}]}],\"capabilities\":[]}\n" { return false }
+    let status = invoke(marrow, profile, ["status"])?
+    let draft = invoke(marrow, profile, ["draft", "$key"])?
+    status == "{\"capture\":{\"version\":{\"Capture\":{\"generation\":2}},\"note\":{\"text\":\"\",\"tags\":[],\"flagged\":false}},\"pad\":null,\"inbox\":[1]}\n" &&
+        draft == "{\"note\":{\"text\":\"swifts\",\"tags\":[\"roof\"],\"flagged\":true},\"history\":[]}\n"
+}
+
+priv fn saved_id(raw: str) -> u64 fails { std.json.Bad } {
+    std.json.Cursor.new(raw).field("Saved")?.field("id")?.as_u64()?
+}
+
+priv fn object_id(raw: str) -> str fails { std.json.Bad } {
+    std.json.Cursor.new(raw).field("objects")?.index(0)?.field("id")?.as_str()?
+}
+
+priv fn tag_id(raw: str) -> str fails { std.json.Bad } {
+    std.json.Cursor.new(raw).field("objects")?.index(0)?.field("tags")?.index(0)?.field("id")?.as_str()?
+}

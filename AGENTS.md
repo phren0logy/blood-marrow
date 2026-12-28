@@ -112,3 +112,8 @@ and fixtures after format changes. Never reset live user data.
 Coordinate breaking changes with consumers. Update callers, tests, docs and
 pins together, then verify the new contract end to end. At handoff, note
 what was simplified or why the current design still earns its place.
+
+At shared milestones, contact the affected owners before changing behavior
+and at verified handoff. Share the real caller and failure case, agree on
+one owner per change, remove superseded interfaces and test across repos.
+Report decisions and evidence without acknowledgement loops.

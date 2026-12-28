@@ -37,3 +37,18 @@ the explored representatives, scheduling, liveness and disk are open.
 No power-loss claim, kill during commit, full disk, concurrent cold-start
 trial, persistent owner process, Oath certificate, shared tagging or desktop
 claim. No timings or reference application runs. See the [handoff](DESIGN.md).
+
+## Editor checkpoint · observed
+
+Blood 0.0.26, Linux, marrow tree `0bd4eee66ae3289c158ba13c15d075d612169156`,
+workflow tree `7b667d2cb7ac4501e3675574700a4d8f9b8be4a9`. All 16 tests passed
+uncached. [Forked owners](marrow/owner_tests.blood) replay one inherited
+receipt and then save distinct notes under the same local numbers.
+No restore or token allocator exists.
+
+The [two-CLI trial](workflow/editor.blood) passed with Fibril f70b19894ff81487330ba62812e1a0c715033497.
+One local submission preceded registration. Ignoring successful write
+responses, repeating registration and reading back the tag yielded revisions
+1 and 2, one tagged reference and one unchanged local draft. This covers
+one fresh pair of stores and a fixed fixture account. It does not simulate
+a transport cut, exercise an interactive picker or provide a tagging client.

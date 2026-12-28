@@ -148,3 +148,23 @@ test "Unicode whitespace does not turn empty captures or the template into a not
     assert empty_submission("\u{3000}# Scratchpad\u{2028}", true)
     assert !empty_submission("# Scratchpad\n\nΩ", true)
 }
+
+test "forked profiles can reuse local draft and request numbers for different content" {
+    let source = Owner {}
+    let _ = apply(mut source, .Edit { base: .Capture(0), note: fixture() })?
+    let first = Command.Submit { request: 1, displayed: capture(source) }
+    let _ = apply(mut source, first)?
+    let left = source.clone()
+    let right = source.clone()
+    assert apply(mut left, first)? == .Saved(1)
+    assert apply(mut right, first)? == .Saved(1)
+    let _ = apply(mut left, .Edit { base: .Capture(2), note: Note { text: "east" } })?
+    let _ = apply(mut right, .Edit { base: .Capture(2), note: Note { text: "west" } })?
+    let east = Command.Submit { request: 2, displayed: capture(left) }
+    let west = Command.Submit { request: 2, displayed: capture(right) }
+    assert apply(mut left, east)? == .Saved(2)
+    assert apply(mut right, west)? == .Saved(2)
+    assert (try apply(mut right, east)).err() == .Some(.ReusedRequest)
+    assert right.drafts[1].note.text == "west"
+    assert left.drafts[1].note.text == "east"
+}
