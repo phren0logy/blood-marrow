@@ -1,0 +1,44 @@
+namespace desktop
+
+priv enum Message { Focus, Changed(str), Dismiss }
+
+priv fn draw(value: str, mut v: ui.View<Message>) {
+    v.col("capture", ui.Box { gap: 12.0 }.with_pad_all(16.0)) { mut v =>
+        v.text("heading", "Quick Capture", ui.StyleId.none())
+        v.field("body", "Draft text", value, ui.FieldSpec {}) { move text => .Changed(move text) }
+        v.key(.Escape, ui.Mods {}, .Dismiss)
+    }
+}
+
+priv fn update(mut value: str, move msg: Message, move cmds: ui.Cmds<Message>) -> ui.Cmds<Message> {
+    match move msg {
+        .Focus => cmds.focus(ui.key("capture").child("body")),
+        .Changed(text) => { value = move text },
+        .Dismiss => cmds.quit(),
+    }
+    cmds
+}
+
+// Probe only. The desktop test supplies a private compositor and captures
+// the final text. No connection to a local draft store.
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    if std.sys.Env.var("MARROW_ISOLATED") != .Some("1") { return 2 }
+    if std.os.args() == ["control"] {
+        let line = std.bytes.Bytes.new()
+        let _ = std.sys.Stdio.read_in(mut line)?
+        return if (line.to_str() ?? "") == "back\n" { 0u8 } else { 9u8 }
+    }
+    provide { ui.WindowHost } {
+        let sh = ui.Window.open(560.0, 190.0, "io.github.phren0logy.MarrowLab", .Dark, .Standard {})
+        defer sh.close()
+        if !sh.is_open() { return 3 }
+        let scene = ui.Scene.new<Message>(560.0, 190.0)
+        let value = ""
+        let kind = scene.step_with(value, mut sh, ui.OutlineText {}, draw)
+        let _ = sh.present(mut scene, kind, true)
+        ui.dispatch_with(mut scene, mut value, Message.Focus, draw, update)
+        sh.run_with(mut scene, mut value, 16, draw, update)
+        std.sys.Stdio.write_out(value)?
+        0
+    }
+}

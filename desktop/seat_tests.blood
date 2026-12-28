@@ -1,0 +1,109 @@
+namespace desktop
+
+priv fn isolated(binary: str, dir: str, display: str, move args: Vec<str>) -> std.sys.Command {
+    let cmd = std.sys.command(binary)
+    cmd.args = move args
+    cmd.cwd = dir.clone()
+    cmd.stderr = .Inherit
+    cmd.timeout_ns = 5000000000
+    cmd.env = .Some([
+        "HOME=$dir", "XDG_RUNTIME_DIR=$dir", "PATH=/usr/bin", "LANG=C.UTF-8",
+        "LD_LIBRARY_PATH=/usr/local/lib",
+        "WLR_BACKENDS=headless", "WLR_HEADLESS_OUTPUTS=1", "WLR_RENDERER=pixman",
+        "WLR_LIBINPUT_NO_DEVICES=1", "WAYLAND_DISPLAY=$display", "MARROW_ISOLATED=1",
+    ])
+    cmd
+}
+
+priv fn launch_child(cmd: std.sys.Command) -> std.sys.IoChild needs { std.sys.Process } fails { std.sys.IoError } {
+    let options = std.sys.SpawnOptions.piped()
+    options.stderr = .Inherit
+    std.sys.spawn_io(cmd, options)?
+}
+
+priv fn socket(dir: str, prefix: str, suffix: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    for _ in 0..250 {
+        for entry in std.sys.Fs.list(dir)? {
+            if entry.name.starts_with(prefix) && entry.name.ends_with(suffix) && !entry.name.ends_with(".lock") {
+                return entry.name.clone()
+            }
+        }
+        std.sys.Clock.sleep(std.time.millis(20))
+    }
+    ""
+}
+
+priv fn mapped(dir: str, display: str, ipc: str, name: str) -> bool needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError, std.sys.Nonzero } {
+    for _ in 0..200 {
+        let tree = std.sys.Process.run(isolated("/usr/bin/swaymsg", dir, display, ["-s", "$dir/$ipc", "-r", "-t", "get_tree"]))?
+        if tree.stdout.contains(name) { return true }
+        std.sys.Clock.sleep(std.time.millis(20))
+    }
+    false
+}
+
+@target(os: "linux")
+@tag("desktop")
+@timeout(ms: 240000)
+test "100 private Wayland launches and scratchpad reveals retain Unicode and return focus" {
+    provide { std.sys.Host } { assert exercise_seat()? }
+}
+
+// Unwind every owned process before an assertion can terminate the test.
+priv fn exercise_seat() -> bool
+    needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock, std.sys.Stdio }
+    fails { std.sys.IoError, std.sys.Nonzero, std.Malformed } {
+        let temp = std.r#test.TempDir.with_prefix("marrow-seat")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let dir = temp.path().clone()
+        let binary = temp.join("probe")?
+        let build = std.sys.command("blood")
+        build.args = ["--db", temp.join("build-store")?, "build", "--dev", "desktop.main", "-o", binary.clone()]
+        build.timeout_ns = 90000000000
+        build.stderr = .Inherit
+        let _ = std.sys.Process.run(build)?
+        let config = temp.join("config")?
+        std.sys.write_text(config, "xwayland disable\nfocus_follows_mouse no\nfor_window [app_id=\"io.github.phren0logy.marrowlab\"] floating enable\n")?
+        let sway = launch_child(isolated("/usr/bin/sway", dir, "", ["-c", config]))?
+        defer std.sys.IoChild.abort(move sway)
+        let display = socket(dir, "wayland-", "")?
+        let ipc = socket(dir, "sway-ipc.", ".sock")?
+        if display.is_empty() || ipc.is_empty() { return false }
+        // A headless seat initially lacks a keyboard. Attach one before
+        // opening either window, without sending any priming keystroke.
+        let seat = launch_child(isolated("/usr/bin/wtype", dir, display, ["-s", "240000"]))?
+        defer std.sys.IoChild.abort(move seat)
+        let cold: Vec<u64> = []
+        let warm: Vec<u64> = []
+        for i in 0..100 {
+            let prior = launch_child(isolated("/usr/bin/foot", dir, display, ["-d", "error", "-a", "marrowlabprior", binary.clone(), "control"]))?
+            defer std.sys.IoChild.abort(move prior)
+            if !mapped(dir, display, ipc, "marrowlabprior")? || seat.try_wait()?.is_some() { return false }
+            let start = std.sys.Clock.now()
+            let app = launch_child(isolated(binary, dir, display, []))?
+            defer std.sys.IoChild.abort(move app)
+            if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
+            cold.push(std.sys.Clock.now() - start)
+            let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["buy pears"]))?
+            let _ = std.sys.Process.run(isolated("/usr/bin/swaymsg", dir, display, ["-s", "$dir/$ipc", "move scratchpad"]))?
+            let reveal = std.sys.Clock.now()
+            let _ = std.sys.Process.run(isolated("/usr/bin/swaymsg", dir, display, ["-s", "$dir/$ipc", "scratchpad show"]))?
+            warm.push(std.sys.Clock.now() - reveal)
+            let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [" café Δ", "-k", "Escape"]))?
+            let output = std.bytes.Bytes.new()
+            while app.read_stdout_within(mut output, 5000000000)? > 0 {}
+            if app.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+            if output.to_str()? != "buy pears café Δ" {
+                std.sys.Stdio.eprintln("pair $i received ${output.to_str()?}")
+                return false
+            }
+            let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["back", "-k", "Return"]))?
+            if prior.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+            if i % 10 == 9 { std.sys.Stdio.eprintln("completed ${i + 1} pairs") }
+        }
+        cold.sort()
+        warm.sort()
+        std.sys.Stdio.eprintln("launch to observed map ns p50 ${cold[49]} p95 ${cold[94]}")
+        std.sys.Stdio.eprintln("reveal command ns p50 ${warm[49]} p95 ${warm[94]}")
+        true
+}

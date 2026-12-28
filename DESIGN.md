@@ -194,3 +194,25 @@ uncertain edit can advance only from the same base or an exact successor.
 Keep conflicts open for review. The desktop adapter still has to present
 these states and retain the returned later buffer. The CLI remains a
 low-level command interface and rejects unacknowledged submissions.
+
+## Private Wayland input probe
+
+Keep the [single-line probe](desktop/main.blood) separate from the CLI.
+It tests focus and text routing before adding persistence. The Blood UI
+backend derives a lowercase app ID from the opening title, so the private
+Sway rule targets `io.github.phren0logy.marrowlab`. Never install the rule.
+
+The [seat fixture](desktop/seat_tests.blood) launches Sway with headless
+outputs, Pixman and Xwayland disabled. It creates a fresh HOME and runtime
+directory. Each child gets an explicit environment and every compositor
+request names the private socket. Attach a keyboard before opening a
+window. On a seat initially lacking a keyboard the first character can
+arrive before the client subscribes to keyboard events. Do not send a
+dummy key or delay typing after map to conceal this failure.
+
+Open Foot as the previous application. Launch the probe, type “buy pears”
+once the compositor reports its app ID, move the window to Sway's
+scratchpad, reveal it and append “ café Δ”. Escape closes the probe.
+Typing “back” and Return must reach the waiting Blood reader inside Foot.
+This tests a compositor reveal. A resident Marrow owner with a real
+multiline document, Escape flush and reopen is the next separate gate.

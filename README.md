@@ -78,3 +78,18 @@ registration and tag replies and verifies both stores after switching drafts.
 With a catalogue session open, it removes the last assignment and resolves
 the unused tag by name before reattaching it. The invented account is valid
 only in that temporary catalogue.
+
+## Isolated Linux input trial
+
+The optional desktop test needs Sway, swaymsg, Foot, wtype, the Blood UI
+development libraries, wgpu-native v29 and a Vulkan driver compatible with
+headless Wayland. The [fixture](desktop/seat_tests.blood) starts its own
+private compositor. It does not use the installed desktop or the CLI store.
+Run separately after the headless workflow.
+
+```sh
+BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop --show-output
+```
+
+This is a single-line focus experiment. See [claims](CLAIMS.md) for the
+lost first character on initial keyboard attachment and the tested bounds.

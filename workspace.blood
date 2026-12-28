@@ -1,4 +1,4 @@
 Workspace {
-    members: ["marrow", "workflow"]
+    members: ["marrow", "workflow", "desktop"]
     toolchain: "0.0.26"
 }

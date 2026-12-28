@@ -84,3 +84,28 @@ operations are immaterial. With an idle CLI session open, remove the only
 assignment at revision 3, look up the name from a fresh caller at 4,
 reattach and read back the same tag ID at 5. This covers one session
 and two drafts. Actual lock contention and picker input remain untested here.
+
+## Wayland input probe · sampled
+
+Linux, Blood 0.0.26, [desktop](desktop/seat_tests.blood) tree
+`43db265d9056ab97351c62e86d96ca2b81309bdf`. A private headless Sway
+session used Pixman, wgpu-native 29.0.1.1 and Mesa llvmpipe 26.3.1 with
+a persistent virtual keyboard. The renderer and driver were mounted
+privately. The compositor logged a missing optional background helper.
+
+- The uncached serial run passed 100 of 100 fresh process launches and
+  100 of 100 Sway scratchpad reveals. Each pair verified the combined
+  exact string “buy pears café Δ” on Escape and the prior Foot control's
+  successful receipt of “back” plus Return. No clicks or priming keys.
+- Launch to observed mapping had nearest-rank p50 105.37 ms and p95
+  127.43 ms, including polling at 20 ms intervals. Reveal command duration
+  had p50 0.685 ms and p95 0.837 ms. Neither measures editable focus,
+  input latency or durable acknowledgement. An earlier 100-pair run was
+  superseded by another compiler invocation and excluded.
+- Before attaching a persistent keyboard, a single probe run returned
+  “uy pears” for “buy pears”. Foot passed a separate first-attachment
+  control once. A subscription race is plausible, but unconfirmed.
+  Earlier attempts lacked the renderer or a compatible Vulkan surface
+  and never mapped. No claim for hotplug, typing before map, IME,
+  accessibility, clipboard, CPU load, multiline editing, persistent
+  app hide/reopen or end-to-end draft storage.
