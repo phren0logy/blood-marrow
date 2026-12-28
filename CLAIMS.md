@@ -72,3 +72,15 @@ process kills. Lint was clean and the CLI built with the Clang warning above.
   Fibril aaa679b326a85f62a33eed0f611b3b5d80d9bd3a passed. After a lost tag
   reply for A, B was saved from a different working directory and registered.
   Readback found A tagged, B untagged and both local drafts unchanged.
+
+## Unused tag recovery · observed
+
+Workflow tree `d8e22384aae887316a3e9c9994f99875eebf6770`, Marrow source
+unchanged from 5aa3970, Blood 0.0.26 on Linux. All 21 tests ran uncached,
+lint was clean and the CLI built with the same warning. The [editor
+trial](workflow/editor.blood) passed against a frozen build of Fibril
+ca7463d7bd6e225a3afec1972cceda75120d8183. Capability order and additional
+operations are immaterial. With an idle CLI session open, remove the only
+assignment at revision 3, look up the name from a fresh caller at 4,
+reattach and read back the same tag ID at 5. This covers one session
+and two drafts. Actual lock contention and picker input remain untested here.

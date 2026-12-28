@@ -24,7 +24,7 @@ pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys
             std.sys.Stdio.eprintln("Editor recovery trial failed")
             return 1
         }
-        std.sys.Stdio.eprintln("ok: one save per draft, registration replay and tag readback after switching drafts")
+        std.sys.Stdio.eprintln("ok: one save per draft, replay, switched-draft readback and unused tag reassignment with idle session")
         return 0
     }
     if args.len() != 1 || args[0] != "verify" {

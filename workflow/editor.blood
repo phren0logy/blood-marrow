@@ -1,5 +1,29 @@
 namespace workflow
 
+@derive(std.Json)
+priv struct Capabilities {
+    version: u64,
+    code: str,
+    revision: u64,
+    objects: Vec<str>,
+    capabilities: Vec<str>,
+}
+
+priv fn supports_editor(raw: str) -> bool {
+    let reply = std.json.decode<Capabilities>(raw) ?? { return false }
+    if !raw.ends_with("\n") || reply.version != 1 || reply.code != "ok" ||
+        reply.revision != 0 || !reply.objects.is_empty() { return false }
+    for op in ["register", "get", "create_tag", "remove", "resolve_tag", "assign"] {
+        if !reply.capabilities.contains(op) { return false }
+    }
+    true
+}
+
+test "capability negotiation accepts added and reordered operations but requires lookup" {
+    assert supports_editor("{\"code\":\"ok\",\"version\":1,\"revision\":0,\"objects\":[],\"capabilities\":[\"future\",\"resolve_tag\",\"remove\",\"assign\",\"get\",\"create_tag\",\"register\"]}\n")
+    assert !supports_editor("{\"code\":\"ok\",\"version\":1,\"revision\":0,\"objects\":[],\"capabilities\":[\"remove\",\"assign\",\"get\",\"create_tag\",\"register\"]}\n")
+}
+
 priv fn invoke(binary: str, dir: str, move args: Vec<str>, input: str = "") -> str needs { std.sys.Process } fails { std.sys.IoError } {
     let cmd = std.sys.command(binary)
     cmd.cwd = dir.clone()
@@ -42,7 +66,18 @@ priv fn editor_trial(marrow: str, fibril: str) -> bool needs { std.sys.Process, 
     init.timeout_ns = 5000000000
     let _ = std.sys.Process.run(init) ?? { return false }
     let caps = api(fibril, dir, r#"{"version":1,"op":"capabilities"}"#)?
-    if caps != "{\"version\":1,\"code\":\"ok\",\"revision\":0,\"objects\":[],\"capabilities\":[\"register\",\"get\",\"find\",\"create_tag\",\"assign\",\"remove\"]}\n" { return false }
+    if !supports_editor(caps) { return false }
+    let session = std.sys.command(fibril)
+    session.args = ["--store", dir.clone()]
+    let idle = std.sys.spawn_io(session, std.sys.SpawnOptions.piped())?
+    defer std.sys.IoChild.abort(move idle)
+    idle.write_all(std.bytes.of_str("find sky\n"))?
+    let ready = std.bytes.Bytes.new()
+    while ready.len() < 8192 {
+        if idle.read_stdout_within(mut ready, 5000000000)? == 0 { return false }
+        if (ready.to_str() ?? "").contains("no matches\nrev 0\n") { break }
+    }
+    if !(ready.to_str() ?? "").contains("no matches\nrev 0\n") { return false }
 
     // Discard delivery of each write reply. Only the observed reads below
     // establish the reference and membership used by the editor.
@@ -68,12 +103,30 @@ priv fn editor_trial(marrow: str, fibril: str) -> bool needs { std.sys.Process, 
     if tag.is_empty() || tag == id || read != "{\"version\":1,\"code\":\"ok\",\"revision\":3,\"objects\":[{\"id\":\"$id\",\"kind\":\"draft\",\"tags\":[{\"id\":\"$tag\",\"name\":\"sky/birds\"}]}],\"capabilities\":[]}\n" { return false }
     let untouched = api(fibril, dir, "{\"version\":1,\"op\":\"get\",\"id\":\"$other_id\"}")?
     if untouched != "{\"version\":1,\"code\":\"ok\",\"revision\":3,\"objects\":[{\"id\":\"$other_id\",\"kind\":\"draft\",\"tags\":[]}],\"capabilities\":[]}\n" { return false }
+    let removed = api(fibril, dir, "{\"version\":1,\"op\":\"remove\",\"revision\":3,\"id\":\"$id\",\"tag\":\"$tag\"}")?
+    if removed != "{\"version\":1,\"code\":\"ok\",\"revision\":4,\"objects\":[{\"id\":\"$id\",\"kind\":\"draft\",\"tags\":[]}],\"capabilities\":[]}\n" { return false }
+    let attached = reattach(fibril, dir, id)?
+    if attached != "{\"version\":1,\"code\":\"ok\",\"revision\":5,\"objects\":[{\"id\":\"$id\",\"kind\":\"draft\",\"tags\":[{\"id\":\"$tag\",\"name\":\"sky/birds\"}]}],\"capabilities\":[]}\n" { return false }
+    if api(fibril, dir, "{\"version\":1,\"op\":\"get\",\"id\":\"$id\"}")? != attached { return false }
+    if idle.try_wait()?.is_some() { return false }
     let status = invoke(marrow, dir, ["--profile", profile.clone(), "status"])?
     let draft = invoke(marrow, dir, ["--profile", profile.clone(), "draft", "$key"])?
     let other_draft = invoke(marrow, dir, ["--profile", profile.clone(), "draft", "2"])?
     status == "{\"capture\":{\"version\":{\"Capture\":{\"generation\":4}},\"note\":{\"text\":\"\",\"tags\":[],\"flagged\":false}},\"pad\":null,\"inbox\":[1,2]}\n" &&
         other_draft == "{\"version\":{\"Inbox\":{\"id\":2,\"revision\":0}},\"note\":{\"text\":\"pond\",\"tags\":[],\"flagged\":false},\"history\":[]}\n" &&
         draft == "{\"version\":{\"Inbox\":{\"id\":1,\"revision\":0}},\"note\":{\"text\":\"swifts\",\"tags\":[\"roof\"],\"flagged\":true},\"history\":[]}\n"
+}
+
+// A fresh caller knows the draft and the name, but has no cached tag ID.
+priv fn reattach(fibril: str, dir: str, id: str) -> str needs { std.sys.Process } fails { std.sys.IoError } {
+    let raw = api(fibril, dir, r#"{"version":1,"op":"resolve_tag","name":"sky/birds"}"#)?
+    let tag = resolved_id(raw) ?? { return "" }
+    if tag.is_empty() || raw != "{\"version\":1,\"code\":\"ok\",\"revision\":4,\"objects\":[],\"capabilities\":[],\"tag\":{\"id\":\"$tag\",\"name\":\"sky/birds\"}}\n" { return "" }
+    api(fibril, dir, "{\"version\":1,\"op\":\"assign\",\"revision\":4,\"id\":\"$id\",\"tag\":\"$tag\"}")?
+}
+
+priv fn resolved_id(raw: str) -> str fails { std.json.Bad } {
+    std.json.Cursor.new(raw).field("tag")?.field("id")?.as_str()?
 }
 
 priv fn saved_id(raw: str) -> u64 fails { std.json.Bad } {

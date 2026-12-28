@@ -66,7 +66,7 @@ desktop experiment, recovery tests and integration boundaries. The
 
 ## Optional editor integration trial
 
-Build both CLIs first. The [Fibril contract](https://github.com/phren0logy/blood-fibril/blob/f70b19894ff81487330ba62812e1a0c715033497/docs/editor-api.md)
+Build both CLIs first. The [Fibril contract](https://github.com/phren0logy/blood-fibril/blob/ca7463d7bd6e225a3afec1972cceda75120d8183/docs/editor-api.md)
 is exercised separately from normal capture. With sibling checkouts, run
 
 ```sh
@@ -75,5 +75,6 @@ blood run workflow.main -- editor "$PWD/blood-marrow" "$PWD/../blood-fibril/bloo
 
 The trial creates two temporary directories, saves each draft once, discards
 registration and tag replies and verifies both stores after switching drafts.
-It uses an invented account valid
+With a catalogue session open, it removes the last assignment and resolves
+the unused tag by name before reattaching it. The invented account is valid
 only in that temporary catalogue.
