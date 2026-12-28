@@ -18,6 +18,15 @@ Use Blood 0.0.26 and a compatible Clang 16+ driver. Blood warns about a
 loop-vectorization bug in Clang 23.1.5. Use 23.1.8 or newer on that release
 line, or select another compatible driver with `BLOOD_CC`.
 
+On a cold Blood cache, fetch once to populate package provenance receipts.
+Verify the tracked lock remains unchanged before frozen verification.
+
+```sh
+blood pkg fetch
+git diff --exit-code HEAD -- package.lock
+blood pkg fetch --frozen
+```
+
 ```sh
 profile="$PWD/.marrow-lab/swifts"
 blood run marrow.main -- --profile "$profile" init
@@ -31,7 +40,8 @@ blood run marrow.main -- --profile "$profile" draft 1
 ```
 
 Choose a new disposable directory. Reuse its absolute path even when
-launching elsewhere. Only `init` creates the profile. Each apply reads
+launching elsewhere. Initialization generates a random account token.
+`status` returns the same token on reopen. Each apply reads
 one JSON command up to 1 MiB. Include text, tags and flagged in every
 note. Omitting any field rejects the whole command. Send
 `"OpenPad"` to get the active pad or create one. Read `status` for its
@@ -44,6 +54,19 @@ Pads start empty. Use a fresh profile for this revision. A saved pad
 keeps its ID. To edit it again, use the `Inbox` version from `draft ID`
 as the base of an Edit. This updates the saved draft in place and leaves
 any active pad alone. Do not submit an Inbox draft again.
+
+For an independent writable copy, use a new destination. A fork copies
+the journal including unfinished text, history and receipts. It gets a
+new account and inherits no shared tag bindings. Never reuse a raw
+database copy as a second writable profile.
+
+```sh
+blood run marrow.main -- --profile "$PWD/.marrow-lab/branch" fork "$profile"
+```
+
+Errors on stderr carry JSON `code` and `message`. Exit 2 indicates invalid
+input, 3 a rejected operation and 4 a storage or delivery problem. On
+an unknown outcome read back the profile before retrying.
 
 ## Verify
 
@@ -76,8 +99,8 @@ blood run workflow.main -- editor "$PWD/blood-marrow" "$PWD/../blood-fibril/bloo
 The trial creates two temporary directories, saves each draft once, discards
 registration and tag replies and verifies both stores after switching drafts.
 With a catalogue session open, it removes the last assignment and resolves
-the unused tag by name before reattaching it. The invented account is valid
-only in that temporary catalogue.
+the unused tag by name before reattaching it. A fork registers the same
+local ID with its own account and starts without shared tags.
 
 ## Isolated Linux input trial
 

@@ -9,8 +9,43 @@ priv fn replay(mut owner: Owner, body: str) fails { bsqlite.Error } {
     if !changed { fail .Corrupt }
 }
 
-priv fn recover(mut db: bsqlite.Database) -> Owner needs { std.sys.Fs } fails { bsqlite.Error } {
-    let _ = db.exec("CREATE TABLE IF NOT EXISTS commands (seq INTEGER PRIMARY KEY, body TEXT NOT NULL)")?
+priv fn read_account(mut db: bsqlite.Database) -> str needs { std.sys.Fs } fails { bsqlite.Error } {
+    let result = db.query("SELECT token FROM profile")?
+    if result.rows.len() != 1 { fail .Corrupt }
+    let .Text(bytes) = result.rows[0].vals[0] else { fail .Corrupt }
+    let token = bytes.to_str() ?? { fail .Corrupt }
+    if token.len() != 32 || !std.enc.is_lower_hex(token) { fail .Corrupt }
+    token
+}
+
+priv fn append_command(mut db: bsqlite.Database, body: str) needs { std.sys.Fs } fails { bsqlite.Error } {
+    let params: Vec<bsqlite.OwnedVal> = [.Text(std.bytes.of_str(body))]
+    if db.exec_params("INSERT INTO commands(body) VALUES (?)", params.view_of())? != 1 { fail .Corrupt }
+}
+
+// A fork takes one ordered snapshot of the source. Validate every row
+// before committing a new profile and never overwrite an existing schema.
+priv fn initialize(path: str, token: str, source: Option<str> = .None) needs { std.sys.Fs } fails { bsqlite.Error } {
+    if token.len() != 32 || !std.enc.is_lower_hex(token) { fail .Corrupt }
+    let rows: Vec<str> = []
+    if source is .Some(original) {
+        let db = bsqlite.Database.open_rw(original)?
+        defer bsqlite.Database.close(move db)
+        if read_account(mut db)? == token { fail .Corrupt }
+        let _ = load_log(mut db, mut rows, true)?
+    }
+    let db = bsqlite.Database.open_rw(path)?
+    defer bsqlite.Database.close(move db)
+    let _ = db.exec("BEGIN IMMEDIATE")?
+    let _ = db.exec("CREATE TABLE profile (token TEXT NOT NULL)")?
+    let _ = db.exec("CREATE TABLE commands (seq INTEGER PRIMARY KEY, body TEXT NOT NULL)")?
+    let params: Vec<bsqlite.OwnedVal> = [.Text(std.bytes.of_str(token))]
+    if db.exec_params("INSERT INTO profile(token) VALUES (?)", params.view_of())? != 1 { fail .Corrupt }
+    for row in rows { append_command(mut db, row)? }
+    let _ = db.exec("COMMIT")?
+}
+
+priv fn load_log(mut db: bsqlite.Database, mut rows: Vec<str>, copy: bool) -> Owner needs { std.sys.Fs } fails { bsqlite.Error } {
     let log = db.query("SELECT seq, body FROM commands ORDER BY seq")?
     let owner = Owner {}
     let expected: i64 = 1
@@ -20,8 +55,17 @@ priv fn recover(mut db: bsqlite.Database) -> Owner needs { std.sys.Fs } fails { 
         let .Text(bytes) = row.vals[1] else { fail .Corrupt }
         let body = bytes.to_str() ?? { fail .Corrupt }
         replay(mut owner, body)?
+        if copy { rows.push(move body) }
         expected += 1
     }
+    owner
+}
+
+priv fn recover(mut db: bsqlite.Database) -> Owner needs { std.sys.Fs } fails { bsqlite.Error } {
+    let account = read_account(mut db)?
+    let rows: Vec<str> = []
+    let owner = load_log(mut db, mut rows, false)?
+    owner.account = move account
     owner
 }
 
@@ -38,10 +82,7 @@ priv fn stage(mut db: bsqlite.Database, command: Command) -> Reply needs { std.s
     let owner = recover(mut db)?
     let (reply, changed) = transition(mut owner, command)?
     if changed {
-        let params: Vec<bsqlite.OwnedVal> = [.Text(std.bytes.of_str(std.json.encode(command)))]
-        if db.exec_params("INSERT INTO commands(body) VALUES (?)", params.view_of())? != 1 {
-            fail bsqlite.Error.Corrupt
-        }
+        append_command(mut db, std.json.encode(command))?
     }
     reply
 }

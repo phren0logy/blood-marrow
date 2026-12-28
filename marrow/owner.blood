@@ -56,6 +56,7 @@ priv struct Receipt {
 
 @derive(Eq)
 priv struct Owner {
+    account: str = "",
     generation: u64 = 0,
     stash: Note = plain(""),
     active: Option<u64> = .None,

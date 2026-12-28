@@ -3,6 +3,7 @@ namespace marrow
 test "delayed Café edit queues exactly Café! and keeps later input across a lost submit reply" {
     provide { std.sys.MemFs } {
         let path = "/lab/capture.db"
+        fixture_profile(path)?
         let e = editor(capture(Owner {}))
         e.visible = plain("Café")
         let .Write(first) = advance(mut e) else { assert false; return }
@@ -32,6 +33,7 @@ test "delayed Café edit queues exactly Café! and keeps later input across a lo
 test "Escape waits for composition popup and confirmed pad edits through failure and retry" {
     provide { std.sys.MemFs } {
         let path = "/lab/pad.db"
+        fixture_profile(path)?
         let _ = transact(path, .OpenPad)?
         let .Some(pad) = active_pad(inspect(path)?) else { assert false; return }
         let e = editor(pad)

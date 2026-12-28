@@ -5,6 +5,14 @@ priv const INPUT_LIMIT: u64 = 1048576
 priv const NOTE_LIMIT: u64 = INPUT_LIMIT - 256
 
 @derive(std.Json)
+priv struct Failure { code: str, message: str }
+
+priv fn report(exit: u8, code: str, message: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(std.json.encode(Failure { code: code.clone(), message: message.clone() }))
+    exit
+}
+
+@derive(std.Json)
 priv struct SavedDraft {
     version: Version,
     note: Note,
@@ -13,6 +21,7 @@ priv struct SavedDraft {
 
 @derive(std.Json)
 priv struct Status {
+    account: str,
     capture: Buffer,
     pad: Option<Buffer>,
     inbox: Vec<u64>,
@@ -20,28 +29,17 @@ priv struct Status {
 
 priv fn run(path: str, args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, bsqlite.Error } {
     if args == ["apply"] {
-        let body = std.sys.Stdio.read_all_bytes(INPUT_LIMIT)?.to_str() ?? { return 2 }
+        let body = std.sys.Stdio.read_all_bytes(INPUT_LIMIT)?.to_str() ?? { return report(2, "invalid_utf8", "Use UTF-8 input.") }
         let command = std.json.decode<Command>(body) ?? {
-            std.sys.Stdio.eprintln("Invalid command. Include text, tags and flagged in every note.")
-            return 2
+            return report(2, "invalid_command", "Include text, tags and flagged in every note.")
         }
         if command is .Edit { note, .. } && std.json.encode(note).len() > NOTE_LIMIT {
-            std.sys.Stdio.eprintln("Note too large to submit later")
-            return 2
+            return report(2, "too_large", "Note too large to submit later.")
         }
         let reply = transact(path, command) catch {
-            Rejection.Stale => {
-                std.sys.Stdio.eprintln("Stale editor snapshot")
-                return 3
-            },
-            Rejection.Empty => {
-                std.sys.Stdio.eprintln("Empty note")
-                return 3
-            },
-            Rejection.ReusedRequest => {
-                std.sys.Stdio.eprintln("Conflicting request ID")
-                return 3
-            },
+            Rejection.Stale => { return report(3, "stale", "Review the current draft before retrying.") },
+            Rejection.Empty => { return report(3, "empty", "Enter text before submitting.") },
+            Rejection.ReusedRequest => { return report(3, "reused_request", "Conflicting request ID.") },
             _ => ?
         }
         std.sys.Stdio.write_out("${std.json.encode(reply)}\n")?
@@ -49,16 +47,15 @@ priv fn run(path: str, args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs }
     }
     if args == ["status"] {
         let o = inspect(path)?
-        let status = Status { capture: capture(o), pad: active_pad(o), inbox: o.inbox.clone() }
+        let status = Status { account: o.account.clone(), capture: capture(o), pad: active_pad(o), inbox: o.inbox.clone() }
         std.sys.Stdio.write_out("${std.json.encode(status)}\n")?
         return 0
     }
     if args.len() == 2 && args[0] == "draft" {
-        let id = std.num.parse_u64(args[1]) ?? { return 2 }
+        let id = std.num.parse_u64(args[1]) ?? { return report(2, "invalid_id", "Use a numeric draft ID.") }
         let o = inspect(path)?
         if !o.inbox.contains(id) {
-            std.sys.Stdio.eprintln("Draft $id is not in this profile's Inbox. Check --profile and status.")
-            return 3
+            return report(3, "missing_draft", "Draft $id is not in this profile's Inbox. Check --profile and status.")
         }
         let draft = o.drafts[id - 1]
         let saved = SavedDraft {
@@ -69,38 +66,40 @@ priv fn run(path: str, args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs }
         std.sys.Stdio.write_out("${std.json.encode(saved)}\n")?
         return 0
     }
-    std.sys.Stdio.eprintln("usage: blood-marrow --profile /absolute/lab-dir init | status | apply | draft ID")
-    2
+    report(2, "usage", "Use --profile /absolute/lab-dir with init, fork SOURCE, status, apply or draft ID.")
 }
 
-priv fn launch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, bsqlite.Error } {
+priv fn launch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Random } fails { std.sys.IoError, bsqlite.Error, std.os.Errno } {
     if args.len() < 3 || args[0] != "--profile" || !args[1].starts_with("/") || args[1] == "/" {
-        std.sys.Stdio.eprintln("Choose a disposable profile with --profile /absolute/lab-dir before the command.")
-        return 2
+        return report(2, "invalid_profile", "Choose a disposable profile with --profile /absolute/lab-dir before the command.")
     }
     let path = std.path.join(args[1], "marrow-lab.db")
-    if args.len() == 3 && args[2] == "init" {
+    if (args.len() == 3 && args[2] == "init") || (args.len() == 4 && args[2] == "fork") {
         if std.sys.Fs.exists(path)? {
-            std.sys.Stdio.eprintln("Profile already exists. Use status to reopen it.")
-            return 3
+            return report(3, "occupied", "Profile already exists. Use status to reopen it.")
         }
-        let _ = inspect(path)?
-        std.sys.Stdio.write_out("Initialized Marrow lab profile\n")?
+        let source: Option<str> = .None
+        if args[2] == "fork" {
+            if !args[3].starts_with("/") || args[3] == "/" { return report(2, "invalid_source", "Use an absolute source directory.") }
+            let original = std.path.join(args[3], "marrow-lab.db")
+            if !std.sys.Fs.exists(original)? { return report(3, "missing_source", "Check the source profile.") }
+            source = .Some(move original)
+        }
+        let token = std.text.to_hex(std.sys.Random.bytes(16)?)
+        initialize(path, token, source)?
+        std.sys.Stdio.write_out("{\"account\":\"$token\"}\n")?
         return 0
     }
     if !std.sys.Fs.exists(path)? {
-        std.sys.Stdio.eprintln("Missing Marrow profile. Check --profile or use init for a new profile.")
-        return 3
+        return report(3, "missing_profile", "Check --profile or use init for a new profile.")
     }
     run(path, args.slice(2, args.len()))?
 }
 
-pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Random } {
     launch(std.os.args()) catch {
-        std.sys.IoError { path, kind } => { fail std.sys.IoError { path, kind } },
-        err => {
-            std.sys.Stdio.eprintln("Storage error ${std.text.show(err)}. Check status before retrying.")
-            4
-        },
+        bsqlite.Error.Busy => report(4, "busy", "Profile busy. Reopen before retrying."),
+        bsqlite.Error.Corrupt => report(4, "corrupt", "Recovery failed. Keep the profile for review."),
+        _ => report(4, "unknown", "Outcome unknown. Check status before retrying."),
     }
 }

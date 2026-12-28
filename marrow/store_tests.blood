@@ -1,10 +1,15 @@
 namespace marrow
 
+priv fn fixture_profile(path: str) needs { std.sys.Fs } fails { bsqlite.Error } {
+    initialize(path, "00000000000000000000000000000001")?
+}
+
 test "a fresh connection restores the stash pad and original receipt" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("marrow-restart")?
         defer std.r#test.TempDir.close(move dir) ?? ()
         let path = dir.join("owner.db")?
+        fixture_profile(path)?
         let _ = transact(path, .Edit { base: .Capture(0), note: fixture() })?
         let _ = transact(path, .OpenPad)?
         let _ = transact(path, .Edit { base: .Pad { id: 1, revision: 0 }, note: plain("# Finch") })?
@@ -39,6 +44,7 @@ test "terminate a locked writer before commit and after commit before reply" {
         for phase in ["before", "after"] {
             let profile = dir.join(phase)?
             let path = std.path.join(profile, "marrow-drill.db")
+            fixture_profile(path)?
             let _ = transact(path, .OpenPad)?
             let _ = transact(path, .Edit { base: .Pad { id: 1, revision: 0 }, note: fixture() })?
             let retry = Command.Submit {
@@ -90,6 +96,7 @@ test "terminate a locked writer before commit and after commit before reply" {
 test "a malformed journal row blocks new commands instead of resetting the owner" {
     provide { std.sys.MemFs } {
         let path = "/lab/owner.db"
+        fixture_profile(path)?
         let _ = transact(path, .OpenPad)?
         {
             let db = bsqlite.Database.open_rw(path)?
@@ -107,6 +114,7 @@ test "a malformed journal row blocks new commands instead of resetting the owner
 test "after a lost reply reopen under the write lock before retrying against a newer pad" {
     provide { std.sys.MemFs } {
         let path = "/profile/owner.db"
+        fixture_profile(path)?
         let _ = transact(path, .OpenPad)?
         let version = Version.Pad { id: 1, revision: 0 }
         let _ = transact(path, .Edit { base: version, note: fixture() })?
@@ -131,6 +139,7 @@ test "after a lost reply reopen under the write lock before retrying against a n
 test "reopen a sent pad edit in place and retry its original receipt after restart" {
     provide { std.sys.MemFs } {
         let path = "/lab/sent.db"
+        fixture_profile(path)?
         let _ = transact(path, .OpenPad)?
         let _ = transact(path, .Edit { base: .Pad { id: 1, revision: 0 }, note: fixture() })?
         let original = Buffer { version: .Pad { id: 1, revision: 1 }, note: fixture() }
@@ -156,5 +165,45 @@ test "reopen a sent pad edit in place and retry its original receipt after resta
         assert after.inbox == [1]
         assert after.drafts[0].history == [plain(""), fixture()]
         assert after.drafts[0].note == revised
+    }
+}
+
+test "fork preserves receipts and source while separating account and subsequent writes" {
+    provide { std.sys.MemFs } {
+        let path = "/original/store.db"
+        let branch = "/fork/store.db"
+        fixture_profile(path)?
+        let _ = transact(path, .Edit { base: .Capture(0), note: fixture() })?
+        let submit = Command.Submit { request: 88, displayed: capture(inspect(path)?) }
+        assert transact(path, submit)? == .Saved(1)
+        let original = inspect(path)?
+        let fresh = "00000000000000000000000000000002"
+        assert (try initialize(branch, original.account, .Some(path.clone()))).err() == .Some(.Corrupt)
+        assert !std.sys.Fs.exists(branch)?
+        initialize(branch, fresh, .Some(path.clone()))?
+        assert inspect(branch)? == Owner { account: fresh.clone(), ..original.clone() }
+        assert transact(branch, submit)? == .Saved(1)
+        let _ = transact(branch, .Edit { base: .Capture(2), note: plain("fork only") })?
+        assert inspect(branch)?.stash == plain("fork only")
+        assert inspect(path)? == original
+    }
+}
+
+test "invalid profile identity blocks both a new write and a fork" {
+    provide { std.sys.MemFs } {
+        let path = "/original/store.db"
+        fixture_profile(path)?
+        {
+            let db = bsqlite.Database.open_rw(path)?
+            defer bsqlite.Database.close(move db)
+            let _ = db.exec("UPDATE profile SET token = 'bad'")?
+        }
+        assert try { let _ = transact(path, .OpenPad)?; false } catch { bsqlite.Error.Corrupt => true, _ => ? }
+        let branch = "/fork/store.db"
+        assert (try initialize(branch, "00000000000000000000000000000002", .Some(path.clone()))).err() == .Some(.Corrupt)
+        assert !std.sys.Fs.exists(branch)?
+        let db = bsqlite.Database.open_rw(path)?
+        defer bsqlite.Database.close(move db)
+        assert db.query("SELECT * FROM commands")?.rows.is_empty()
     }
 }

@@ -216,3 +216,21 @@ scratchpad, reveal it and append “ café Δ”. Escape closes the probe.
 Typing “back” and Return must reach the waiting Blood reader inside Foot.
 This tests a compositor reveal. A resident Marrow owner with a real
 multiline document, Escape flush and reopen is the next separate gate.
+
+## Profile and retry ownership
+
+A new store commits one 128-bit random account token alongside the empty
+journal schema. Reopening reads that token. A fork validates a single
+ordered command snapshot and recreates it under a fresh token in a new
+store. Profile identity is independent of writer provisioning, local draft
+numbers and submission receipts. No live registry detects copied files or
+restored old profiles. Use a fresh fork before authoring independently.
+Reject a missing or malformed identity. Never synthesize one on read.
+
+After an uncertain registration, repeat the exact binding. For a tag
+edit, use the frozen reference and read current membership. Observing
+the intended state does not establish who changed it. Require review if
+the outcome differs or the tag ID is unknown. Do not infer that a failed
+read means a tag is absent. The process drill discards replies at the pipe
+and interrupts an incomplete edit before EOF. The caller never retries a
+local submission to repair shared tags.

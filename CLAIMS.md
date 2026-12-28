@@ -109,3 +109,23 @@ privately. The compositor logged a missing optional background helper.
   and never mapped. No claim for hotplug, typing before map, IME,
   accessibility, clipboard, CPU load, multiline editing, persistent
   app hide/reopen or end-to-end draft storage.
+
+## Profile identity and unknown outcomes · observed
+
+Blood 0.0.26, Linux, marrow tree `92bae7bba01bf94b59b056026053629dcb9e1c94`,
+workflow tree `fe55887b3f003c4e84a09817836fc0250387c970`. All 23 uncached
+tests, lint and CLI build passed with the earlier Clang warning.
+
+- [Store fixtures](marrow/store_tests.blood) reject the same source token
+  and malformed identity. A fork replays its inherited receipt without
+  changing the original, then accepts an independent edit.
+- [Editor trial](workflow/editor.blood) against Fibril ca7463d7bd6e225a3afec1972cceda75120d8183
+  discarded the registration, creation and removal responses without
+  consulting exit status. Readback found the removal at revision 4.
+  After reassignment, an incomplete removal interrupted before EOF left
+  the tag present at 5. A fork replayed its local receipt and registered
+  a distinct untagged object under its fresh account at 6.
+- One random account pair was observed. No global uniqueness proof,
+  automatic clone detection, process kill during fork, recovered writer
+  reservation or power-loss guarantee. A malformed request interrupted
+  before completion does not model every possible transport failure.

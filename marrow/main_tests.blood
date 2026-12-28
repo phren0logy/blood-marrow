@@ -3,6 +3,7 @@ namespace marrow
 test "stdin saves exact fields and draft reads include history" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         let path = "/profile/capture.db"
+        fixture_profile(path)?
         std.sys.Stdio.Capture.feed_text(r#"{"Edit":{"base":{"Capture":{"generation":0}},"note":{"text":"swifts","tags":["roof"],"flagged":true}}}"#)
         assert run(path, ["apply"])? == 0
         assert std.sys.Stdio.Capture.stdout_text()?.trim() == r#"{"Ready":{"version":{"Capture":{"generation":1}}}}"#
@@ -18,13 +19,14 @@ test "stdin saves exact fields and draft reads include history" {
         assert std.sys.Stdio.Capture.stdout_text()?.trim() == r#"{"version":{"Inbox":{"id":1,"revision":0}},"note":{"text":"swifts","tags":["roof"],"flagged":true},"history":[]}"#
         std.sys.Stdio.Capture.clear_stdout()
         assert run(path, ["status"])? == 0
-        assert std.sys.Stdio.Capture.stdout_text()?.trim() == r#"{"capture":{"version":{"Capture":{"generation":2}},"note":{"text":"","tags":[],"flagged":false}},"pad":null,"inbox":[1]}"#
+        assert std.sys.Stdio.Capture.stdout_text()?.trim() == r#"{"account":"00000000000000000000000000000001","capture":{"version":{"Capture":{"generation":2}},"note":{"text":"","tags":[],"flagged":false}},"pad":null,"inbox":[1]}"#
     }
 }
 
 test "bad stdin stale writes and missing drafts never change the journal" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         let path = "/profile/capture.db"
+        fixture_profile(path)?
         std.sys.Stdio.Capture.feed_text(r#""OpenPad""#)
         assert run(path, ["apply"])? == 0
         let initial = inspect(path)?
@@ -47,6 +49,7 @@ test "largest admitted note fits a subsequent submission and one more byte is re
         std.sys.Stdio.Capture.feed_text(std.json.encode(too_big))
         assert run(path, ["apply"])? == 2
         assert !std.sys.Fs.exists(path)?
+        fixture_profile(path)?
         let edit = Command.Edit { base: .Capture(0), note: plain(text) }
         std.sys.Stdio.Capture.feed_text(std.json.encode(edit))
         assert run(path, ["apply"])? == 0
@@ -58,8 +61,9 @@ test "largest admitted note fits a subsequent submission and one more byte is re
 }
 
 test "explicit profile rejects missing stores and incomplete metadata without resetting a draft" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
         assert launch(["status"])? == 2
+        assert std.sys.Stdio.Capture.stderr_text()?.trim() == r#"{"code":"invalid_profile","message":"Choose a disposable profile with --profile /absolute/lab-dir before the command."}"#
         assert launch(["--profile", "relative", "init"])? == 2
         assert launch(["--profile", "/missing", "status"])? == 3
         assert !std.sys.Fs.exists("/missing/marrow-lab.db")?

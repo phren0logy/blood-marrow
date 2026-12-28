@@ -24,12 +24,14 @@ test "capability negotiation accepts added and reordered operations but requires
     assert !supports_editor("{\"code\":\"ok\",\"version\":1,\"revision\":0,\"objects\":[],\"capabilities\":[\"remove\",\"assign\",\"get\",\"create_tag\",\"register\"]}\n")
 }
 
-priv fn invoke(binary: str, dir: str, move args: Vec<str>, input: str = "") -> str needs { std.sys.Process } fails { std.sys.IoError } {
+priv fn invoke(binary: str, dir: str, move args: Vec<str>, input: str = "", discard: bool = false) -> str needs { std.sys.Process } fails { std.sys.IoError } {
     let cmd = std.sys.command(binary)
     cmd.cwd = dir.clone()
     cmd.args = move args
     cmd.timeout_ns = 5000000000
-    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+    let streams = std.sys.SpawnOptions.piped()
+    if discard { streams.stdout = .Null }
+    let child = std.sys.spawn_io(cmd, streams)?
     child.write_all(std.bytes.of_str(input)) catch {
         std.sys.IoError { path, kind } => {
             std.sys.IoChild.abort(move child)
@@ -37,6 +39,10 @@ priv fn invoke(binary: str, dir: str, move args: Vec<str>, input: str = "") -> s
         },
     }
     child.close_stdin()
+    if discard {
+        let _ = std.sys.IoChild.close_exit(move child)?
+        return ""
+    }
     let output = std.sys.IoChild.close(move child)?
     if output.status != .Code(0) || output.timed_out || !output.stderr.is_empty() { return "" }
     output.stdout.clone()
@@ -50,7 +56,9 @@ priv fn editor_trial(marrow: str, fibril: str) -> bool needs { std.sys.Process, 
     let local = std.r#test.TempDir.with_prefix("marrow-local")?
     defer std.r#test.TempDir.close_quiet(move local)
     let profile = local.path().clone()
-    if invoke(marrow, profile, ["--profile", profile.clone(), "init"])? != "Initialized Marrow lab profile\n" { return false }
+    let init_reply = invoke(marrow, profile, ["--profile", profile.clone(), "init"])?
+    let account = profile_id(init_reply) ?? { return false }
+    if account.len() != 32 || !std.enc.is_lower_hex(account) { return false }
     let edit = r#"{"Edit":{"base":{"Capture":{"generation":0}},"note":{"text":"swifts","tags":["roof"],"flagged":true}}}"#
     if invoke(marrow, profile, ["--profile", profile.clone(), "apply"], edit)? != "{\"Ready\":{\"version\":{\"Capture\":{\"generation\":1}}}}\n" { return false }
     let submit = r#"{"Submit":{"request":9,"displayed":{"version":{"Capture":{"generation":1}},"note":{"text":"swifts","tags":["roof"],"flagged":true}}}}"#
@@ -81,13 +89,13 @@ priv fn editor_trial(marrow: str, fibril: str) -> bool needs { std.sys.Process, 
 
     // Discard delivery of each write reply. Only the observed reads below
     // establish the reference and membership used by the editor.
-    let register = "{\"version\":1,\"op\":\"register\",\"revision\":0,\"app\":\"marrow\",\"account\":\"fixture-a\",\"key\":\"$key\"}"
-    if api(fibril, dir, register)?.is_empty() { return false }
+    let register = "{\"version\":1,\"op\":\"register\",\"revision\":0,\"app\":\"marrow\",\"account\":\"$account\",\"key\":\"$key\"}"
+    let _ = invoke(fibril, dir, ["--api", dir.clone()], register, true)?
     let resolved = api(fibril, dir, register)?
     let id = object_id(resolved) ?? { return false }
     if resolved != "{\"version\":1,\"code\":\"ok\",\"revision\":1,\"objects\":[{\"id\":\"$id\",\"kind\":\"draft\",\"tags\":[]}],\"capabilities\":[]}\n" { return false }
     let create = "{\"version\":1,\"op\":\"create_tag\",\"revision\":1,\"id\":\"$id\",\"name\":\"sky/birds\"}"
-    if api(fibril, dir, create)?.is_empty() { return false }
+    let _ = invoke(fibril, dir, ["--api", dir.clone()], create, true)?
     // Switch to B before resolving the uncertain tag on A. Launch from
     // another working directory while retaining the same profile.
     let second_edit = r#"{"Edit":{"base":{"Capture":{"generation":2}},"note":{"text":"pond","tags":[],"flagged":false}}}"#
@@ -95,7 +103,7 @@ priv fn editor_trial(marrow: str, fibril: str) -> bool needs { std.sys.Process, 
     if invoke(marrow, dir, ["--profile", profile.clone(), "apply"], second_edit)?.is_empty() { return false }
     let second = invoke(marrow, dir, ["--profile", profile.clone(), "apply"], second_save)?
     if second != "{\"Saved\":{\"id\":2}}\n" { return false }
-    let other = api(fibril, dir, r#"{"version":1,"op":"register","revision":2,"app":"marrow","account":"fixture-a","key":"2"}"#)?
+    let other = api(fibril, dir, "{\"version\":1,\"op\":\"register\",\"revision\":2,\"app\":\"marrow\",\"account\":\"$account\",\"key\":\"2\"}")?
     let other_id = object_id(other) ?? { return false }
     if other_id == id || other_id.is_empty() { return false }
     let read = api(fibril, dir, "{\"version\":1,\"op\":\"get\",\"id\":\"$id\"}")?
@@ -103,16 +111,39 @@ priv fn editor_trial(marrow: str, fibril: str) -> bool needs { std.sys.Process, 
     if tag.is_empty() || tag == id || read != "{\"version\":1,\"code\":\"ok\",\"revision\":3,\"objects\":[{\"id\":\"$id\",\"kind\":\"draft\",\"tags\":[{\"id\":\"$tag\",\"name\":\"sky/birds\"}]}],\"capabilities\":[]}\n" { return false }
     let untouched = api(fibril, dir, "{\"version\":1,\"op\":\"get\",\"id\":\"$other_id\"}")?
     if untouched != "{\"version\":1,\"code\":\"ok\",\"revision\":3,\"objects\":[{\"id\":\"$other_id\",\"kind\":\"draft\",\"tags\":[]}],\"capabilities\":[]}\n" { return false }
-    let removed = api(fibril, dir, "{\"version\":1,\"op\":\"remove\",\"revision\":3,\"id\":\"$id\",\"tag\":\"$tag\"}")?
+    let remove = "{\"version\":1,\"op\":\"remove\",\"revision\":3,\"id\":\"$id\",\"tag\":\"$tag\"}"
+    let _ = invoke(fibril, dir, ["--api", dir.clone()], remove, true)?
+    let removed = api(fibril, dir, "{\"version\":1,\"op\":\"get\",\"id\":\"$id\"}")?
     if removed != "{\"version\":1,\"code\":\"ok\",\"revision\":4,\"objects\":[{\"id\":\"$id\",\"kind\":\"draft\",\"tags\":[]}],\"capabilities\":[]}\n" { return false }
     let attached = reattach(fibril, dir, id)?
     if attached != "{\"version\":1,\"code\":\"ok\",\"revision\":5,\"objects\":[{\"id\":\"$id\",\"kind\":\"draft\",\"tags\":[{\"id\":\"$tag\",\"name\":\"sky/birds\"}]}],\"capabilities\":[]}\n" { return false }
     if api(fibril, dir, "{\"version\":1,\"op\":\"get\",\"id\":\"$id\"}")? != attached { return false }
+    // Interrupt an unframed removal before EOF. Only readback decides
+    // whether the intended absence holds. Do not send the edit again.
+    let transport = std.sys.command(fibril)
+    transport.args = ["--api", dir.clone()]
+    {
+        let pending = std.sys.spawn_io(transport, std.sys.SpawnOptions.piped())?
+        defer std.sys.IoChild.abort(move pending)
+        pending.write_all(std.bytes.of_str("{\"version\":1,\"op\":\"remove\",\"revision\":5,\"id\":\"$id\",\"tag\":\"$tag\""))?
+    }
+    if api(fibril, dir, "{\"version\":1,\"op\":\"get\",\"id\":\"$id\"}")? != attached { return false }
+    let fork = local.join("branch")?
+    let created = invoke(marrow, dir, ["--profile", fork.clone(), "fork", profile.clone()])?
+    let fresh = profile_id(created) ?? { return false }
+    if fresh == account || fresh.len() != 32 || !std.enc.is_lower_hex(fresh) { return false }
+    let fork_status = invoke(marrow, dir, ["--profile", fork.clone(), "status"])?
+    if (profile_id(fork_status) ?? "") != fresh { return false }
+    if invoke(marrow, dir, ["--profile", fork.clone(), "apply"], submit)? != saved { return false }
+    let independent = api(fibril, dir, "{\"version\":1,\"op\":\"register\",\"revision\":5,\"app\":\"marrow\",\"account\":\"$fresh\",\"key\":\"$key\"}")?
+    let fork_id = object_id(independent) ?? { return false }
+    if fork_id == id || fork_id == other_id || fork_id.is_empty() { return false }
+    if independent != "{\"version\":1,\"code\":\"ok\",\"revision\":6,\"objects\":[{\"id\":\"$fork_id\",\"kind\":\"draft\",\"tags\":[]}],\"capabilities\":[]}\n" { return false }
     if idle.try_wait()?.is_some() { return false }
     let status = invoke(marrow, dir, ["--profile", profile.clone(), "status"])?
     let draft = invoke(marrow, dir, ["--profile", profile.clone(), "draft", "$key"])?
     let other_draft = invoke(marrow, dir, ["--profile", profile.clone(), "draft", "2"])?
-    status == "{\"capture\":{\"version\":{\"Capture\":{\"generation\":4}},\"note\":{\"text\":\"\",\"tags\":[],\"flagged\":false}},\"pad\":null,\"inbox\":[1,2]}\n" &&
+    status == "{\"account\":\"$account\",\"capture\":{\"version\":{\"Capture\":{\"generation\":4}},\"note\":{\"text\":\"\",\"tags\":[],\"flagged\":false}},\"pad\":null,\"inbox\":[1,2]}\n" &&
         other_draft == "{\"version\":{\"Inbox\":{\"id\":2,\"revision\":0}},\"note\":{\"text\":\"pond\",\"tags\":[],\"flagged\":false},\"history\":[]}\n" &&
         draft == "{\"version\":{\"Inbox\":{\"id\":1,\"revision\":0}},\"note\":{\"text\":\"swifts\",\"tags\":[\"roof\"],\"flagged\":true},\"history\":[]}\n"
 }
@@ -127,6 +158,10 @@ priv fn reattach(fibril: str, dir: str, id: str) -> str needs { std.sys.Process 
 
 priv fn resolved_id(raw: str) -> str fails { std.json.Bad } {
     std.json.Cursor.new(raw).field("tag")?.field("id")?.as_str()?
+}
+
+priv fn profile_id(raw: str) -> str fails { std.json.Bad } {
+    std.json.Cursor.new(raw).field("account")?.as_str()?
 }
 
 priv fn saved_id(raw: str) -> u64 fails { std.json.Bad } {
