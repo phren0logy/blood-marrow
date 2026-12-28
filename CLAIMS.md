@@ -10,7 +10,7 @@ Clang 23.1.5 warned about optimized loop vectorization.
 One displayed generation can produce at most one Inbox entry. The original
 request returns its ID without another journal write. A second request cannot
 consume that generation or clear newer text. Assume serialized commands,
-immutable saved content and complete accepted journal rows.
+immutable receipt input and complete accepted journal rows.
 
 [Protocol conformance](marrow/protocol_tests.blood) exhausted six states
 and 36 edges. The alphabet is first edit, hide, submit 11 or 12, later edit
@@ -21,7 +21,7 @@ the explored representatives, scheduling, liveness and disk are open.
 
 ## Observed
 
-- [Owner examples](marrow/owner_tests.blood) check untouched templates,
+- [Owner examples](marrow/owner_tests.blood) check blank pads,
   Unicode whitespace, stale edits, conflicting requests, metadata and history.
 - [CLI](marrow/main_tests.blood) checks one JSON command at a time, including
   a 1,048,320-byte encoded note, one byte over, and a maximum u64 request.
@@ -52,3 +52,23 @@ responses, repeating registration and reading back the tag yielded revisions
 1 and 2, one tagged reference and one unchanged local draft. This covers
 one fresh pair of stores and a fixed fixture account. It does not simulate
 a transport cut, exercise an interactive picker or provide a tagging client.
+
+## Explicit profiles and editor sequencing · observed
+
+Blood 0.0.26 on Linux, marrow tree `ebe3a98ac9beaa878d57f69db204e74730cff367`
+and workflow tree `12f21c0a54079ff803c863b4466330daf3b945b4`.
+All 20 uncached tests passed, including the six-state proof and both
+process kills. Lint was clean and the CLI built with the Clang warning above.
+
+- [Two controller traces](marrow/keys_tests.blood) cover delayed Unicode
+  input, a double submit, a lost reply with later input and Escape during
+  composition, popup and failed pad writes. The later note is returned
+  in memory. No desktop adapter or crash recovery of unacknowledged text
+  was exercised. No exhaustive controller proof.
+- [Profile tests](marrow/main_tests.blood) reject three incomplete metadata
+  shapes. [Reopening a sent pad](marrow/store_tests.blood) preserves the
+  original receipt, subsequent edit, history and separate active pad.
+- [Two-CLI trial](workflow/editor.blood) against a frozen local build of
+  Fibril aaa679b326a85f62a33eed0f611b3b5d80d9bd3a passed. After a lost tag
+  reply for A, B was saved from a different working directory and registered.
+  Readback found A tagged, B untagged and both local drafts unchanged.

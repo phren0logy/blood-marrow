@@ -3,10 +3,99 @@ namespace marrow
 @derive(Copy)
 priv enum Key { Escape, CtrlEnter { request: u64 } }
 
-// Hiding is local. It never writes an older buffer back over the owner.
-priv fn plan(displayed: Buffer, key: Key) -> Option<Command> {
-    match key {
-        .Escape => .None,
-        .CtrlEnter(request) => .Some(.Submit { request, displayed: displayed.clone() }),
+@derive(Eq)
+priv enum Intent { Hide, Save { request: u64, note: Note } }
+
+@derive(Eq)
+priv enum Action { Stay, Hide, Write(Command), Saved { id: u64, later: Option<Note> } }
+
+// At most one outstanding command. The adapter supplies its completion
+// before asking for another. A failure keeps the visible text and intent.
+priv struct Editor {
+    acknowledged: Buffer,
+    visible: Note,
+    intent: Option<Intent> = .None,
+    pending: Option<Command> = .None,
+    failed: bool = false,
+    closed: bool = false,
+}
+
+priv fn editor(buffer: Buffer) -> Editor {
+    Editor { acknowledged: buffer.clone(), visible: buffer.note.clone() }
+}
+
+priv fn press(mut e: Editor, key: Key, composing: bool = false, popup: bool = false) -> Action {
+    if e.closed || composing || popup || e.intent.is_some() || e.failed { return .Stay }
+    e.intent = .Some(match key {
+        .Escape => .Hide,
+        .CtrlEnter(_) if e.acknowledged.version is .Inbox { .. } => .Hide,
+        .CtrlEnter(request) => .Save { request, note: e.visible.clone() },
+    })
+    advance(mut e)
+}
+
+priv fn advance(mut e: Editor) -> Action {
+    if e.pending.is_some() || e.closed || e.failed { return .Stay }
+    let target = if e.intent is .Some(.Save { note, .. }) { note.clone() } else { e.visible.clone() }
+    let command: Command = if e.acknowledged.note != target {
+        .Edit { base: e.acknowledged.version, note: move target }
+    } else {
+        match e.intent {
+            .None => { return .Stay },
+            .Some(.Hide) => {
+                e.closed = true
+                return .Hide
+            },
+            .Some(.Save { request, .. }) => .Submit { request, displayed: e.acknowledged.clone() },
+        }
     }
+    e.pending = .Some(command.clone())
+    .Write(move command)
+}
+
+priv fn complete(mut e: Editor, sent: Command, result: Option<Reply>) -> Action {
+    if e.pending != .Some(sent.clone()) { return .Stay }
+    e.pending = .None
+    match (sent, result) {
+        (.Edit { note, .. }, .Some(.Ready(version))) => {
+            e.acknowledged = Buffer { version, note: note.clone() }
+            advance(mut e)
+        },
+        (.Submit { displayed, .. }, .Some(.Saved(id))) => {
+            e.closed = true
+            let later: Option<Note> = if e.visible == displayed.note { .None } else { .Some(e.visible.clone()) }
+            .Saved { id, later }
+        },
+        _ => {
+            e.failed = true
+            e.pending = .Some(sent.clone())
+            .Stay
+        },
+    }
+}
+
+// Resolve an uncertain edit only against the exact successor. A conflicting
+// version stays visible for review. Submissions use the owner's receipt.
+priv fn retry(mut e: Editor, recovered: Owner) -> Action {
+    if !e.failed { return .Stay }
+    let .Some(command) = e.pending.clone() else { return .Stay }
+    if command is .Edit { base, note } {
+        let actual = match base {
+            .Capture(_) => capture(recovered),
+            .Pad { .. } => active_pad(recovered) ?? { return .Stay },
+            .Inbox { id, .. } => {
+                if !recovered.inbox.contains(id) { return .Stay }
+                let draft = recovered.drafts[id - 1]
+                Buffer { version: .Inbox { id, revision: draft.history.len() }, note: draft.note.clone() }
+            },
+        }
+        if actual != e.acknowledged {
+            let next = successor(base)
+            if actual.version != next || actual.note != note { return .Stay }
+            e.failed = false
+            return complete(mut e, command, .Some(.Ready(next)))
+        }
+    }
+    e.failed = false
+    .Write(command.clone())
 }

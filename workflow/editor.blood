@@ -26,10 +26,11 @@ priv fn editor_trial(marrow: str, fibril: str) -> bool needs { std.sys.Process, 
     let local = std.r#test.TempDir.with_prefix("marrow-local")?
     defer std.r#test.TempDir.close_quiet(move local)
     let profile = local.path().clone()
+    if invoke(marrow, profile, ["--profile", profile.clone(), "init"])? != "Initialized Marrow lab profile\n" { return false }
     let edit = r#"{"Edit":{"base":{"Capture":{"generation":0}},"note":{"text":"swifts","tags":["roof"],"flagged":true}}}"#
-    if invoke(marrow, profile, ["apply"], edit)? != "{\"Ready\":{\"version\":{\"Capture\":{\"generation\":1}}}}\n" { return false }
+    if invoke(marrow, profile, ["--profile", profile.clone(), "apply"], edit)? != "{\"Ready\":{\"version\":{\"Capture\":{\"generation\":1}}}}\n" { return false }
     let submit = r#"{"Submit":{"request":9,"displayed":{"version":{"Capture":{"generation":1}},"note":{"text":"swifts","tags":["roof"],"flagged":true}}}}"#
-    let saved = invoke(marrow, profile, ["apply"], submit)?
+    let saved = invoke(marrow, profile, ["--profile", profile.clone(), "apply"], submit)?
     let key = saved_id(saved) ?? { return false }
     if key != 1 { return false }
 
@@ -52,13 +53,27 @@ priv fn editor_trial(marrow: str, fibril: str) -> bool needs { std.sys.Process, 
     if resolved != "{\"version\":1,\"code\":\"ok\",\"revision\":1,\"objects\":[{\"id\":\"$id\",\"kind\":\"draft\",\"tags\":[]}],\"capabilities\":[]}\n" { return false }
     let create = "{\"version\":1,\"op\":\"create_tag\",\"revision\":1,\"id\":\"$id\",\"name\":\"sky/birds\"}"
     if api(fibril, dir, create)?.is_empty() { return false }
+    // Switch to B before resolving the uncertain tag on A. Launch from
+    // another working directory while retaining the same profile.
+    let second_edit = r#"{"Edit":{"base":{"Capture":{"generation":2}},"note":{"text":"pond","tags":[],"flagged":false}}}"#
+    let second_save = r#"{"Submit":{"request":10,"displayed":{"version":{"Capture":{"generation":3}},"note":{"text":"pond","tags":[],"flagged":false}}}}"#
+    if invoke(marrow, dir, ["--profile", profile.clone(), "apply"], second_edit)?.is_empty() { return false }
+    let second = invoke(marrow, dir, ["--profile", profile.clone(), "apply"], second_save)?
+    if second != "{\"Saved\":{\"id\":2}}\n" { return false }
+    let other = api(fibril, dir, r#"{"version":1,"op":"register","revision":2,"app":"marrow","account":"fixture-a","key":"2"}"#)?
+    let other_id = object_id(other) ?? { return false }
+    if other_id == id || other_id.is_empty() { return false }
     let read = api(fibril, dir, "{\"version\":1,\"op\":\"get\",\"id\":\"$id\"}")?
     let tag = tag_id(read) ?? { return false }
-    if tag.is_empty() || tag == id || read != "{\"version\":1,\"code\":\"ok\",\"revision\":2,\"objects\":[{\"id\":\"$id\",\"kind\":\"draft\",\"tags\":[{\"id\":\"$tag\",\"name\":\"sky/birds\"}]}],\"capabilities\":[]}\n" { return false }
-    let status = invoke(marrow, profile, ["status"])?
-    let draft = invoke(marrow, profile, ["draft", "$key"])?
-    status == "{\"capture\":{\"version\":{\"Capture\":{\"generation\":2}},\"note\":{\"text\":\"\",\"tags\":[],\"flagged\":false}},\"pad\":null,\"inbox\":[1]}\n" &&
-        draft == "{\"note\":{\"text\":\"swifts\",\"tags\":[\"roof\"],\"flagged\":true},\"history\":[]}\n"
+    if tag.is_empty() || tag == id || read != "{\"version\":1,\"code\":\"ok\",\"revision\":3,\"objects\":[{\"id\":\"$id\",\"kind\":\"draft\",\"tags\":[{\"id\":\"$tag\",\"name\":\"sky/birds\"}]}],\"capabilities\":[]}\n" { return false }
+    let untouched = api(fibril, dir, "{\"version\":1,\"op\":\"get\",\"id\":\"$other_id\"}")?
+    if untouched != "{\"version\":1,\"code\":\"ok\",\"revision\":3,\"objects\":[{\"id\":\"$other_id\",\"kind\":\"draft\",\"tags\":[]}],\"capabilities\":[]}\n" { return false }
+    let status = invoke(marrow, dir, ["--profile", profile.clone(), "status"])?
+    let draft = invoke(marrow, dir, ["--profile", profile.clone(), "draft", "$key"])?
+    let other_draft = invoke(marrow, dir, ["--profile", profile.clone(), "draft", "2"])?
+    status == "{\"capture\":{\"version\":{\"Capture\":{\"generation\":4}},\"note\":{\"text\":\"\",\"tags\":[],\"flagged\":false}},\"pad\":null,\"inbox\":[1,2]}\n" &&
+        other_draft == "{\"version\":{\"Inbox\":{\"id\":2,\"revision\":0}},\"note\":{\"text\":\"pond\",\"tags\":[],\"flagged\":false},\"history\":[]}\n" &&
+        draft == "{\"version\":{\"Inbox\":{\"id\":1,\"revision\":0}},\"note\":{\"text\":\"swifts\",\"tags\":[\"roof\"],\"flagged\":true},\"history\":[]}\n"
 }
 
 priv fn saved_id(raw: str) -> u64 fails { std.json.Bad } {

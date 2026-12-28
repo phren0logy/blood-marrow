@@ -7,14 +7,14 @@ test "a fresh connection restores the stash pad and original receipt" {
         let path = dir.join("owner.db")?
         let _ = transact(path, .Edit { base: .Capture(0), note: fixture() })?
         let _ = transact(path, .OpenPad)?
-        let _ = transact(path, .Edit { base: .Pad { id: 1, revision: 0 }, note: Note { text: "# Finch" } })?
+        let _ = transact(path, .Edit { base: .Pad { id: 1, revision: 0 }, note: plain("# Finch") })?
         let reopened = inspect(path)?
         assert capture(reopened) == Buffer { version: .Capture(1), note: fixture() }
         assert reopened.inbox.is_empty()
         assert reopened.active == .Some(1)
         let save = Command.Submit { request: 81, displayed: capture(reopened) }
         assert transact(path, save)? == .Saved(2)
-        let _ = transact(path, .Edit { base: .Capture(2), note: Note { text: "next" } })?
+        let _ = transact(path, .Edit { base: .Capture(2), note: plain("next") })?
         assert transact(path, save)? == .Saved(2)
         let after = inspect(path)?
         assert after.inbox == [2]
@@ -68,7 +68,7 @@ test "terminate a locked writer before commit and after commit before reply" {
             let recovered = inspect(path)?
             assert recovered.drafts.len() == 1
             assert recovered.drafts[0].note == fixture()
-            assert recovered.drafts[0].history == [Note { text: "# Scratchpad\n\n" }]
+            assert recovered.drafts[0].history == [plain("")]
             if phase == "before" {
                 assert recovered.active == .Some(1)
                 assert recovered.inbox.is_empty()
@@ -114,7 +114,7 @@ test "after a lost reply reopen under the write lock before retrying against a n
         let promote = Command.Submit { request: 6, displayed: saved.clone() }
         let _ = transact(path, promote)?
         let _ = transact(path, .OpenPad)?
-        let _ = transact(path, .Edit { base: .Pad { id: 2, revision: 0 }, note: Note { text: "new pad" } })?
+        let _ = transact(path, .Edit { base: .Pad { id: 2, revision: 0 }, note: plain("new pad") })?
         let newer = inspect(path)?
         assert transact(path, promote)? == .Saved(1)
         assert try {
@@ -125,5 +125,36 @@ test "after a lost reply reopen under the write lock before retrying against a n
         assert newer.active == .Some(2)
         assert newer.inbox == [1]
         assert newer.drafts[1].note.text == "new pad"
+    }
+}
+
+test "reopen a sent pad edit in place and retry its original receipt after restart" {
+    provide { std.sys.MemFs } {
+        let path = "/lab/sent.db"
+        let _ = transact(path, .OpenPad)?
+        let _ = transact(path, .Edit { base: .Pad { id: 1, revision: 0 }, note: fixture() })?
+        let original = Buffer { version: .Pad { id: 1, revision: 1 }, note: fixture() }
+        let submit = Command.Submit { request: 7, displayed: original.clone() }
+        assert transact(path, submit)? == .Saved(1)
+        let _ = transact(path, .OpenPad)?
+        let base = Version.Inbox { id: 1, revision: 1 }
+        let revised = Note { text: "Edited", ..fixture() }
+        assert transact(path, .Edit { base, note: revised.clone() })? == .Ready(.Inbox { id: 1, revision: 2 })
+        let before = inspect(path)?
+        assert transact(path, submit)? == .Saved(1)
+        assert try {
+            let _ = transact(path, .Submit { request: 7, displayed: Buffer { note: revised.clone(), ..original } })?
+            false
+        } catch { Rejection.ReusedRequest => true, _ => ? }
+        assert try {
+            let _ = transact(path, .Edit { base, note: plain("stale") })?
+            false
+        } catch { Rejection.Stale => true, _ => ? }
+        let after = inspect(path)?
+        assert after == before
+        assert after.active == .Some(2)
+        assert after.inbox == [1]
+        assert after.drafts[0].history == [plain(""), fixture()]
+        assert after.drafts[0].note == revised
     }
 }

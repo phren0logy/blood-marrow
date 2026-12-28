@@ -1,0 +1,56 @@
+namespace marrow
+
+test "delayed Café edit queues exactly Café! and keeps later input across a lost submit reply" {
+    provide { std.sys.MemFs } {
+        let path = "/lab/capture.db"
+        let e = editor(capture(Owner {}))
+        e.visible = plain("Café")
+        let .Write(first) = advance(mut e) else { assert false; return }
+        let ready = transact(path, first)?
+        e.visible.text = "Café!"
+        let wrong = Command.Submit { request: 5, displayed: Buffer { version: .Capture(1), note: plain("Café!") } }
+        assert try { let _ = transact(path, wrong)?; false } catch { Rejection.Stale => true, _ => ? }
+        assert press(mut e, .CtrlEnter(5)) == .Stay
+        assert press(mut e, .CtrlEnter(6)) == .Stay
+        e.visible.text = "Café! 🌱"
+        let .Write(second) = complete(mut e, first, .Some(ready)) else { assert false; return }
+        assert second == .Edit { base: .Capture(1), note: plain("Café!") }
+        assert complete(mut e, first, .Some(ready)) == .Stay
+        let .Write(save) = complete(mut e, second, .Some(transact(path, second)?)) else { assert false; return }
+        assert save == .Submit { request: 5, displayed: Buffer { version: .Capture(2), note: plain("Café!") } }
+        assert transact(path, save)? == .Saved(1)
+        assert complete(mut e, save, .None) == .Stay
+        assert e.failed && !e.closed
+        assert retry(mut e, inspect(path)?) == .Write(save.clone())
+        assert complete(mut e, save, .Some(transact(path, save)?)) == .Saved { id: 1, later: .Some(plain("Café! 🌱")) }
+        let result = inspect(path)?
+        assert result.inbox == [1]
+        assert result.drafts[0].note == plain("Café!")
+    }
+}
+
+test "Escape waits for composition popup and confirmed pad edits through failure and retry" {
+    provide { std.sys.MemFs } {
+        let path = "/lab/pad.db"
+        let _ = transact(path, .OpenPad)?
+        let .Some(pad) = active_pad(inspect(path)?) else { assert false; return }
+        let e = editor(pad)
+        e.visible = fixture()
+        assert press(mut e, .Escape, true) == .Stay
+        assert press(mut e, .Escape, false, true) == .Stay
+        let .Write(edit) = press(mut e, .Escape) else { assert false; return }
+        assert complete(mut e, edit, .None) == .Stay
+        assert e.failed && !e.closed && e.visible == fixture()
+        assert retry(mut e, inspect(path)?) == .Write(edit.clone())
+        let _ = transact(path, edit)?
+        assert complete(mut e, edit, .None) == .Stay
+        e.visible.text = "later"
+        let .Write(next) = retry(mut e, inspect(path)?) else { assert false; return }
+        assert complete(mut e, next, .Some(transact(path, next)?)) == .Hide
+        let restored = inspect(path)?
+        assert restored.active == .Some(1)
+        assert restored.inbox.is_empty()
+        assert restored.drafts[0].note == Note { text: "later", ..fixture() }
+        assert restored.drafts[0].history.len() == 2
+    }
+}

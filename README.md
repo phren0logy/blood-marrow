@@ -19,23 +19,31 @@ loop-vectorization bug in Clang 23.1.5. Use 23.1.8 or newer on that release
 line, or select another compatible driver with `BLOOD_CC`.
 
 ```sh
-blood run marrow.main -- status
-blood run marrow.main -- apply <<'EOF'
+profile="$PWD/.marrow-lab/swifts"
+blood run marrow.main -- --profile "$profile" init
+blood run marrow.main -- --profile "$profile" apply <<'EOF'
 {"Edit":{"base":{"Capture":{"generation":0}},"note":{"text":"Swifts","tags":["roof"],"flagged":true}}}
 EOF
-blood run marrow.main -- apply <<'EOF'
+blood run marrow.main -- --profile "$profile" apply <<'EOF'
 {"Submit":{"request":9,"displayed":{"version":{"Capture":{"generation":1}},"note":{"text":"Swifts","tags":["roof"],"flagged":true}}}}
 EOF
-blood run marrow.main -- draft 1
+blood run marrow.main -- --profile "$profile" draft 1
 ```
 
-Start in a fresh checkout. The profile lives under `.marrow-lab/` in the
-working directory. Each apply reads one JSON command up to 1 MiB. Send
+Choose a new disposable directory. Reuse its absolute path even when
+launching elsewhere. Only `init` creates the profile. Each apply reads
+one JSON command up to 1 MiB. Include text, tags and flagged in every
+note. Omitting any field rejects the whole command. Send
 `"OpenPad"` to get the active pad or create one. Read `status` for its
 ID, revision and contents. Edit against the version displayed. Submit the
 exact acknowledged buffer with a fresh numeric request ID. After a lost
 reply, resend the identical submission. A storage error leaves the outcome
 unknown. Reopen before deciding what to retry.
+
+Pads start empty. Use a fresh profile for this revision. A saved pad
+keeps its ID. To edit it again, use the `Inbox` version from `draft ID`
+as the base of an Edit. This updates the saved draft in place and leaves
+any active pad alone. Do not submit an Inbox draft again.
 
 ## Verify
 
@@ -44,7 +52,7 @@ lints and builds the executable.
 
 ```sh
 blood run workflow.main -- verify
-./blood-marrow status
+./blood-marrow --profile "$profile" status
 ```
 
 See the [design and implementation handoff](DESIGN.md) for the first
@@ -65,6 +73,7 @@ is exercised separately from normal capture. With sibling checkouts, run
 blood run workflow.main -- editor "$PWD/blood-marrow" "$PWD/../blood-fibril/blood-fibril"
 ```
 
-The trial creates two temporary directories, saves once, discards registration
-and tag replies and verifies both stores. It uses an invented account valid
+The trial creates two temporary directories, saves each draft once, discards
+registration and tag replies and verifies both stores after switching drafts.
+It uses an invented account valid
 only in that temporary catalogue.

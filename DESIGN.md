@@ -35,7 +35,8 @@ gate is the isolated editor. Launcher IPC and timing trials remain open.
 rejects blank text, removes trailing whitespace on save and stashes text
 separately after creation. [The fork](https://github.com/phren0logy/dashtext/blob/032a362ab8c44fcd1c9ed3185945ba9612f884f9/crates/dashtext/src/capture.rs)
 commits tags and flag with capture, then opens optional system tagging.
-Keep the fork's pad identity and blank-template check. Preserve exact text
+Keep the fork's pad identity. Start empty so a typed heading is real content.
+Reject Unicode whitespace alone on either surface. Preserve exact text
 including Markdown line breaks. Defer alternate destinations and shared tags.
 This comparison is source-only.
 
@@ -44,8 +45,8 @@ row reconstructs both the receipt and the changed surface. After an uncertain
 commit, discard the connection, reacquire ownership and replay before checking
 the original request. This avoids a separate stash-clear write. It costs a full
 log replay per command and retains prior text. Profile-local draft numbers
-identify immutable saved rows. Before allowing edits or compaction, bind
-receipts to immutable original content independently of the latest draft.
+identify saved rows. Receipts retain the immutable original buffer even
+after Inbox edits. Compaction would have to preserve that evidence.
 After local success, retry only the separate tag operation.
 
 ## First implementation sequence
@@ -170,8 +171,26 @@ identity is a separate concern.
 
 Fibril focuses the query. Arrow keys move a visible selection. Enter confirms
 only that selection. Escape cancels without a tag edit. Restore the invoking
-control only if the user has stayed in the flow. Show “Saved locally · Tagging
+control only if the user has stayed in the flow. While waiting, show
+“Saved to Inbox. Shared tag pending.” Show “Saved locally · Tagging
 cancelled” or “Saved locally · Tagging failed” as appropriate. Offer retry
 for tagging alone. Resolve uncertain registration by replaying the same
 tuple and revision. Read back uncertain membership before any new edit.
 This is an agreement for the UI. Only the CLI recovery path has run.
+
+## Editor acknowledgement boundary
+
+Every CLI invocation now names one absolute disposable profile. Explicit
+initialization separates an intentional blank profile from a missing store.
+The full replacement command requires text, tags and flag. Text edits in
+the editor change only the visible text.
+
+The [editor controller](marrow/keys.blood) serializes one outstanding write.
+Ctrl+Enter freezes the current note until its exact edit is acknowledged.
+Later typing is handed back separately on success. Escape goes to the
+input method or popup first, then waits for the visible edit. Failed writes
+retain text and intent for copying and retry. Reload before retrying. An
+uncertain edit can advance only from the same base or an exact successor.
+Keep conflicts open for review. The desktop adapter still has to present
+these states and retain the returned later buffer. The CLI remains a
+low-level command interface and rejects unacknowledged submissions.

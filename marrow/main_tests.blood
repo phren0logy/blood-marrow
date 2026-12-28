@@ -15,7 +15,7 @@ test "stdin saves exact fields and draft reads include history" {
             std.sys.Stdio.Capture.clear_stdout()
         }
         assert run(path, ["draft", "1"])? == 0
-        assert std.sys.Stdio.Capture.stdout_text()?.trim() == r#"{"note":{"text":"swifts","tags":["roof"],"flagged":true},"history":[]}"#
+        assert std.sys.Stdio.Capture.stdout_text()?.trim() == r#"{"version":{"Inbox":{"id":1,"revision":0}},"note":{"text":"swifts","tags":["roof"],"flagged":true},"history":[]}"#
         std.sys.Stdio.Capture.clear_stdout()
         assert run(path, ["status"])? == 0
         assert std.sys.Stdio.Capture.stdout_text()?.trim() == r#"{"capture":{"version":{"Capture":{"generation":2}},"note":{"text":"","tags":[],"flagged":false}},"pad":null,"inbox":[1]}"#
@@ -41,18 +41,36 @@ test "bad stdin stale writes and missing drafts never change the journal" {
 test "largest admitted note fits a subsequent submission and one more byte is refused" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         let path = "/profile/capture.db"
-        let envelope = std.json.encode(Note {}).len()
+        let envelope = std.json.encode(plain("")).len()
         let text = "x".repeat(1048320 - envelope)
-        let too_big = Command.Edit { base: .Capture(0), note: Note { text: "${text}x" } }
+        let too_big = Command.Edit { base: .Capture(0), note: plain("${text}x") }
         std.sys.Stdio.Capture.feed_text(std.json.encode(too_big))
         assert run(path, ["apply"])? == 2
         assert !std.sys.Fs.exists(path)?
-        let edit = Command.Edit { base: .Capture(0), note: Note { text: text.clone() } }
+        let edit = Command.Edit { base: .Capture(0), note: plain(text) }
         std.sys.Stdio.Capture.feed_text(std.json.encode(edit))
         assert run(path, ["apply"])? == 0
         let save = Command.Submit { request: std.u64.MAX, displayed: capture(inspect(path)?) }
         std.sys.Stdio.Capture.feed_text(std.json.encode(save))
         assert run(path, ["apply"])? == 0
         assert inspect(path)?.drafts[0].note.text == text
+    }
+}
+
+test "explicit profile rejects missing stores and incomplete metadata without resetting a draft" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        assert launch(["status"])? == 2
+        assert launch(["--profile", "relative", "init"])? == 2
+        assert launch(["--profile", "/missing", "status"])? == 3
+        assert !std.sys.Fs.exists("/missing/marrow-lab.db")?
+        assert launch(["--profile", "/lab", "init"])? == 0
+        let path = "/lab/marrow-lab.db"
+        let _ = transact(path, .Edit { base: .Capture(0), note: fixture() })?
+        assert launch(["--profile", "/lab", "init"])? == 3
+        for note in [r#"{"text":"new"}"#, r#"{"text":"new","tags":[]}"#, r#"{"text":"new","flagged":false}"#] {
+            std.sys.Stdio.Capture.feed_text("{\"Edit\":{\"base\":{\"Capture\":{\"generation\":1}},\"note\":$note}}")
+            assert launch(["--profile", "/lab", "apply"])? == 2
+            assert capture(inspect(path)?) == Buffer { version: .Capture(1), note: fixture() }
+        }
     }
 }

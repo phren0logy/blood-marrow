@@ -10,12 +10,14 @@ test "Escape retains every field without adding to Inbox" {
     let _ = apply(mut o, .OpenPad)?
     let _ = apply(mut o, .Edit { base: .Pad { id: 1, revision: 0 }, note: fixture() })?
     let before = o.clone()
-    assert plan(capture(o), .Escape).is_none()
+    let quick = editor(capture(o))
+    assert press(mut quick, .Escape) == .Hide
     let .Some(pad) = active_pad(o) else {
         assert false
         return
     }
-    assert plan(pad, .Escape).is_none()
+    let scratch = editor(pad)
+    assert press(mut scratch, .Escape) == .Hide
     assert o == before
     assert capture(o).note == fixture()
     assert pad.note == fixture()
@@ -24,14 +26,15 @@ test "Escape retains every field without adding to Inbox" {
 
 test "reject blank captures and untouched or erased pads without consuming requests" {
     let o = Owner {}
-    let _ = apply(mut o, .Edit { base: .Capture(0), note: Note { text: " \t\n", flagged: true } })?
+    let _ = apply(mut o, .Edit { base: .Capture(0), note: Note { text: " \t\n", tags: [], flagged: true } })?
     let _ = apply(mut o, .OpenPad)?
-    for text in ["# Scratchpad\n\n", " \n# Scratchpad \t", ""] {
+    assert o.drafts[0].note == plain("")
+    for text in ["\n\n", " \n \t", ""] {
         let .Some(pad) = active_pad(o) else {
             assert false
             return
         }
-        let _ = apply(mut o, .Edit { base: pad.version, note: Note { text: text.clone(), tags: ["x"] } })?
+        let _ = apply(mut o, .Edit { base: pad.version, note: Note { text: text.clone(), tags: ["x"], flagged: false } })?
         let before = o.clone()
         let .Some(now) = active_pad(o) else {
             assert false
@@ -42,7 +45,7 @@ test "reject blank captures and untouched or erased pads without consuming reque
         assert (try apply(mut o, .Submit { request: 1, displayed: now })).err() == .Some(.Empty)
         assert o == before
     }
-    let _ = apply(mut o, .Edit { base: .Capture(1), note: Note { text: "# Scratchpad" } })?
+    let _ = apply(mut o, .Edit { base: .Capture(1), note: plain("# Scratchpad") })?
     let quick = capture(o)
     assert apply(mut o, .Submit { request: 1, displayed: quick })? == .Saved(2)
 }
@@ -51,12 +54,12 @@ test "delayed edits and submissions cannot overwrite newer typing even after ABA
     let o = Owner {}
     let _ = apply(mut o, .Edit { base: .Capture(0), note: fixture() })?
     let old = capture(o)
-    let _ = apply(mut o, .Edit { base: .Capture(1), note: Note { text: "later" } })?
+    let _ = apply(mut o, .Edit { base: .Capture(1), note: plain("later") })?
     let _ = apply(mut o, .Edit { base: .Capture(2), note: fixture() })?
     let before = o.clone()
     assert (try apply(mut o, .Submit { request: 7, displayed: old })).err() == .Some(.Stale)
-    assert (try apply(mut o, .Edit { base: .Capture(1), note: Note {} })).err() == .Some(.Stale)
-    assert (try apply(mut o, .Edit { base: .Pad { id: 0, revision: 0 }, note: Note {} })).err() == .Some(.Stale)
+    assert (try apply(mut o, .Edit { base: .Capture(1), note: plain("") })).err() == .Some(.Stale)
+    assert (try apply(mut o, .Edit { base: .Pad { id: 0, revision: 0 }, note: plain("") })).err() == .Some(.Stale)
     assert o == before
     assert capture(o).version == .Capture(3)
 }
@@ -65,14 +68,15 @@ test "lost capture reply retries once and never clears the following generation"
     let o = Owner {}
     let _ = apply(mut o, .Edit { base: .Capture(0), note: fixture() })?
     let first = capture(o)
-    let .Some(save) = plan(first, .CtrlEnter(63)) else {
+    let quick = editor(first)
+    let .Write(save) = press(mut quick, .CtrlEnter(63)) else {
         assert false
         return
     }
     assert apply(mut o, save)? == .Saved(1)
-    assert capture(o) == Buffer { version: .Capture(2), note: Note {} }
+    assert capture(o) == Buffer { version: .Capture(2), note: plain("") }
     assert o.drafts[0].note == fixture()
-    let _ = apply(mut o, .Edit { base: .Capture(2), note: Note { text: "next" } })?
+    let _ = apply(mut o, .Edit { base: .Capture(2), note: plain("next") })?
     let before = o.clone()
     assert apply(mut o, save)? == .Saved(1)
     assert (try apply(mut o, .Submit { request: 64, displayed: first })).err() == .Some(.Stale)
@@ -106,7 +110,7 @@ test "same version with changed text tags or flag is never a matching receipt" {
 test "rename and promote preserve identity history and metadata across interleaved capture" {
     let o = Owner {}
     assert apply(mut o, .OpenPad)? == .Ready(.Pad { id: 1, revision: 0 })
-    let _ = apply(mut o, .Edit { base: .Pad { id: 1, revision: 0 }, note: Note { text: "# Old" } })?
+    let _ = apply(mut o, .Edit { base: .Pad { id: 1, revision: 0 }, note: plain("# Old") })?
     let .Some(old) = active_pad(o) else {
         assert false
         return
@@ -129,24 +133,24 @@ test "rename and promote preserve identity history and metadata across interleav
     assert o.drafts.len() == 2
     assert o.inbox == [2, 1]
     assert o.drafts[0].note == fixture()
-    assert o.drafts[0].history == [Note { text: "# Scratchpad\n\n" }, Note { text: "# Old" }]
+    assert o.drafts[0].history == [plain(""), plain("# Old")]
     assert apply(mut o, .OpenPad)? == .Ready(.Pad { id: 3, revision: 0 })
     let fresh = o.clone()
     assert apply(mut o, .Submit { request: 9, displayed: pad.clone() })? == .Saved(1)
     assert (try apply(mut o, .Submit { request: 10, displayed: pad })).err() == .Some(.Stale)
-    assert (try apply(mut o, .Edit { base: .Pad { id: 1, revision: 2 }, note: Note {} })).err() == .Some(.Stale)
+    assert (try apply(mut o, .Edit { base: .Pad { id: 1, revision: 2 }, note: plain("") })).err() == .Some(.Stale)
     assert o == fresh
 }
 
-test "Unicode whitespace does not turn empty captures or the template into a note" {
+test "Unicode whitespace is empty and user typed headings are content" {
     let o = Owner {}
-    let _ = apply(mut o, .Edit { base: .Capture(0), note: Note { text: "\u{00a0}\u{2003}" } })?
+    let _ = apply(mut o, .Edit { base: .Capture(0), note: plain("\u{00a0}\u{2003}") })?
     let save = Command.Submit { request: 4, displayed: capture(o) }
     let before = o.clone()
     assert (try apply(mut o, save)).err() == .Some(.Empty)
     assert o == before
-    assert empty_submission("\u{3000}# Scratchpad\u{2028}", true)
-    assert !empty_submission("# Scratchpad\n\nΩ", true)
+    assert empty_submission("\u{3000}\u{2028}")
+    assert !empty_submission("# Scratchpad")
 }
 
 test "forked profiles can reuse local draft and request numbers for different content" {
@@ -158,8 +162,8 @@ test "forked profiles can reuse local draft and request numbers for different co
     let right = source.clone()
     assert apply(mut left, first)? == .Saved(1)
     assert apply(mut right, first)? == .Saved(1)
-    let _ = apply(mut left, .Edit { base: .Capture(2), note: Note { text: "east" } })?
-    let _ = apply(mut right, .Edit { base: .Capture(2), note: Note { text: "west" } })?
+    let _ = apply(mut left, .Edit { base: .Capture(2), note: plain("east") })?
+    let _ = apply(mut right, .Edit { base: .Capture(2), note: plain("west") })?
     let east = Command.Submit { request: 2, displayed: capture(left) }
     let west = Command.Submit { request: 2, displayed: capture(right) }
     assert apply(mut left, east)? == .Saved(2)

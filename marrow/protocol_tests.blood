@@ -50,16 +50,17 @@ impl verify.Sut<Phase, Event> for Trial {
 
     fn apply(mut t: Trial, event: Event) fails { verify.Refused } {
         let command: Command = match event {
-            .Type => .Edit { base: .Capture(0), note: Note { text: "first" } },
+            .Type => .Edit { base: .Capture(0), note: plain("first") },
             .Hide => {
-                if plan(capture(t.owner), .Escape).is_some() { fail verify.Refused {} }
+                let quick = editor(capture(t.owner))
+                if press(mut quick, .Escape) != .Hide { fail verify.Refused {} }
                 return
             },
             .Submit(request) => .Submit {
                 request,
-                displayed: Buffer { version: .Capture(1), note: Note { text: "first" } },
+                displayed: Buffer { version: .Capture(1), note: plain("first") },
             },
-            .Next => .Edit { base: .Capture(2), note: Note { text: "next" } },
+            .Next => .Edit { base: .Capture(2), note: plain("next") },
             .Restart => {
                 t.owner = Owner {}
                 for body in t.log { replay(mut t.owner, body) ?? { fail verify.Refused {} } }
@@ -89,17 +90,17 @@ impl verify.Sut<Phase, Event> for Trial {
     fn observe(t: Trial) -> Phase {
         let o = t.owner
         if (o == Owner {}) { return .Blank }
-        if (o == Owner { generation: 1, stash: Note { text: "first" } }) { return .Typed }
+        if (o == Owner { generation: 1, stash: plain("first") }) { return .Typed }
         if o.receipts.len() != 1 { return .Invalid }
         let id = o.receipts[0].request
         let saved = Owner {
             generation: 2,
             inbox: [1],
-            drafts: [Draft { note: Note { text: "first" } }],
-            receipts: [Receipt { request: id, version: .Capture(1), id: 1 }],
+            drafts: [Draft { note: plain("first") }],
+            receipts: [Receipt { request: id, original: Buffer { version: .Capture(1), note: plain("first") }, id: 1 }],
         }
         if o == saved { return .Saved(id) }
-        if (o == Owner { generation: 3, stash: Note { text: "next" }, ..saved }) { return .Later(id) }
+        if (o == Owner { generation: 3, stash: plain("next"), ..saved }) { return .Later(id) }
         .Invalid
     }
 }
