@@ -1,0 +1,80 @@
+namespace marrow
+
+// Synchronous adapter for the local editor. No UI dependency or process
+// authority crosses into storage.
+pub struct Session {
+    priv path: str,
+    priv account: str,
+    priv state: Editor,
+    priv empty_stash: Option<u64>,
+}
+
+@derive(Copy)
+pub enum Gesture { Flush, Escape, Submit, Retry }
+
+@derive(Eq)
+pub enum Outcome { Current, Hidden, Saved { account: str, id: u64 }, Empty, TooLarge, Failed }
+
+pub fn open_session(dir: str, pad: bool) -> Option<Session> needs { std.sys.Fs } {
+    if !dir.starts_with("/") || dir == "/" { return .None }
+    let path = std.path.join(dir, "marrow-lab.db")
+    if !(std.sys.Fs.exists(path) ?? false) { return .None }
+    if pad { let _ = transact(path, .OpenPad) ?? { return .None } }
+    let owner = inspect(path) ?? { return .None }
+    let buffer = if pad { active_pad(owner)? } else { capture(owner) }
+    let empty_stash: Option<u64> = if owner.stash == plain("") { .Some(owner.generation) } else { .None }
+    .Some(Session { path, account: owner.account.clone(), state: editor(buffer), empty_stash })
+}
+
+// Input already in the event batch after the submit chord belongs to a
+// fresh capture. Never replace an existing stash or another writer's edit.
+pub fn Session.keep_later(mut s: Session, text: str) -> Outcome needs { std.sys.Fs, std.sys.Random } {
+    if !s.state.closed || !(s.state.intent is .Some(.Save { .. })) { return .Failed }
+    let generation = match s.state.acknowledged.version {
+        .Capture(g) => g + 1,
+        .Pad { .. } => s.empty_stash ?? { return .Failed },
+        .Inbox { .. } => { return .Failed },
+    }
+    s.state = editor(Buffer { version: .Capture(generation), note: plain("") })
+    s.sync(text, .Flush)
+}
+
+pub fn Session.text(s: Session) -> str { s.state.visible.text.clone() }
+
+pub fn Session.sync(mut s: Session, text: str, gesture: Gesture) -> Outcome needs { std.sys.Fs, std.sys.Random } {
+    if s.state.closed { return .Failed }
+    if !(gesture is .Retry) { s.state.visible.text = text.clone() }
+    if std.json.encode(s.state.visible).len() > NOTE_LIMIT { return .TooLarge }
+    let action = match gesture {
+        .Retry => {
+            if !s.state.failed { return .Failed }
+            let owner = inspect(s.path) ?? { return .Failed }
+            if owner.account != s.account { return .Failed }
+            retry(mut s.state, owner)
+        },
+        .Submit => {
+            if empty_submission(text) { return .Empty }
+            let bytes = std.sys.Random.bytes(8) ?? { return .Failed }
+            let reader = std.bytes.Reader.new(bytes.view_of())
+            let request = reader.u64_le() ?? { return .Failed }
+            press(mut s.state, .CtrlEnter(request))
+        },
+        .Escape => press(mut s.state, .Escape),
+        .Flush => advance(mut s.state),
+    }
+    loop {
+        match action {
+            .Stay => { return if s.state.failed { Outcome.Failed } else { Outcome.Current } },
+            .Hide => { return .Hidden },
+            .Saved { id, later } => {
+                if later.is_some() { return .Failed }
+                return .Saved { account: s.account.clone(), id }
+            },
+            .Write(command) => {
+                let result: Option<Reply> = try transact(s.path, command, .Some(s.account.clone()))
+                let next = complete(mut s.state, command, result)
+                action = move next
+            },
+        }
+    }
+}

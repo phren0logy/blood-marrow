@@ -34,6 +34,6 @@ pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys
     run(["check"])?
     run(["test", "--skip-tag", "desktop"])?
     run(["lint"])?
-    run(["build", "marrow.main", "-o", "blood-marrow"])?
+    run(["build", "cli.main", "-o", "blood-marrow"])?
     0
 }

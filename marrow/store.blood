@@ -77,9 +77,10 @@ priv fn inspect(path: str) -> Owner needs { std.sys.Fs } fails { bsqlite.Error }
 
 // Acquire the write lease before checking the displayed version. Close on
 // any error so failed or uncertain writes are resolved by fresh recovery.
-priv fn stage(mut db: bsqlite.Database, command: Command) -> Reply needs { std.sys.Fs } fails { bsqlite.Error, Rejection } {
+priv fn stage(mut db: bsqlite.Database, command: Command, account: Option<str> = .None) -> Reply needs { std.sys.Fs } fails { bsqlite.Error, Rejection } {
     let _ = db.exec("BEGIN IMMEDIATE")?
     let owner = recover(mut db)?
+    if account is .Some(token) && token != owner.account { fail Rejection.Stale }
     let (reply, changed) = transition(mut owner, command)?
     if changed {
         append_command(mut db, std.json.encode(command))?
@@ -87,10 +88,10 @@ priv fn stage(mut db: bsqlite.Database, command: Command) -> Reply needs { std.s
     reply
 }
 
-priv fn transact(path: str, command: Command) -> Reply needs { std.sys.Fs } fails { bsqlite.Error, Rejection } {
+priv fn transact(path: str, command: Command, account: Option<str> = .None) -> Reply needs { std.sys.Fs } fails { bsqlite.Error, Rejection } {
     let db = bsqlite.Database.open_rw(path)?
     defer bsqlite.Database.close(move db)
-    let reply = stage(mut db, command)?
+    let reply = stage(mut db, command, account)?
     let _ = db.exec("COMMIT")?
     reply
 }

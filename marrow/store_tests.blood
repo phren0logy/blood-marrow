@@ -37,7 +37,7 @@ test "terminate a locked writer before commit and after commit before reply" {
         defer std.r#test.TempDir.close(move dir) ?? ()
         let binary = dir.join("writer")?
         let build = std.sys.command("blood")
-        build.args = ["--db", dir.join("build-store")?, "build", "--dev", "marrow.drill.main", "-o", binary.clone()]
+        build.args = ["--db", dir.join("build-store")?, "build", "--dev", "cli.drill.main", "-o", binary.clone()]
         build.stderr = .Inherit
         build.timeout_ns = 90000000000
         let _ = std.sys.Process.run(build)?

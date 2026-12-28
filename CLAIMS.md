@@ -129,3 +129,31 @@ tests, lint and CLI build passed with the earlier Clang warning.
   automatic clone detection, process kill during fork, recovered writer
   reservation or power-loss guarantee. A malformed request interrupted
   before completion does not model every possible transport failure.
+
+## Store-backed keyboard trial · sampled
+
+Linux, Blood 0.0.26, desktop tree `62f9b4cafe9bd745c52c5036c17607cf9b5619c2`,
+Marrow tree `b3de86fce8dec7ac35bfb8ee2a4d9ad6d9f8e539`. Same private
+renderer, compositor and persistent keyboard setup as the earlier probe.
+The [uncached trial](desktop/seat_tests.blood) passed 100 fresh profiles.
+For each profile the first launch and compositor reveal produced exact
+two-line Unicode text after Escape. Foot received the return keystrokes.
+A second process restored the note, added a line, undid one character
+and submitted immediately. CLI readback showed one exact draft and an
+empty stash in every case. No observed duplicates or omitted characters.
+
+Nearest-rank p50 and p95 were 126.38 and 127.57 ms to first observed map,
+0.695 and 0.788 ms for the reveal command. The trial starts typing at
+observed map. It excludes typing before map, cold keyboard attachment,
+IME composition, accessibility, clipboard ownership, real user load,
+large journals, app-managed warm launch and time to durable acknowledgement.
+An earlier short wtype keymap delivered Ctrl+1 for Ctrl+Z and retained a
+typo. The final fixture types a pangram to provide a Latin keymap.
+
+[Session examples](marrow/session_tests.blood) cover pad metadata and
+identity, refusal after profile replacement, and later input against an
+empty or concurrently edited stash. The real seat exercised Quick Capture
+only. No timing-independent proof of keyboard delivery or disk failure UI.
+All 26 uncached headless tests passed with clean lint. The split CLI built
+with the same Clang warning. The two-CLI trial passed against Fibril
+c571cf33e897e97628d0ea217efdc7a70a2f0666.

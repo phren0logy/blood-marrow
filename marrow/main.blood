@@ -96,7 +96,7 @@ priv fn launch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.
     run(path, args.slice(2, args.len()))?
 }
 
-pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Random } {
+pub fn run_cli() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Random } {
     launch(std.os.args()) catch {
         bsqlite.Error.Busy => report(4, "busy", "Profile busy. Reopen before retrying."),
         bsqlite.Error.Corrupt => report(4, "corrupt", "Recovery failed. Keep the profile for review."),

@@ -1,0 +1,100 @@
+namespace desktop
+
+priv struct Page {
+    doc: ui.doc.Document,
+    pad: bool,
+    selection: ui.doc.Selection,
+    status: str = "Saved locally",
+    composing: bool = false,
+    failed: bool = false,
+}
+
+priv fn page(text: str, pad: bool) -> Page {
+    Page {
+        pad,
+        doc: ui.doc.Document.new(text.clone(), ui.doc.HistoryLimit {}),
+        selection: ui.doc.Selection { anchor: text.len(), caret: text.len() },
+    }
+}
+
+priv fn paint(p: Page, mut v: ui.View<u8>) {
+    v.col("capture", ui.Box { h: .Fill, gap: 12.0 }.with_pad_all(16.0)) { mut v =>
+        v.text("heading", if p.pad { "Marrow   /   Scratchpad" } else { "Marrow   /   Quick Capture" }, ui.StyleId.none())
+        v.platform_field_with_hint("body", "Draft text", "Write a note…", p.doc.text(), p.selection,
+            p.doc.rev(), true, ui.FieldSpec { h: .Fill, follow_caret: true })
+        v.text("status", p.status, ui.StyleId.none())
+        v.text("keys", "Ctrl+Enter   Send to Inbox      Esc   Keep for later", ui.StyleId.none())
+    }
+}
+
+priv fn edit(mut p: Page, move change: ui.doc.Edit) {
+    let rev = p.doc.rev()
+    let .Some(delta) = p.doc.apply(rev, change) else { return }
+    let at = ui.doc.boundary(p.doc.text(), delta.at + delta.inserted_len, .After)
+    p.selection = ui.doc.Selection { anchor: at, caret: at }
+}
+
+priv fn insert(mut p: Page, text: str) {
+    let selection = p.selection
+    edit(mut p, .Replace { selection, text: text.clone() })
+}
+
+priv fn span(p: Page) -> str {
+    let a = std.num.min(p.selection.anchor, p.selection.caret)
+    let b = std.num.max(p.selection.anchor, p.selection.caret)
+    p.doc.text()[a..b].clone()
+}
+
+priv fn handle(mut p: Page, sh: ui.Window, input: ui.Input) -> Option<marrow.Gesture> needs { ui.WindowHost } {
+    match input {
+        .Preedit { text, .. } => { p.composing = !text.is_empty() },
+        .Commit { text, .. } => {
+            p.composing = false
+            if !p.failed { insert(mut p, text) }
+        },
+        .Key { key, mods } => {
+            if p.composing { return .None }
+            if mods.cmd {
+                match key {
+                    .Char('a') => { p.selection = ui.doc.Selection { caret: p.doc.len() } },
+                    .Char('c') => { let _ = sh.clipboard_write(span(p)) },
+                    .Char('r') if p.failed => { return .Some(.Retry) },
+                    .Char('v') if !p.failed => {
+                        if sh.clipboard_read() is .Some(text) { insert(mut p, text) }
+                    },
+                    .Char('z') if !p.failed => {
+                        if mods.shift { edit(mut p, .Redo) } else { edit(mut p, .Undo) }
+                    },
+                    .Enter if !p.failed => { return .Some(.Submit) },
+                    _ => (),
+                }
+                return .None
+            }
+            if p.failed { return .None }
+            let at = p.selection.caret
+            let left = ui.doc.boundary(p.doc.text(), if at > 0 { at - 1 } else { 0 }, .Before)
+            let right = ui.doc.boundary(p.doc.text(), std.num.min(at + 1, p.doc.len()), .After)
+            match key {
+                .Escape => { return .Some(.Escape) },
+                .Enter => insert(mut p, "\n"),
+                .Space => insert(mut p, " "),
+                .Char(ch) if !mods.ctrl && !mods.opt => insert(mut p, std.text.from_scalar(ch)),
+                .Left => {
+                    p.selection.caret = left
+                    if !mods.shift { p.selection.anchor = left }
+                },
+                .Right => {
+                    p.selection.caret = right
+                    if !mods.shift { p.selection.anchor = right }
+                },
+                .Backspace => {
+                    if p.selection.anchor == at { p.selection.anchor = left }
+                    insert(mut p, "")
+                },
+                _ => (),
+            }
+        },
+        _ => (),
+    }
+    .None
+}

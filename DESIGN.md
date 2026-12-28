@@ -197,8 +197,8 @@ low-level command interface and rejects unacknowledged submissions.
 
 ## Private Wayland input probe
 
-Keep the [single-line probe](desktop/main.blood) separate from the CLI.
-It tests focus and text routing before adding persistence. The Blood UI
+Keep the [desktop executable](desktop/main.blood) separate from the CLI.
+Both depend on the same Marrow store. The Blood UI
 backend derives a lowercase app ID from the opening title, so the private
 Sway rule targets `io.github.phren0logy.marrowlab`. Never install the rule.
 
@@ -212,10 +212,18 @@ dummy key or delay typing after map to conceal this failure.
 
 Open Foot as the previous application. Launch the probe, type “buy pears”
 once the compositor reports its app ID, move the window to Sway's
-scratchpad, reveal it and append “ café Δ”. Escape closes the probe.
+scratchpad, reveal it and append “café Δ” on a new line. Escape flushes
+the note and closes the window.
 Typing “back” and Return must reach the waiting Blood reader inside Foot.
-This tests a compositor reveal. A resident Marrow owner with a real
-multiline document, Escape flush and reopen is the next separate gate.
+Reopen in a new process, append a third line, undo its trailing typo and
+send it to Inbox. The CLI checks the exact saved note and empty capture.
+This tests a compositor reveal and a process restart. A resident owner
+with a launcher and a true application hide/reopen remains a separate gate.
+
+The [session adapter](marrow/session.blood) binds the profile token to
+each write under the transaction lock. The UI owns selection and undo via
+Blood's document package. One poll batch is flushed synchronously, so a
+large journal can block input. Only the desktop binary links the renderer.
 
 ## Profile and retry ownership
 
@@ -234,3 +242,21 @@ the outcome differs or the tag ID is unknown. Do not infer that a failed
 read means a tag is absent. The process drill discards replies at the pipe
 and interrupts an incomplete edit before EOF. The caller never retries a
 local submission to repair shared tags.
+
+## Store-backed window review
+
+The CLI remains the JSON boundary. Its entry lives in the cli package
+so that desktop can reuse Marrow without linking UI into the CLI. Both
+surfaces share profile validation, command transitions, receipt comparison
+and the transaction writer. The UI session adds only keyboard intent,
+the visible snapshot and acknowledgement ordering. It freezes text at the
+first submit chord in a batch. A subsequent edit in that batch can use
+only the expected blank capture generation. On conflict leave the text
+available for copying. A stale session cannot write to a replacement
+profile even if its numeric generation matches.
+
+Keep the keyboard trial isolated. The window needs a disposable profile,
+a private compositor and the lab environment guard. The default is Quick
+Capture. The optional `--pad` argument selects the active Scratchpad.
+The renderer, multiline document, keyboard commands and selection belong
+to desktop. The CLI exposes no renderer or clipboard operations.

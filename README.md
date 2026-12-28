@@ -7,6 +7,7 @@ and [our fork](https://github.com/phren0logy/dashtext).
 
 **Current scope** · A local CLI journals Quick Capture and Scratchpad edits,
 promotes drafts to Inbox and resolves repeated submissions after restart.
+An isolated Wayland editor exercises the same store with multiline input.
 Use invented notes only. See the [evidence and limits](CLAIMS.md).
 
 See [How the phren0logy Blood projects fit together](docs/blood-ecosystem.md)
@@ -29,14 +30,14 @@ blood pkg fetch --frozen
 
 ```sh
 profile="$PWD/.marrow-lab/swifts"
-blood run marrow.main -- --profile "$profile" init
-blood run marrow.main -- --profile "$profile" apply <<'EOF'
+blood run cli.main -- --profile "$profile" init
+blood run cli.main -- --profile "$profile" apply <<'EOF'
 {"Edit":{"base":{"Capture":{"generation":0}},"note":{"text":"Swifts","tags":["roof"],"flagged":true}}}
 EOF
-blood run marrow.main -- --profile "$profile" apply <<'EOF'
+blood run cli.main -- --profile "$profile" apply <<'EOF'
 {"Submit":{"request":9,"displayed":{"version":{"Capture":{"generation":1}},"note":{"text":"Swifts","tags":["roof"],"flagged":true}}}}
 EOF
-blood run marrow.main -- --profile "$profile" draft 1
+blood run cli.main -- --profile "$profile" draft 1
 ```
 
 Choose a new disposable directory. Reuse its absolute path even when
@@ -61,7 +62,7 @@ new account and inherits no shared tag bindings. Never reuse a raw
 database copy as a second writable profile.
 
 ```sh
-blood run marrow.main -- --profile "$PWD/.marrow-lab/branch" fork "$profile"
+blood run cli.main -- --profile "$PWD/.marrow-lab/branch" fork "$profile"
 ```
 
 Errors on stderr carry JSON `code` and `message`. Exit 2 indicates invalid
@@ -71,7 +72,8 @@ an unknown outcome read back the profile before retrying.
 ## Verify
 
 The Blood workflow checks the workspace, runs uncached headless tests,
-lints and builds the executable.
+lints and builds the executable with `blood build cli.main -o blood-marrow`.
+The CLI and desktop entry points call the same Marrow package.
 
 ```sh
 blood run workflow.main -- verify
@@ -114,5 +116,6 @@ Run separately after the headless workflow.
 BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop --show-output
 ```
 
-This is a single-line focus experiment. See [claims](CLAIMS.md) for the
-lost first character on initial keyboard attachment and the tested bounds.
+The keyboard-only trial checks multiline recovery after Escape, undo,
+Ctrl+Enter and Inbox readback. See [claims](CLAIMS.md) for the lost first
+character on initial keyboard attachment and the tested bounds.

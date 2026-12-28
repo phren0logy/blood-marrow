@@ -1,0 +1,62 @@
+namespace marrow
+
+test "desktop pad flush and submit preserve native fields and expose only the saved binding" {
+    provide { std.sys.MemFs, std.sys.Random.Fixed } {
+        let path = "/profile/marrow-lab.db"
+        fixture_profile(path)?
+        let _ = transact(path, .OpenPad)?
+        let _ = transact(path, .Edit { base: .Pad { id: 1, revision: 0 }, note: fixture() })?
+        let .Some(s) = open_session("/profile", true) else { assert false; return }
+        assert s.text() == fixture().text
+        assert s.sync("changed", .Flush) == .Current
+        assert s.sync("changed!", .Submit) == .Saved { account: "00000000000000000000000000000001", id: 1 }
+        assert s.sync("changed!", .Submit) == .Failed
+        let o = inspect(path)?
+        assert o.inbox == [1]
+        assert o.active.is_none()
+        assert o.drafts[0].note == Note { text: "changed!", ..fixture() }
+        assert o.drafts[0].history == [plain(""), fixture(), Note { text: "changed", ..fixture() }]
+    }
+}
+
+test "replaced profile refuses stale session writes and retry keeps copyable text" {
+    provide { std.sys.MemFs, std.sys.Random.Fixed } {
+        let path = "/profile/marrow-lab.db"
+        fixture_profile(path)?
+        let .Some(s) = open_session("/profile", false) else { assert false; return }
+        {
+            let db = bsqlite.Database.open_rw(path)?
+            defer bsqlite.Database.close(move db)
+            let _ = db.exec("UPDATE profile SET token = '00000000000000000000000000000002'")?
+        }
+        assert s.sync("unsaved", .Escape) == .Failed
+        assert s.sync("unsaved", .Retry) == .Failed
+        assert s.text() == "unsaved"
+        let o = inspect(path)?
+        assert o.stash == plain("")
+        assert o.generation == 0
+        assert o.inbox.is_empty()
+    }
+}
+
+test "later input uses the actual submitted successor and refuses a competing edit" {
+    provide { std.sys.MemFs, std.sys.Random.Fixed } {
+        let path = "/profile/marrow-lab.db"
+        fixture_profile(path)?
+        let .Some(s) = open_session("/profile", false) else { assert false; return }
+        assert s.sync("A", .Flush) == .Current
+        assert s.sync("AB", .Submit) is .Saved { id: 1, .. }
+        assert s.keep_later("ABC") == .Current
+        let o = inspect(path)?
+        assert o.stash == plain("ABC")
+        assert o.drafts[0].note == plain("AB")
+        assert o.inbox == [1]
+        let other = "/other/marrow-lab.db"
+        fixture_profile(other)?
+        let .Some(t) = open_session("/other", false) else { assert false; return }
+        assert t.sync("first", .Submit) is .Saved { id: 1, .. }
+        let _ = transact(other, .Edit { base: .Capture(2), note: plain("elsewhere") })?
+        assert t.keep_later("later") == .Failed
+        assert inspect(other)?.stash == plain("elsewhere")
+    }
+}

@@ -1,44 +1,73 @@
 namespace desktop
 
-priv enum Message { Focus, Changed(str), Dismiss }
+priv fn ignore(mut _p: Page, move _msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> { cmds }
 
-priv fn draw(value: str, mut v: ui.View<Message>) {
-    v.col("capture", ui.Box { gap: 12.0 }.with_pad_all(16.0)) { mut v =>
-        v.text("heading", "Quick Capture", ui.StyleId.none())
-        v.field("body", "Draft text", value, ui.FieldSpec {}) { move text => .Changed(move text) }
-        v.key(.Escape, ui.Mods {}, .Dismiss)
+priv fn window(mut session: marrow.Session, pad: bool) -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Random } fails { std.sys.IoError } {
+    let sh = ui.Window.open(560.0, 340.0, "io.github.phren0logy.MarrowLab", .Dark, .Standard {})
+    defer sh.close()
+    if !sh.is_open() { return 3 }
+    let scene = ui.Scene.new<u8>(560.0, 340.0)
+    let p = page(session.text(), pad)
+    let events = Vec.filled(128, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
+    loop {
+        let kind = scene.step_host_with(p, mut sh, paint)
+        let active = scene.wants_frame()
+        if !(kind is .Idle) || sh.has_pending_submit() { let _ = sh.present(mut scene, kind, active) }
+        let n = sh.poll_window(16, mut events.items.slice_mut(0, 128), mut scene, ui.OutlineText {})
+        let before = p.doc.rev()
+        let intent: Option<marrow.Gesture> = .None
+        let frozen: Option<str> = .None
+        for i in 0..n {
+            let event = events[i]
+            if event.kind == ui.engine.EV_QUIT {
+                if intent.is_none() { intent = .Some(.Escape) }
+                break
+            }
+            if sh.event_input(event, 0.0, 0.0) is .Some(input) {
+                if input is .Resize { .. } {
+                    scene.input_with(mut p, input, paint, ignore)
+                } else {
+                    let action = handle(mut p, sh, input)
+                    if intent.is_none() && action.is_some() {
+                        if action is .Some(.Submit) { frozen = .Some(p.doc.to_str()) }
+                        intent = action
+                    }
+                }
+                scene.invalidate()
+            }
+        }
+        if intent.is_none() && p.doc.rev() == before { continue }
+        let snapshot = if intent is .Some(.Retry) { session.text() } else { frozen ?? p.doc.to_str() }
+        let result = session.sync(snapshot, intent ?? .Flush)
+        match result {
+            .Current => { p.failed = false; p.status = "Saved locally" },
+            .Empty => { p.status = "Enter text before sending" },
+            .TooLarge => { p.status = "Not saved   ·   Shorten the note or copy the text" },
+            .Failed => { p.failed = true; p.status = "Save unresolved   ·   Ctrl+R retry   ·   Ctrl+A then Ctrl+C copy" },
+            .Hidden => { return 0 },
+            .Saved { account, id } => {
+                std.sys.Stdio.write_out("{\"account\":\"$account\",\"id\":$id}\n")?
+                if snapshot == p.doc.text() { return 0 }
+                p.pad = false
+                let next = session.keep_later(p.doc.to_str())
+                p.failed = next != .Current
+                p.status = if p.failed { "Inbox saved   ·   Copy later text with Ctrl+A then Ctrl+C" } else { "Inbox saved   ·   Later text kept in Quick Capture" }
+            },
+        }
+        scene.invalidate()
     }
 }
 
-priv fn update(mut value: str, move msg: Message, move cmds: ui.Cmds<Message>) -> ui.Cmds<Message> {
-    match move msg {
-        .Focus => cmds.focus(ui.key("capture").child("body")),
-        .Changed(text) => { value = move text },
-        .Dismiss => cmds.quit(),
-    }
-    cmds
-}
-
-// Probe only. The desktop test supplies a private compositor and captures
-// the final text. No connection to a local draft store.
-pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Random } fails { std.sys.IoError } {
     if std.sys.Env.var("MARROW_ISOLATED") != .Some("1") { return 2 }
-    if std.os.args() == ["control"] {
+    let args = std.os.args()
+    if args == ["control"] {
         let line = std.bytes.Bytes.new()
         let _ = std.sys.Stdio.read_in(mut line)?
         return if (line.to_str() ?? "") == "back\n" { 0u8 } else { 9u8 }
     }
-    provide { ui.WindowHost } {
-        let sh = ui.Window.open(560.0, 190.0, "io.github.phren0logy.MarrowLab", .Dark, .Standard {})
-        defer sh.close()
-        if !sh.is_open() { return 3 }
-        let scene = ui.Scene.new<Message>(560.0, 190.0)
-        let value = ""
-        let kind = scene.step_with(value, mut sh, ui.OutlineText {}, draw)
-        let _ = sh.present(mut scene, kind, true)
-        ui.dispatch_with(mut scene, mut value, Message.Focus, draw, update)
-        sh.run_with(mut scene, mut value, 16, draw, update)
-        std.sys.Stdio.write_out(value)?
-        0
-    }
+    let pad = args.len() == 3 && args[2] == "--pad"
+    if (args.len() != 2 && !pad) || args[0] != "--profile" { return 2 }
+    let .Some(session) = marrow.open_session(args[1], pad) else { return 4 }
+    provide { ui.WindowHost } { window(mut session, pad)? }
 }

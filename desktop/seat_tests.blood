@@ -52,7 +52,7 @@ test "100 private Wayland launches and scratchpad reveals retain Unicode and ret
 // Unwind every owned process before an assertion can terminate the test.
 priv fn exercise_seat() -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock, std.sys.Stdio }
-    fails { std.sys.IoError, std.sys.Nonzero, std.Malformed } {
+    fails { std.sys.IoError, std.sys.Nonzero } {
         let temp = std.r#test.TempDir.with_prefix("marrow-seat")?
         defer std.r#test.TempDir.close_quiet(move temp)
         let dir = temp.path().clone()
@@ -61,6 +61,9 @@ priv fn exercise_seat() -> bool
         build.args = ["--db", temp.join("build-store")?, "build", "--dev", "desktop.main", "-o", binary.clone()]
         build.timeout_ns = 90000000000
         build.stderr = .Inherit
+        let _ = std.sys.Process.run(build)?
+        let cli = temp.join("blood-marrow")?
+        build.args = ["--db", temp.join("build-store")?, "build", "--dev", "cli.main", "-o", cli.clone()]
         let _ = std.sys.Process.run(build)?
         let config = temp.join("config")?
         std.sys.write_text(config, "xwayland disable\nfocus_follows_mouse no\nfor_window [app_id=\"io.github.phren0logy.marrowlab\"] floating enable\n")?
@@ -76,11 +79,13 @@ priv fn exercise_seat() -> bool
         let cold: Vec<u64> = []
         let warm: Vec<u64> = []
         for i in 0..100 {
+            let profile = temp.join("profile-$i")?
+            let _ = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "init"]))?
             let prior = launch_child(isolated("/usr/bin/foot", dir, display, ["-d", "error", "-a", "marrowlabprior", binary.clone(), "control"]))?
             defer std.sys.IoChild.abort(move prior)
             if !mapped(dir, display, ipc, "marrowlabprior")? || seat.try_wait()?.is_some() { return false }
             let start = std.sys.Clock.now()
-            let app = launch_child(isolated(binary, dir, display, []))?
+            let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone()]))?
             defer std.sys.IoChild.abort(move app)
             if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
             cold.push(std.sys.Clock.now() - start)
@@ -89,16 +94,30 @@ priv fn exercise_seat() -> bool
             let reveal = std.sys.Clock.now()
             let _ = std.sys.Process.run(isolated("/usr/bin/swaymsg", dir, display, ["-s", "$dir/$ipc", "scratchpad show"]))?
             warm.push(std.sys.Clock.now() - reveal)
-            let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [" café Δ", "-k", "Escape"]))?
-            let output = std.bytes.Bytes.new()
-            while app.read_stdout_within(mut output, 5000000000)? > 0 {}
+            let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Return", "café Δ", "-k", "Escape"]))?
             if app.wait_within(5000000000)? != .Some(.Code(0)) { return false }
-            if output.to_str()? != "buy pears café Δ" {
-                std.sys.Stdio.eprintln("pair $i received ${output.to_str()?}")
+            let .Some(recovered) = marrow.open_session(profile, false) else { return false }
+            if recovered.text() != "buy pears\ncafé Δ" {
+                std.sys.Stdio.eprintln("pair $i received ${recovered.text()}")
                 return false
             }
             let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["back", "-k", "Return"]))?
             if prior.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+            let again = launch_child(isolated(binary, dir, display, ["--profile", profile.clone()]))?
+            defer std.sys.IoChild.abort(move again)
+            if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
+            // wtype derives its keymap from the supplied characters. Use
+            // enough Latin letters for the backend to recognize the layout.
+            let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display,
+                ["-k", "Return", "pack my box with five dozen liquor jugsx", "-M", "ctrl", "-k", "z", "-m", "ctrl", "!", "-M", "ctrl", "-k", "Return", "-m", "ctrl"]))?
+            if again.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+            let saved = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "draft", "1"]))?
+            if saved.stdout != "{\"version\":{\"Inbox\":{\"id\":1,\"revision\":0}},\"note\":{\"text\":\"buy pears\\ncafé Δ\\npack my box with five dozen liquor jugs!\",\"tags\":[],\"flagged\":false},\"history\":[]}\n" {
+                std.sys.Stdio.eprintln("pair $i saved ${saved.stdout}")
+                return false
+            }
+            let status = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "status"]))?
+            if !status.stdout.ends_with("\"note\":{\"text\":\"\",\"tags\":[],\"flagged\":false}},\"pad\":null,\"inbox\":[1]}\n") { return false }
             if i % 10 == 9 { std.sys.Stdio.eprintln("completed ${i + 1} pairs") }
         }
         cold.sort()
