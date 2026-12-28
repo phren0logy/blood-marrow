@@ -186,3 +186,15 @@ reply and exit codes are checked separately by a named headless test.
 The store-backed 100-profile trial also passed again. Observed map p50
 and p95 were 126.15 and 128.87 ms. Reveal command p50 and p95 were
 0.695 and 0.780 ms. The prior persistent-keyboard bounds still apply.
+
+## Rapid picker input · sampled
+
+Linux, Blood 0.0.26, desktop tree `c95c45bd520d110c2a7046e315a68ea811396469`,
+same Fibril 48442b7 pin. The [picker test](desktop/tagging_tests.blood)
+ran one single-key and one repeated-key trace in separate stores on the
+same private seat. The second sent two Ctrl+Enter presses, two R presses
+per retry and two Returns per confirmation. Both ended at catalogue
+revision 6 with one local draft and the expected assignment. Escape and
+Foot return passed in both. This samples two delivery schedules and
+does not cover arbitrary repeat intervals. All 27 headless tests ran
+uncached. Lint and CLI build passed. Only tests changed since b0ed551.

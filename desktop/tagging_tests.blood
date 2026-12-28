@@ -24,7 +24,7 @@ priv fn catalogue(tool: str, dir: str, display: str, store: str, input: str) -> 
     result.stdout.clone()
 }
 
-priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str) -> bool
+priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, repeated: bool) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio }
     fails { std.sys.IoError, std.sys.Nonzero } {
     let .Some(tool) = std.sys.Env.var("MARROW_FIBRIL") else {
@@ -32,12 +32,12 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str) -> 
         return false
     }
     let .Some(picker) = std.sys.Env.var("MARROW_PICKER") else { return false }
-    let store = "$dir/catalogue"
+    let store = "$dir/catalogue-$repeated"
     std.sys.Fs.make_dir_all(store)?
     let _ = std.sys.Process.run(isolated(tool, dir, display, ["--init", store.clone()]))?
     let seed = catalogue(tool, dir, display, store, "create 0 file fs - seed\ncreate-tag 1 0 kitchen/a\ncreate-tag 2 0 kitchen/b\nquit\n")?
     if !seed.ends_with("rev 3\n") { return false }
-    let profile = "$dir/profile"
+    let profile = "$dir/profile-$repeated"
     let _ = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "init"]))?
     let prior = launch_child(isolated("/usr/bin/foot", dir, display, ["-d", "error", "-a", "marrowlabprior", binary.clone(), "control"]))?
     defer std.sys.IoChild.abort(move prior)
@@ -45,20 +45,26 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str) -> 
     let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--tag", tool.clone(), picker, store.clone()]))?
     defer std.sys.IoChild.abort(move app)
     if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
-    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["tile samples", "-M", "ctrl", "-k", "Return", "-m", "ctrl"]))?
+    let submit: Vec<str> = ["tile samples", "-M", "ctrl", "-k", "Return"]
+    if repeated { submit.push("-k"); submit.push("Return") }
+    submit.push("-m")
+    submit.push("ctrl")
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, move submit))?
     if !mapped(dir, display, ipc, "fibrilpicker")? { return false }
     let saved = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "draft", "1"]))?
     if !saved.stdout.contains("tile samples") { return false }
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Escape"]))?
     if !expect_line(mut app, "Saved to Inbox. Tagging cancelled.\n")? { return false }
     for stale in [true, false] {
-        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["r"]))?
+        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [if repeated { "rr" } else { "r" }]))?
         if !mapped(dir, display, ipc, "fibrilpicker")? { return false }
         if stale {
             let changed = catalogue(tool, dir, display, store, "rename 4 kitchen/a revised\nquit\n")?
             if !changed.ends_with("rev 5\n") { return false }
         }
-        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["kitchen", "-k", "Return"]))?
+        let confirm: Vec<str> = ["kitchen", "-k", "Return"]
+        if repeated { confirm.push("-k"); confirm.push("Return") }
+        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, move confirm))?
         let expected = if stale { "Saved to Inbox. Tags changed. Review again.\n" } else { "Saved to Inbox. Shared tag added.\n" }
         if !expect_line(mut app, expected)? { return false }
     }

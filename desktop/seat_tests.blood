@@ -83,7 +83,12 @@ priv fn exercise_seat(picker: bool) -> bool
         // opening either window, without sending any priming keystroke.
         let seat = launch_child(isolated("/usr/bin/wtype", dir, display, ["-s", "240000"]))?
         defer std.sys.IoChild.abort(move seat)
-        if picker { return test_picker(dir, display, ipc, binary, cli)? }
+        if picker {
+            for repeated in [false, true] {
+                if !test_picker(dir, display, ipc, binary, cli, repeated)? { return false }
+            }
+            return true
+        }
         let cold: Vec<u64> = []
         let warm: Vec<u64> = []
         for i in 0..100 {
