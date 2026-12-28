@@ -1,0 +1,6 @@
+Package {
+    name: "marrow"
+    version: "0.1.0"
+    entry: "marrow.main"
+    caps: [.Stdio]
+}

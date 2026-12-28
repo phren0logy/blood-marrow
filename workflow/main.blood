@@ -1,0 +1,31 @@
+namespace workflow
+
+priv fn run(move args: Vec<str>) needs { std.sys.Process, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.sys.Nonzero } {
+    std.sys.Stdio.eprintln("blood ${std.text.join(args, " ")}")
+    let cmd = std.sys.command("blood")
+    cmd.args = move args
+    cmd.stdout = .Inherit
+    cmd.stderr = .Inherit
+    let env: Vec<str> = ["BLOOD_NO_VERDICT_CACHE=1"]
+    for entry in std.sys.Env.vars_bytes() {
+        let key = entry.key.to_str() ?? { continue }
+        if key == "BLOOD_NO_VERDICT_CACHE" { continue }
+        let value = entry.value.to_str() ?? { continue }
+        env.push("$key=$value")
+    }
+    cmd.env = .Some(move env)
+    let _ = std.sys.Process.run(cmd)?
+}
+
+pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.sys.Nonzero } {
+    let args = std.os.args()
+    if args.len() != 1 || args[0] != "verify" {
+        std.sys.Stdio.eprintln("usage: blood run workflow.main -- verify")
+        return 2
+    }
+    run(["check"])?
+    run(["test", "--skip-tag", "desktop"])?
+    run(["lint"])?
+    run(["build", "marrow.main", "-o", "blood-marrow"])?
+    0
+}

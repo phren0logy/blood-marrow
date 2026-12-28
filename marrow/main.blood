@@ -1,0 +1,62 @@
+namespace marrow
+
+@derive(Copy)
+priv enum Surface {
+    QuickCapture,
+    Scratchpad { draft_id: u64 },
+}
+
+@derive(Copy)
+priv enum Action {
+    Hide,
+    CreateDraft,
+    Promote { draft_id: u64 },
+}
+
+@derive(Copy)
+priv enum Key { Escape, CtrlEnter }
+
+// Decide what the store should do. No effect has been committed yet.
+priv fn plan(surface: Surface, key: Key) -> Action {
+    match key {
+        .Escape => .Hide,
+        .CtrlEnter => match surface {
+            .QuickCapture => .CreateDraft,
+            .Scratchpad(id) => .Promote(id),
+        },
+    }
+}
+
+priv fn describe(action: Action) -> str {
+    match action {
+        .Hide => "hide and retain work",
+        .CreateDraft => "create a new Inbox draft",
+        .Promote(id) => "promote draft $id in place",
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let capture = describe(plan(.QuickCapture, .CtrlEnter))
+    let pad = describe(plan(.Scratchpad(42), .CtrlEnter))
+    std.sys.Stdio.write_out("Marrow demo · Ctrl+Enter\nQuick Capture: $capture\nScratchpad: $pad\n")?
+}
+
+test "Escape hides either surface without submission" {
+    assert plan(.QuickCapture, .Escape) is .Hide
+    assert plan(.Scratchpad(42), .Escape) is .Hide
+}
+
+test "Quick Capture requests a new draft" {
+    assert plan(.QuickCapture, .CtrlEnter) is .CreateDraft
+}
+
+test "Scratchpad promotion targets the existing draft" {
+    let ids: Vec<u64> = [7, 42]
+    for id in ids {
+        let .Promote(target) = plan(.Scratchpad(id), .CtrlEnter) else {
+            assert false
+            return
+        }
+        assert target == id
+    }
+}

@@ -1,0 +1,142 @@
+# Marrow design and implementation handoff
+
+Can a floating editor catch the first keystroke, recover unfinished work
+after restart and save exactly one draft when asked? Prove those three
+behaviors on Linux under Wayland before expanding the editor.
+
+The first target is Omarchy. Use the existing [Dashtext fork](https://github.com/phren0logy/dashtext)
+as a behavioral reference in a separate disposable profile. Keep Marrow's
+executable `blood-marrow`, application ID `io.github.phren0logy.MarrowLab`,
+IPC endpoint and data directory distinct. Use invented notes exclusively.
+Leave installed libraries, desktop bindings and existing profiles untouched.
+
+## Two ways to write
+
+| Event | Quick Capture | Scratchpad |
+| --- | --- | --- |
+| Open | Restore the local stash, including tags and flag | Reopen the active draft by stable ID or start a fresh pad on demand |
+| Edit | Persist unfinished work locally, outside Inbox | Autosave to the same library draft |
+| Escape | Hide and retain the stash | Hide and retain the active pointer |
+| Ctrl+Enter | Create one Inbox draft and clear the submitted stash atomically | Promote the same draft to Inbox and clear the active pointer atomically |
+| Reopen after success | Empty capture | Fresh pad on demand |
+
+A Scratchpad already has an identity. Preserve its links, history, tags and
+flag through promotion. Renaming the draft cannot break the active pointer.
+Use the [reference behavior](https://github.com/phren0logy/dashtext/blob/032a362ab8c44fcd1c9ed3185945ba9612f884f9/crates/dashtext-core/src/store/scratchpad.rs)
+to settle ambiguities. Keep the stash and active pointer device-local.
+
+**Current evidence** · The executable in `marrow/main.blood` chooses an action
+for each surface and key. Three named tests exercise that decision. The demo
+has no store, input handling, IPC or desktop integration. Its numeric IDs are
+fixtures. No timing or durability claim has been established.
+
+## First implementation sequence
+
+1. **Measure focus early.** Use Blood's `ui` and `ui.app` packages to open one
+   floating multiline editor. Verify the Linux renderer and linker. In an
+   isolated Wayland session, type immediately on launch, hide and reopen,
+   return focus to the previous app and check selection, undo, accessibility
+   labels and clipboard ownership. Include composed Unicode, long Markdown
+   pastes and CPU load. Record failures even when the window eventually opens.
+2. **Model the owner.** Extend the pure action planner with a stash generation,
+   draft IDs and revisions, active pad, Inbox and submission receipts. Use a
+   deterministic in-memory implementation first. Route window events, stdin
+   capture and launcher requests through the same commands. Define how empty
+   submissions behave against the reference before adding a rule.
+3. **Persist the transitions.** Evaluate Blood's `bsqlite` with one owner
+   process per profile. Store an edit and its associated state changes in
+   one transaction. Distinguish text displayed in the editor from text
+   acknowledged as durable. Expose pending or failed saves and keep the
+   buffer visible and copyable when persistence fails.
+4. **Join the paths.** Add a minimal Inbox that can reopen saved drafts.
+   Race two launchers against an empty profile. Confirm one owner, one active
+   pad and recovery of both acknowledged requests after restart.
+
+### Submission and recovery
+
+Bind each submission to the displayed stash generation or pad ID and revision.
+Reuse its request ID on retry. Resolve a matching receipt before checking for a
+stale revision. Reject reuse with different input. Commit the receipt, resulting
+draft ID and surface transition together. A second keypress with a different
+request ID still cannot consume an already submitted generation. Never clear
+newer typing when a delayed acknowledgement arrives.
+
+| Drill | Required observation |
+| --- | --- |
+| Type, tag, flag, Escape, restart | All three fields return together. Quick Capture leaves Inbox unchanged. |
+| Double submit or replay after a lost reply | Exactly one Inbox entry. A matching retry returns the original ID. |
+| Kill before commit | Recover the last acknowledged state with no partial promotion. |
+| Kill after commit and before acknowledgement | Recover the saved draft and receipt. Retry produces no duplicate. |
+| Locked, full or unwritable store | Surface the failure, preserve the live buffer and allow copying and retry. |
+| Rename a pad, hide, reopen and promote | Retain the same ID and history. Create the next pad only on demand. |
+| Edit during submission | Preserve later text. Reject stale destructive actions and offer recovery. |
+
+Use real process termination and restart for crash claims. A simulated error
+only tests the handling of that error. Keep each run in a fresh temporary
+profile. Reserve the ignored `.marrow-lab/` directory for disposable local
+artifacts. Recreate test stores after model changes.
+
+## Decision gate
+
+Measure the reference and Marrow on the same machine with the same fixtures.
+Define a cold launch as starting without an owner and a warm launch as
+revealing a hidden window in a running owner. Record invocation, editable
+focus, received text and durable acknowledgement separately. Check the actual
+recovered content after restart. Keep trial counts and failures alongside
+median and p95 timings.
+
+- Require zero lost first characters in 100 cold and 100 warm Marrow launches.
+- Require zero lost acknowledged edits and zero duplicate promotions in the
+  recovery drills. Report the tested interleavings and storage conditions.
+- Investigate failures before broadening scope. Decide whether the floating
+  pad earns daily use independently of a larger library.
+
+## Blood-only verification
+
+Keep application code, fixtures, launchers, timing harnesses, tests and
+automation in Blood. Use compiler commands and first-party packages. The
+existing editor is a comparison target only. No separate scripting runtime
+is needed for verification.
+
+Run `blood run workflow.main -- verify` for the headless gate. Add real
+Wayland trials under the `desktop` tag and run `blood test --tag desktop`
+in the isolated session once those tests exist. Headless success leaves
+focus, clipboard and compositor behavior unverified.
+
+Use named examples with independent expected states. Explore short sequences
+of edit, hide, submit, replay and restart with the Blood verify package.
+Record bounds and whether exploration completed. Use Blood Oath for supported
+pure invariants with proof replay and a broken control. Use Coag for longer
+reproducible campaigns and reduce failures to ordinary Blood tests. Record
+compiler compatibility before claiming coverage.
+
+## After the capture trial
+
+- **Local library** · Add search, tags, flags, Archive, Trash, history,
+  backup and tested restore. Then evaluate Quick Open, workspaces, pins,
+  Process Inbox, batch undo, merge, append/prepend and Today's Note.
+- **Writing and review** · Add Markdown lists, tables, preview, focus modes
+  and reviewed actions. Keep proposed changes separate until accepted.
+  Test long comparisons with reachable decision controls.
+- **Fibril and Avidity** · Save locally first. Offer a stable draft reference
+  to [Fibril](https://github.com/phren0logy/blood-fibril) for shared tags.
+  A failed request retries only tagging. Native tags remain local to Marrow's
+  model. Fibril handles separately authorized passage search through
+  [Avidity](https://github.com/phren0logy/blood-avidity). A reference alone
+  grants no access to the draft body.
+- **Weftbook and Obsidian** · Keep drafts autosaved and external Markdown
+  writes explicit. Preview exports with relative provenance and mark proposals
+  `status: draft`. Hold ambiguous proposals for review. Detect outside edits,
+  protect existing destinations and test offline retries. Importing a proposal
+  into Inbox leaves the source files untouched. Obsidian remains the durable
+  note editor.
+- **Optional exchange** · Evaluate Circulation with two disposable libraries
+  and then a third. Exchange admitted saved revisions with stable IDs and
+  parent links. Keep the stash, active pointer, grants and external files
+  out of draft sync. Preserve both branches on concurrent rewrites. Exercise
+  edit versus Trash, delayed peers after deletion, duplicates and reordered
+  delivery. Marrow owns conflict resolution. Defer transport decisions until
+  the offline model passes.
+
+Evaluate other platforms separately. Existing-data transition, global
+shortcuts and production cutover are outside this experiment.
