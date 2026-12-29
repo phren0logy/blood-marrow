@@ -1,5 +1,87 @@
 # Capture evidence
 
+## Linux release review · desktop hold
+
+Marrow `abb512dd27fdafd0e56b03b230c183a6fdba849f`, Fibril
+`bd99ef0dedb5baf4c04673195d92a8b62bb623c8`, Blood 0.0.26
+(`9278c48e`), Linux x86-64 on beefmarchy. Both owners cleared the
+timing window. Default optimized builds of desktop.main and cli.main
+emitted the Clang 23.1.5 vectorization warning.
+
+**Resume · observed once.** The uncached serial [resume test](desktop/tagging_tests.blood)
+passed in private Sway on its first run with the original 120 s outer
+and five-second reply limits. The trace before hiding and returning
+showed Ctrl+K, caf, two Down presses and leave. After reactivation,
+e, Down and Ctrl+Enter, the independent API read returned only cafe,
+ID `14913480630382985399:2` resolved before the switch, on draft
+`14913480630382985399:4` at revision 5. The sole Inbox entry was 1,
+its draft readback was unchanged and Foot received keyboard input.
+This closes the exact-ID observation for this pair. It does not
+explain the earlier inconclusive run or measure the editor's own lookup.
+
+| Optimized artifact | SHA-256 |
+| --- | --- |
+| Marrow editor | `55cf1a9df3346a657596145f03a9ad60cda8867734474c84e61cb120ea292cfc` |
+| Marrow CLI | `ba699b9924fc9f87e3921db57d2354d5025b447e56f6ed62b08a035b06947d8d` |
+| Fibril picker | `b2a43ca0c38332bf96d72e10bd829bb1a965b4814ab7d26dc88d49e87b3d6173` |
+| Fibril CLI | `2b89dcc1f6acfd5945b3e68bc5193997f390f2a6605ec099d7ac3408030571d7` |
+| Private log | `c7e8dd5a9d2dc6a6d792ab56f05eeb0a75eff4b80a68c1cf5010e95a746d4e59` |
+
+**Host layout · sampled separately.** A disposable development
+[probe](lab/metrics.blood) opened a real 560 × 340 Blood UI window
+on private Sway with software rendering. It called the saved view's
+paint through step_host_with and sampled layout before present.
+The separate 14 pt host measurement of the entire quoted membership
+line was 237.75 pt for 46 i characters and 702.78125 pt for 46 W
+characters. The actual view used its own default styling.
+
+| Input in both Attached and Review | Membership height | Draft height |
+| --- | ---: | ---: |
+| 46 W | 45 pt | 170 pt |
+| 46 i, 15 京, four 👩‍💻, or 47 x triggering count only | 15 pt | 200 pt |
+
+In all ten layouts membership ended at 297 pt and the hint occupied
+309–324 pt. These are host measurements. Earlier headless estimates
+do not establish them. No pixels, glyph coverage, other scale or
+font configuration checked. Sway lacked the optional wallpaper helper.
+
+To reproduce in a disposable clone only, rename desktop/main.blood's
+entry to `original`, copy the probe into desktop and build
+`blood build --dev desktop.main -o probe`. In the [seat fixture](desktop/seat_tests.blood)
+immediately after validating display and IPC, insert this branch
+before launching any keyboard. Use the private renderer mounts and
+MARROW_RELEASE_DIR pointing to the probe directory. Select
+`blood test --tag desktop --show-output -k "private Inbox crosses"`.
+This repurposes only the seat setup and gives no Inbox navigation evidence.
+
+```blood
+if trial is .Inbox {
+    let _ = std.sys.Process.run(isolated(binary, dir, display, []))?
+    return true
+}
+```
+
+**Keyboard loss · open.** The earlier 100 unpaced replacements on
+`5c0a3b9` with `21a6380` included 49 immediate attachments, 48
+inactive cancellations and three partial deliveries on beefmarchy.
+All 51 retries succeeded. This is neither 100 immediate attachments
+nor evidence for the current pair. No new batch was run.
+The observed last-keyboard removal delivered leave. In contrast,
+[Fibril's simulated missing signal](https://github.com/phren0logy/blood-fibril/blob/ff7bfbe39fa0592167c31c60509f2cc434340392/docs/wayland-keyboard-loss.md)
+allowed the suffix afé/Δ, Down and Ctrl+Enter to attach the shorter
+ID at revision 5. The application cannot distinguish that sequence
+from intentional input without a loss signal.
+
+Before recommending release, require one blur before replacement
+input on focused capability loss, no duplicate after ordinary leave,
+none while unfocused and one focus on re-entry. Verify both removal
+orders through the real host and caller. Require cancellation with
+unchanged membership after loss, exact ID on explicit retry, immediate
+correct IDs for intact café/Δ and intentional afé/Δ, one unchanged
+draft and focus return. Reassess the 100 immediate replacements on
+the fixed release pair with delivery classes kept separate. Passing
+that sample alone cannot cover missing leave.
+
 ## Hidden controls in membership names · observed, desktop hold
 
 The earlier Mac arm64 paired review of Marrow `fbd6b20` and Fibril

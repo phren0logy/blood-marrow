@@ -1,0 +1,33 @@
+namespace desktop
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    provide { ui.WindowHost } {
+        let sh = ui.Window.open(560.0, 340.0, "io.github.phren0logy.MarrowLab", .Dark, .Standard {})
+        defer sh.close()
+        if !sh.is_open() { return 3 }
+        let scene = ui.Scene.new<u8>(560.0, 340.0)
+        let p = page("tile samples", .Saved(1))
+        let root = ui.key("capture")
+        for name in ["i".repeat(46), "W".repeat(46), "京".repeat(15), "👩‍💻".repeat(4), "x".repeat(47)] {
+            let reply = Response { version: 1, code: "ok", revision: 5, capabilities: [],
+                objects: [Object { id: "draft1", kind: "draft", tags: [Tag { id: "1", name: name.clone() }] }] }
+            let detail = membership(reply, "draft1") ?? { return 4 }
+            for review in [false, true] {
+                let state = if review { TagState.Review(detail.clone()) } else { TagState.Attached(.Some(detail.clone())) }
+                p.status = feedback(state)
+                p.tagging = .Some(move state)
+                scene.invalidate()
+                let kind = scene.step_host_with(p, mut sh, paint)
+                let at = ui.snapshot_rects(scene, [root.child("body"), root.child("membership"), root.child("keys")])
+                let body = at[0].rect
+                let line = at[1].rect
+                let keys = at[2].rect
+                let width = sh.measure_text(detail, 14.0, 0, "")
+                std.sys.Stdio.eprintln("$detail review=$review width14=$width body=${body.h} membership=${line.w}x${line.h} end=${line.y+line.h} keys=${keys.y}..${keys.y+keys.h}")
+                let _ = sh.present(mut scene, kind, false)
+                if body.h <= 0.0 || line.h <= 0.0 || line.y+line.h > keys.y || keys.y+keys.h > 340.0 { return 5 }
+            }
+        }
+        0
+    }
+}
