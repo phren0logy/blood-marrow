@@ -1,9 +1,16 @@
 # Reviewed Inbox snapshots
 
-Use only invented notes and distinct, initialized disposable profiles.
-The existing two-argument [Circulation trial](trials.md#selected-note-transfer-lab)
-still uses its exact fixed pair. These profile commands are a separate local
-exercise. They do not release files to a peer or authenticate a sender.
+Use this to copy chosen Marrow drafts from one profile to another through a
+file. A profile is the folder that holds one set of drafts. The sender reviews
+what goes into the file, and the receiver reviews it again before importing.
+The copies are independent. Later edits on one side do not reach the other.
+
+**These commands write a local file. They do not send it, and they cannot prove
+who made it.** Use only invented notes and two separate disposable profiles,
+each prepared with `init`.
+
+This is separate from the [fixed two-note trial](trials.md#selected-note-transfer-lab),
+which can use Circulation, a library for exchanging records between devices.
 
 Build `blood build cli.transfer.main -o .marrow-lab/marrow-transfer` in a
 checkout with a private `.marrow-lab` directory. In the examples below, use

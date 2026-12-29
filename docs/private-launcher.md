@@ -1,9 +1,14 @@
 # Quick Capture on a disposable Sway seat
 
-Use only a private compositor with an invented, initialized Marrow Lab
-profile. Keep the whole lab under a trusted mode 0700 directory. The seat
-must already have its own HOME, XDG_RUNTIME_DIR and Wayland display and
-inherit MARROW_ISOLATED=1. The guard is an opt-in, not a sandbox.
+Quick Capture is Marrow's small window for writing a new note. This trial opens
+it with a keyboard shortcut inside a throwaway Linux desktop session. It is for
+developers testing the window. It is not an installation guide.
+
+Use only a private session of the Sway window manager, with a profile holding
+invented notes, prepared with `init`. Keep the whole lab under a trusted
+mode 0700 directory. The session must already have its own HOME,
+XDG_RUNTIME_DIR and Wayland display and inherit MARROW_ISOLATED=1. That setting
+only confirms your intent. It does not isolate anything.
 
 Build `desktop.launcher.main` and `desktop.main` with `blood build` and
 use `-o` to put the two executables inside the lab. For example, in the

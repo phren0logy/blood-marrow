@@ -1,10 +1,14 @@
 # Edit an existing draft proposal
 
-Replace one selected passage in an existing local Markdown proposal with
-the text of a saved Inbox draft. The [Weftbook boundaries](weftbook.md)
-still apply, including one owner per folder and approval of the exact
-change. Use disposable data. The [publisher](../marrow/proposal.blood) for
-new files is unchanged.
+This replaces one passage in a Markdown file with the text of a saved Marrow
+draft. The file must already say `status: draft`. Marrow calls such a file a
+**proposal**, because someone still has to approve it. Marrow shows the full
+result first and changes the file only after you send that review back.
+
+The [rules for shared notes](weftbook.md) still apply, including one owner per
+folder and approval of the exact change. Use disposable data. Creating a new
+file uses a [separate command](weftbook.md#review-and-publish-a-new-file) and
+[separate code](../marrow/proposal.blood).
 
 ## Preview and publish
 

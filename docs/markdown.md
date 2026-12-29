@@ -1,8 +1,12 @@
 # Preview a saved draft
 
-After saving the [disposable example](../README.md#try-a-disposable-profile),
-use the ID and revision shown in `version.Inbox`. The first submission is
-draft 1 at revision 0. Keep the output in the private lab directory.
+This turns one saved draft into a web page you can open in a browser. It does
+not change the draft or publish anything.
+
+Save the [disposable example](../README.md#try-a-disposable-profile) first and
+use the same shell. The command takes the draft's ID and revision, shown under
+`version.Inbox`. The first draft is 1 at revision 0. Keep the page in the
+private lab folder.
 
 ```sh
 (set -C && ./blood-marrow --profile "$profile" preview-markdown 1 0 > "${lab:?}/swifts.html")

@@ -1,11 +1,14 @@
 # Local backup and restore
 
-Use only a disposable profile you have permission to copy in full.
-The plaintext JSON includes the original account token, all committed
-commands, old text, removed drafts, native tags, flags, unfinished capture,
-active pad and receipts. Keep it private. Use a
-[reviewed transfer](transfer.md) for selected notes. External files,
-shared tag bindings and edits still in a window are outside the backup.
+A backup copies one whole Marrow profile, the folder that holds your drafts,
+into a single file. Use it to recover on the same or another computer. **To
+share a few notes, use a [reviewed transfer](transfer.md) instead.**
+
+Use only a disposable profile you have permission to copy in full. The file is
+not encrypted. It includes the account token, every saved command, old text,
+removed drafts, Marrow's own tags, flags, unfinished text, the active Scratchpad
+and submission records. Keep it private. It leaves out external files, tags kept
+in Fibril (a separate tag catalogue) and edits not yet saved from an open window.
 
 Continue with the [disposable lab](../README.md#try-a-disposable-profile).
 Finish saving and stop writers. Choose a trusted private folder with a

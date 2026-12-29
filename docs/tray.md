@@ -1,5 +1,9 @@
 # Marrow tray in an isolated session
 
+Marrow is a local scratchpad. This trial shows its draft count in the tray of
+Omarchy, a Linux desktop. It never shows note text. Use it only in a throwaway
+session with invented notes.
+
 The [Blood tray command](../desktop/tray.blood) emits one line of JSON
 per invocation. Omarchy's built-in command widget can put it in the tray
 drawer. The bar supplies its own font, colors and refresh timer. Left click

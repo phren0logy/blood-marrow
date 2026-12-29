@@ -1,8 +1,16 @@
 # Optional Marrow trials
 
-Start with the [headless workflow](../README.md#try-a-disposable-profile).
+These trials cover Marrow's desktop window and its connections to other
+programs. Marrow is a local scratchpad, and you do not need any of this to use
+its command line. Start with the [first example](../README.md#try-a-disposable-profile).
+
 Use only invented data in private disposable directories. Each trial is
 independent. Keep command output, profiles and traces private.
+
+Two other projects appear here. **Fibril** is a separate catalogue of tags. Its
+*picker* is the small window for choosing a tag. **Circulation** is a library
+for exchanging selected records between devices. See
+[how they fit together](blood-ecosystem.md).
 
 ## Fibril editor recovery
 

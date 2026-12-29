@@ -1,8 +1,12 @@
 # Search the local Inbox
 
-Use the [disposable profile](../README.md#try-a-disposable-profile) you selected.
-Keep queries, tags and results private. Shell history and process listings can
-expose command arguments.
+Marrow is a local scratchpad. This command finds saved drafts in its Inbox by
+text, tag or flag. It prints matching draft numbers, not their contents.
+First [create a disposable profile](../README.md#try-a-disposable-profile), the
+folder that holds your drafts. Use the same shell, so that `$profile` is set.
+
+Keep searches and results private. Other users of the computer may see
+command arguments in the process list, and your shell may save them.
 
 ```sh
 ./blood-marrow --profile "$profile" search 'café'

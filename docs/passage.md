@@ -1,9 +1,14 @@
 # Review an append or prepend
 
+This adds text at the start or end of a saved Marrow draft in two steps. The
+first shows the exact result and changes nothing. The second makes the change
+only if you give back the code from that review.
+
 Start with the [disposable profile](../README.md#try-a-disposable-profile)
-after saving draft 1 at Inbox revision 0. Use a private terminal. The
-preview includes the account token, inserted text and full resulting note.
-Keep the proposed insertion separately until you have checked the result.
+after saving draft 1 at Inbox revision 0, in the same shell. Use a private
+terminal. The preview includes the account token, the added text and the full
+resulting note. Keep the text you want to add separately until you have checked
+the result.
 
 ```sh
 printf '\nCount at dusk.\n' | ./blood-marrow --profile "$profile" preview-passage append 1 0

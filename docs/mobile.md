@@ -1,5 +1,9 @@
 # Mobile capture trial
 
+This page is for developers building a phone app around Marrow, a local
+scratchpad. **There is no app to install.** To try Marrow itself, use the
+[command line program](../README.md#try-a-disposable-profile).
+
 The [Blood surface](../mobile/lib.blood) implements Quick Capture with
 Relay, Sonar and Press, 48-point layout controls, Keep for later, Send
 to Inbox and a separate retry after an unresolved save. A presentation

@@ -1,5 +1,9 @@
 # Weftbook boundaries in Marrow
 
+Weftbook is a separate set of rules for people and programs that share notes.
+Its repository needs permission to open, so the rules this project follows are
+written out here.
+
 These project rules apply to people and agents on every change and
 release. See [design](../DESIGN.md#after-the-capture-trial) for ownership,
 [commands](../README.md#try-a-disposable-profile) for worked examples and
