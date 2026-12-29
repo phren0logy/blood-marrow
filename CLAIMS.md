@@ -55,6 +55,22 @@ ran. This phase covers mapping the window, opening the pad and submitting
 it. The failing step is unknown. A serial rerun passed all five rounds.
 Concurrent reliability remains inconclusive.
 
+## Inbox arrival and selection · sampled
+
+On Linux x86-64 (beefmarchy, Codex), Blood 0.0.26 `9278c48e`, base
+`bcfc26b`, the [private Sway trial](desktop/inbox_tests.blood) passed
+five serial rounds with separate diagnostics for mapping, opening the
+Scratchpad, submitting it and checking the saved ID. Timing and retries
+were unchanged. The earlier failure preceded the first move key. Its
+diagnostic cannot distinguish a mapping delay from a pad or ID failure.
+
+The [MemFs regression](desktop/browser_tests.blood) starts two views
+on draft 7. A move using the order from before draft 8 arrived must
+leave all eight positions intact. Explicit refresh and an automatic
+refresh after arrival must both keep draft 7 selected. Moving it down
+in the automatically refreshed view must reopen as 8, 6, 7, 5, 4, 3,
+2, 1. These two schedules do not test host contention.
+
 ## Matching picker and Press review · sampled on Linux
 
 On beefmarchy, Codex built Marrow `33a32d8` and Fibril `818c8a3` with

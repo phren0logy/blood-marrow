@@ -21,6 +21,36 @@ priv fn press_list(mut b: Browser, key: ui.KeyIn) needs { std.sys.Fs } {
     assert navigate(mut b, key, ui.Mods {}) == .Stay
 }
 
+test "Inbox move across a pad arrival rejects stale order and follows the selected ID after refresh" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test } {
+        for arg in ["--profile", "/lab", "init"] { std.sys.Env.Test.push_arg(arg) }
+        assert marrow.run_cli() == 0
+        let list = sample_list(7) ?? { fail NotFound {} }
+        let b = Browser { list, wide: true, look: Look { mode: .Press } }
+        let watching = Browser { list: marrow.inbox("/lab") ?? { fail NotFound {} }, wide: true }
+        let pad = marrow.open_session("/lab", true) ?? { fail NotFound {} }
+        refresh(mut b, true)
+        assert !b.stale && b.list.row(b.cursor) == .Some((7,"wing 6"))
+        assert pad.sync("new pad", .Submit) is .Saved { id: 8, .. }
+        refresh(mut watching, true)
+        assert !watching.stale && watching.cursor == 1 && watching.list.row(1) == .Some((7,"wing 6"))
+        let shift = ui.Mods { shift: true }
+        assert navigate(mut b, .Down, shift) == .Stay && b.stale
+        let before = marrow.inbox("/lab") ?? { fail NotFound {} }
+        assert before.len() == 8
+        for i in 0..8 { assert before.locate(8-i) == .Some(i) }
+
+        // The live browser suspends polling on stale state until explicit refresh.
+        press_list(mut b, .Char('r'))
+        assert !b.stale && b.cursor == 1 && b.list.row(b.cursor) == .Some((7,"wing 6"))
+        assert navigate(mut watching, .Down, shift) == .Stay && !watching.stale
+        let after = marrow.inbox("/lab") ?? { fail NotFound {} }
+        assert after.len() == 8 && watching.cursor == 2
+        let ids: Vec<u64> = [8,6,7,5,4,3,2,1]
+        for i in 0..8 { assert after.locate(ids[i]) == .Some(i) }
+    }
+}
+
 test "filing the last Inbox page preserves the selection and restores an edited draft" {
     provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test } {
         for arg in ["--profile", "/lab", "init"] { std.sys.Env.Test.push_arg(arg) }

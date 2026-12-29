@@ -87,12 +87,16 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str, rou
     // While the list is open, add a newer row. Refresh must retain #7.
     // Move it below #6, cancel one removal, then remove #5 and reopen.
     {
-        phase = "concurrent arrival"
+        phase = "arrival: map Inbox"
         let browser = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--inbox"]))?
         defer std.sys.IoChild.abort(move browser)
         if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
+        phase = "arrival: open Scratchpad"
         let .Some(other) = marrow.open_session(profile, true) else { return false }
-        if !(other.sync("new pad", .Submit) is .Saved { id: 8, .. }) { return false }
+        phase = "arrival: submit Scratchpad"
+        let .Saved { id, .. } = other.sync("new pad", .Submit) else { return false }
+        phase = "arrival: check submitted ID"
+        if id != 8 { return false }
         std.sys.Clock.sleep(std.time.millis(1500))
         phase = "move and remove"
         let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [
