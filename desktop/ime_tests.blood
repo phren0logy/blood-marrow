@@ -38,13 +38,17 @@ priv fn receive(fd: std.os.Fd, mut bytes: std.bytes.Bytes, size: u64) -> bool
     false
 }
 
-priv fn activate(fd: std.os.Fd, bind_globals: bool) -> u32 needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
-    if bind_globals {
+@derive(Copy)
+priv enum ImeWait { Bind, Active, Cursor, Sync(u32) }
+
+priv fn ime_wait(fd: std.os.Fd, wait: ImeWait, previous: u32 = 0) -> u32 needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
+    if wait is .Bind {
         word(fd, 1, 1, 2)?
         word(fd, 1, 0, 3)?
     }
-    let active = false
-    let serial: u32 = 0
+    if wait is .Sync(callback) { word(fd, 1, 0, callback)? }
+    let active = previous > 0
+    let serial = previous
     let seat = std.bytes.Bytes.new()
     let manager = std.bytes.Bytes.new()
     for _ in 0..256 {
@@ -56,6 +60,7 @@ priv fn activate(fd: std.os.Fd, bind_globals: bool) -> u32 needs { std.sys.Net, 
         let size = (h.u16_le() ?? 0).to_u64()
         let payload = std.bytes.Bytes.new()
         if size < 8 || !receive(fd, mut payload, size - 8)? { return 0 }
+        if wait is .Sync(callback) && id == callback { return if active { serial } else { 0u32 } }
         if id == 2 && opcode == 0 {
             let r = std.bytes.Reader.new(payload.view_of())
             let global = r.u32_le() ?? { return 0 }
@@ -85,7 +90,7 @@ priv fn activate(fd: std.os.Fd, bind_globals: bool) -> u32 needs { std.sys.Net, 
             if opcode == 1 { active = false }
             if opcode == 5 {
                 serial += 1
-                if active { return serial }
+                if active && !(wait is .Sync(_)) { return serial }
             }
             if opcode == 6 { return 0 }
         } else if id == 1 && opcode == 0 { return 0 }
@@ -112,11 +117,11 @@ priv fn composition_trial(dir: str, display: str, ipc: str, binary: str, cli: st
     let _ = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "init"]))?
     let fd = std.sys.Unix.connect("$dir/$display")?
     defer std.sys.Net.close_quiet(move fd)
-    if activate(fd, true)? == 0 { std.sys.Stdio.eprintln("no input manager"); return false }
+    if ime_wait(fd, .Bind)? == 0 { std.sys.Stdio.eprintln("no input manager"); return false }
     let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--resident"]))?
     defer std.sys.IoChild.abort(move app)
     if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? || !expect_line(mut app, "focused\n")? { return false }
-    let serial = activate(fd, false)?
+    let serial = ime_wait(fd, .Active)?
     if serial == 0 { std.sys.Stdio.eprintln("input method inactive"); return false }
     for commit in [false, true] {
         compose(fd, serial, "かな", false)?
@@ -133,4 +138,44 @@ priv fn composition_trial(dir: str, display: str, ipc: str, binary: str, cli: st
     let .Some(s) = marrow.open_session(profile, false) else { return false }
     let status = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "status"]))?
     s.text() == "仮名" && status.stdout.ends_with("\"inbox\":[]}\n") && app.wait_within(5000000000)? == .Some(.Code(0))
+}
+
+priv fn compose_picker(dir: str, display: str, tool: str, store: str, commit: bool) -> bool
+    needs { std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Unix, std.sys.Net }
+    fails { std.sys.IoError, std.sys.Nonzero } {
+    let fd = std.sys.Unix.connect("$dir/$display")?
+    defer std.sys.Net.close_quiet(move fd)
+    if ime_wait(fd, .Bind)? == 0 { return false }
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-M", "ctrl", "k", "-m", "ctrl"]))?
+    let serial = ime_wait(fd, .Active)?
+    if serial == 0 { std.sys.Stdio.eprintln("picker IME inactive"); return false }
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["cafe", "-k", "Down"]))?
+    serial = ime_wait(fd, .Cursor, serial)?
+    if serial == 0 { std.sys.Stdio.eprintln("missing query update"); return false }
+    serial = ime_wait(fd, .Sync(7), serial)?
+    if serial == 0 { return false }
+    compose(fd, serial, "かな", false)?
+    // Wait for the picker to report its changed cursor, then drain
+    // every queued done event before sending the next IME request.
+    serial = ime_wait(fd, .Cursor, serial)?
+    if serial == 0 { std.sys.Stdio.eprintln("missing preedit cursor update"); return false }
+    serial = ime_wait(fd, .Sync(8), serial)?
+    if serial == 0 { return false }
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Return", "-k", "Down", "-k", "Return", "-k", "Return"]))?
+    let pending = catalogue(tool, dir, display, store, "get 1\nquit\n")?
+    if !pending.ends_with(" 1 []\nrev 4\n") || !pending.contains("#1 draft marrow ") {
+        std.sys.Stdio.eprintln("attachment during preedit: $pending")
+        return false
+    }
+    serial = ime_wait(fd, .Sync(9), serial)?
+    if serial == 0 { std.sys.Stdio.eprintln("picker closed during preedit"); return false }
+    compose(fd, serial, if commit { "仮名" } else { "" }, commit)?
+    serial = ime_wait(fd, .Sync(10), serial)?
+    if serial == 0 { return false }
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Return", "-k", "Return"]))?
+    let cleared = catalogue(tool, dir, display, store, "get 1\nquit\n")?
+    if cleared != pending { std.sys.Stdio.eprintln("attachment before reselection: $cleared"); return false }
+    std.sys.Stdio.eprintln("commit=$commit, untagged at revision 4 before reselection, IME serial $serial")
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Down", "-k", "Return"]))?
+    true
 }

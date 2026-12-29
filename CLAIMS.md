@@ -261,3 +261,33 @@ traces passed with explicit canonical kitchen/b selection. In an earlier
 trial a second Down picked the renamed alias after the sort order changed.
 The fixture now selects by name. Mid-query disconnects, arbitrary delivery
 schedules and physical hotplug are outside this sample.
+
+## Picker composition after a local save · observed
+
+A tag selected before IME preedit must stay unassigned through repeated
+Enter presses until the user makes a new selection. The local save must
+remain unchanged. Linux x86-64, Blood 0.0.26 (#9278c48e), desktop tree
+`553753de448d31f297a5f4e5789df4087f8ddbd6`. Both picker builds used
+the private text-input-v3 SDK described above. Clang 23.1.5 warned about
+loop vectorization while building Fibril.
+
+The [private seat](desktop/seat_tests.blood) launched the actual editor
+and picker with two candidate tags. The [input method](desktop/ime_tests.blood)
+counted done events including cursor changes and waited for a cursor update
+after sending かな. With cafe selected, the fixture pressed Enter, Down,
+Enter twice. The negative control on Fibril `b41b078` failed the intended
+assertion with cafe attached at revision 5 during preedit.
+
+With Fibril `90baa574e689915b483c79144ec0b1e43fa14e69`, both trials
+read an untagged draft at revision 4 during preedit and again after
+cancelling or committing 仮名 followed by double Enter. Only a new Down
+and Enter attached cafe after cancellation or cafe仮名 after commit at
+revision 5. [Readback](desktop/tagging_tests.blood) checked one Inbox ID,
+byte-identical draft output and keyboard return to Foot in each profile.
+This samples one composition sequence per outcome on Sway. Physical
+input methods, other compositors and arbitrary event timing remain open.
+
+The uncached workflow passed 29 headless tests, lint and CLI build.
+The two-CLI editor trial and all five private desktop tests passed,
+including 100 cold profiles, 100 resident reveals and ten keyboard
+replacements. Sway logged an unavailable wallpaper helper.

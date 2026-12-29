@@ -294,3 +294,9 @@ a new action to launch again. Explicit stale registration discards only
 the rejected revision. Unknown registration retains the original revision.
 The picker process currently runs synchronously. Focus restoration relies
 on the compositor and the picker must close before Marrow can process input.
+
+Fibril owns IME composition and tag selection. Starting composition
+disarms the previously selected row. After cancellation or commit the
+user must select the intended canonical tag again before Enter can attach
+it. Marrow tests that behavior through the chooser and catalogue, without
+adding picker state to the local save path or changing the reply protocol.

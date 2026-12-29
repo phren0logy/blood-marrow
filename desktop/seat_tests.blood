@@ -70,8 +70,15 @@ test "Wayland input method cancels preedit and commits a single Unicode replacem
     provide { std.sys.Host } { assert exercise_seat(.Composition)? }
 }
 
+@target(os: "linux")
+@tag("desktop")
+@timeout(ms: 120000)
+test "picker composition disarms the highlighted tag until explicit reselection" {
+    provide { std.sys.Host } { assert exercise_seat(.PickerComposition)? }
+}
+
 @derive(Copy)
-priv enum Trial { Cold, Picker, Resident, Composition }
+priv enum Trial { Cold, Picker, Resident, Composition, PickerComposition }
 
 priv fn resident_trial(dir: str, display: str, ipc: str, binary: str, cli: str) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio }
@@ -147,9 +154,18 @@ priv fn exercise_seat(trial: Trial) -> bool
                 _ => ?
             }
         }
+        if trial is .PickerComposition {
+            for commit in [false, true] {
+                if !test_picker(dir, display, ipc, binary, cli, .Compose(commit))? {
+                    std.sys.Stdio.eprintln("picker composition failed, commit=$commit")
+                    return false
+                }
+            }
+            return true
+        }
         if trial is .Picker {
-            for repeated in [false, true] {
-                if !test_picker(dir, display, ipc, binary, cli, repeated)? { return false }
+            for trace in [PickerTrace.Single, PickerTrace.Repeated] {
+                if !test_picker(dir, display, ipc, binary, cli, trace)? { return false }
             }
             return true
         }

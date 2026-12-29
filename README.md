@@ -86,7 +86,7 @@ desktop experiment, recovery tests and integration boundaries. The
 
 ## Optional editor integration trial
 
-Build both CLIs first. The [Fibril contract](https://github.com/phren0logy/blood-fibril/blob/b41b078b91b268f971ca53fd7d49a5a35a5c16c4/docs/editor-api.md)
+Build both CLIs first. The [Fibril contract](https://github.com/phren0logy/blood-fibril/blob/90baa574e689915b483c79144ec0b1e43fa14e69/docs/editor-api.md)
 is exercised separately from normal capture. With sibling checkouts, run
 
 ```sh
@@ -132,8 +132,9 @@ character on initial keyboard attachment and the tested bounds.
 
 To include the [picker trial](desktop/tagging_tests.blood), build
 `cli.main` as `blood-fibril` and `desktop.main` as `fibril-picker` in
-the sibling Fibril checkout at `b41b078b91b268f971ca53fd7d49a5a35a5c16c4`.
-The full suite also needs the optional Wayland text-input-v3 SDK described below.
+the sibling Fibril checkout at `90baa574e689915b483c79144ec0b1e43fa14e69`.
+For the full suite, build the picker and run Marrow's tests with the
+optional Wayland text-input-v3 SDK described below.
 
 ```sh
 MARROW_FIBRIL="$PWD/../blood-fibril/blood-fibril" \
@@ -144,7 +145,8 @@ BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop --show-output
 The picker trial saves locally, cancels tagging, rejects a stale selection
 and attaches a tag after fresh review. Press Ctrl+K in the chooser, wait
 for the search field, type, check the canonical name, select with Down
-and confirm with Enter. R reopens tagging and Escape closes the saved
+and confirm with Enter. After cancelling or committing an IME composition,
+check the name and select it again. R reopens tagging and Escape closes the saved
 view. Normal capture works without either Fibril binary.
 
 ### Optional input method SDK
