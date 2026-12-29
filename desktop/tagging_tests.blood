@@ -110,8 +110,10 @@ priv fn retry_picker(dir: str, display: str, ipc: str, tool: str, store: str, re
         }
         // The old name remains an alias after the rename. Select by
         // canonical name again, independent of the revised sort order.
-        let confirm: Vec<str> = ["-M", "ctrl", "k", "-m", "ctrl", "kitchen/b", "-k", "Down", "-k", "Return"]
+        let confirm: Vec<str> = ["-M", "ctrl", "k", "-m", "ctrl", "kitchen/b", "-k", "Down", "-M", "ctrl", "-k", "Return"]
         if repeated { confirm.push("-k"); confirm.push("Return") }
+        confirm.push("-m")
+        confirm.push("ctrl")
         let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, move confirm))?
         let expected = if stale { "Saved to Inbox. Tags changed. Review again.\n" } else { "Saved to Inbox. Shared tag added.\n" }
         if !expect_line(mut app, expected)? { return false }
@@ -138,7 +140,7 @@ test "private replacement loss cancels before retry and binds the reviewed tag I
 }
 
 @derive(Copy, Eq, Show)
-priv enum Loss { None, Suffix, Empty, Blur, BlurSuffix, Intact }
+priv enum Loss { None, DroppedC, ActiveEmpty, Suffix, Empty, Blur, BlurSuffix, Intact, IntentionalSuffix }
 
 priv struct HotplugTrace {
     account: str = "",
@@ -194,7 +196,8 @@ priv fn hotplug_check(dir: str, display: str, ipc: str, binary: str, cli: str, i
         std.sys.Nonzero { output } => { std.sys.Stdio.eprintln("child error ${output.stderr} ${output.stdout}"); false },
     }
     if ok { return true }
-    let activated = loss == .Intact || (loss == .None && i % 2 == 1)
+    let activated = loss == .DroppedC || loss == .ActiveEmpty || loss == .IntentionalSuffix ||
+        loss == .Intact || (loss == .None && i % 2 == 1)
     std.sys.Stdio.eprintln("hotplug $i case=${std.text.show(loss)} stage=${trace.stage} ctrlK=$activated initial=${std.json.encode(trace.initial)} retry=${std.json.encode(trace.retry)}")
     // Only Fibril's disposable diagnostic build writes confirmation rows.
     // Absence cannot establish cancellation or a failed transaction.
@@ -218,7 +221,7 @@ priv fn hotplug_check(dir: str, display: str, ipc: str, binary: str, cli: str, i
 }
 
 // Remove every keyboard while the chooser is open. The very first
-// command on the reattached device must never tag the suffix match.
+// plain Return on the reattached device must never tag the suffix match.
 priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, i: u64, loss: Loss, mut trace: HotplugTrace) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio }
     fails { std.sys.IoError, std.sys.Nonzero } {
@@ -261,12 +264,17 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
     if seat.wait_within(5000000000)? != .Some(.Signal(9)) { return false }
     let inputs = std.sys.Process.run(isolated("/usr/bin/swaymsg", dir, display, ["-s", "$dir/$ipc", "-r", "-t", "get_inputs"]))?
     if inputs.stdout.contains("keyboard") { std.sys.Stdio.eprintln(inputs.stdout); return false }
-    let start: Vec<str> = ["-M", "ctrl", "k", "-m", "ctrl", "café/Δ", "-k", "Down", "-k", "Return"]
+    let target = if loss == .IntentionalSuffix { "afé/Δ" } else { "café/Δ" }
+    let start: Vec<str> = ["-M", "ctrl", "k", "-m", "ctrl", target.clone(), "-k", "Down", "-M", "ctrl", "-k", "Return", "-m", "ctrl"]
     let keys: Vec<str> = match loss {
-        .Suffix | .BlurSuffix => ["afé/Δ", "-k", "Down", "-k", "Return"],
-        .Empty => ["-k", "Down", "-k", "Return"],
-        .Blur => ["-k", "Return"],
-        .None if i % 2 == 0 => ["café/Δ", "-k", "Down", "-k", "Return", "-k", "Return"],
+        // Preserve the unpaced negative control exactly. The shortened
+        // query is a legal tag, so only the apply gesture distinguishes it.
+        .DroppedC => ["-M", "ctrl", "k", "-m", "ctrl", "afé/Δ", "-k", "Down", "-k", "Return"],
+        .ActiveEmpty => ["-M", "ctrl", "k", "-m", "ctrl", "-k", "Down", "-k", "Return"],
+        .Suffix | .BlurSuffix => ["afé/Δ", "-k", "Down", "-M", "ctrl", "-k", "Return", "-m", "ctrl"],
+        .Empty => ["-k", "Down", "-M", "ctrl", "-k", "Return", "-m", "ctrl"],
+        .Blur => ["-M", "ctrl", "-k", "Return", "-m", "ctrl"],
+        .None if i % 2 == 0 => ["café/Δ", "-k", "Down", "-M", "ctrl", "-k", "Return", "-k", "Return", "-m", "ctrl"],
         _ => start.clone(),
     }
     keys.push("-k")
@@ -292,6 +300,7 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
             std.sys.Stdio.eprintln(unchanged)
             return false
         }
+        if loss != .None && std.sys.Fs.exists("$store/picker-trace")? { return false }
         trace.stage = "retry map"
         let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["r"]))?
         if !mapped(dir, display, ipc, "fibrilpicker")? { std.sys.Stdio.eprintln("no picker after R"); return false }
@@ -300,21 +309,21 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
         trace.stage = "retry picker reply"
         hotplug_line(mut app, mut trace.retry)?
         if trace.retry != attached { return false }
-    } else if !(loss == .Intact || (loss == .None && i % 2 == 1)) || status != attached { std.sys.Stdio.eprintln(status); return false }
+    } else if !(loss == .Intact || loss == .IntentionalSuffix || (loss == .None && i % 2 == 1)) || status != attached { std.sys.Stdio.eprintln(status); return false }
     std.sys.Stdio.eprintln("hotplug $i $status")
     trace.stage = "assignment readback"
-    let found = catalogue(tool, dir, display, store, "find café/Δ\nquit\n")?
-    if !found.contains("#1 draft") || !found.ends_with("[café/Δ]\nrev 5\n") { std.sys.Stdio.eprintln(found); return false }
+    let found = catalogue(tool, dir, display, store, "find $target\nquit\n")?
+    if !found.contains("#1 draft") || !found.ends_with("[$target]\nrev 5\n") { std.sys.Stdio.eprintln(found); return false }
     if loss != .None {
         trace.stage = "confirmation identity"
         let raw = assignment(tool, dir, display, store, trace.account)?
         let reply = std.json.decode<Response>(raw) ?? { return false }
         if reply.code != "ok" || reply.revision != 5 || reply.objects.len() != 1 { return false }
         let object = reply.objects[0]
-        if object.tags.len() != 1 || object.tags[0].name != "café/Δ" { return false }
+        if object.tags.len() != 1 || object.tags[0].name != target { return false }
         if std.sys.Fs.exists("$store/picker-trace")? {
             let row = std.sys.Fs.read_regular_bounded_nofollow("$store/picker-trace", 16384)?.to_str() ?? { return false }
-            let expected = "{\"query\":\"café/Δ\",\"draft\":${std.json.encode(object.id)},\"tag\":${std.json.encode(object.tags[0].id)},\"name\":\"café/Δ\",\"revision\":4,\"code\":\"ok\"}\n"
+            let expected = "{\"query\":\"$target\",\"draft\":${std.json.encode(object.id)},\"tag\":${std.json.encode(object.tags[0].id)},\"name\":\"$target\",\"revision\":4,\"code\":\"ok\"}\n"
             if row != expected { return false }
             std.sys.Stdio.eprintln("confirmation $i $row")
         }
@@ -322,6 +331,10 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
     trace.stage = "local Inbox"
     let saved = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "status"]))?
     if !saved.stdout.ends_with("\"inbox\":[1]}\n") { return false }
+    if loss != .None {
+        let draft = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "draft", "1"]))?
+        if draft.stdout.trim() != r#"{"version":{"Inbox":{"id":1,"revision":0}},"note":{"text":"coffee","tags":[],"flagged":false},"history":[]}"# { return false }
+    }
     trace.stage = "editor close"
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Escape"]))?
     if app.wait_within(5000000000)? != .Some(.Code(0)) { return false }

@@ -157,7 +157,7 @@ priv fn exercise_seat(trial: Trial) -> bool
         if display.is_empty() || ipc.is_empty() { return false }
         if trial is .Resident { return resident_trial(dir, display, ipc, binary, cli)? }
         if trial is .Loss {
-            let cases = [Loss.Suffix, Loss.Empty, Loss.Blur, Loss.BlurSuffix, Loss.Intact]
+            let cases = [Loss.DroppedC, Loss.ActiveEmpty, Loss.Suffix, Loss.Empty, Loss.Blur, Loss.BlurSuffix, Loss.Intact, Loss.IntentionalSuffix]
             for i in 0..cases.len() {
                 if !hotplug_check(dir, display, ipc, binary, cli, i, cases[i]) { return false }
             }

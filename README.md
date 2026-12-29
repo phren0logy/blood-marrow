@@ -87,7 +87,7 @@ desktop experiment, recovery tests and integration boundaries. The
 
 ## Optional editor integration trial
 
-Build both CLIs first. The [Fibril contract](https://github.com/phren0logy/blood-fibril/blob/b4739d1a2b2935602b77329ff8709a6f9655bc76/docs/editor-api.md)
+Build both CLIs first. The [Fibril contract](https://github.com/phren0logy/blood-fibril/blob/9701c9fe6481f1327f9c7f66870e31e673ff29de/docs/editor-api.md)
 is exercised separately from normal capture. With sibling checkouts, run
 
 ```sh
@@ -197,7 +197,7 @@ This mode needs no Fibril binaries.
 
 To include the [picker trial](desktop/tagging_tests.blood), build
 `cli.main` as `blood-fibril` and `desktop.main` as `fibril-picker` in
-the sibling Fibril checkout at `b4739d1a2b2935602b77329ff8709a6f9655bc76`.
+the sibling Fibril checkout at `9701c9fe6481f1327f9c7f66870e31e673ff29de`.
 For the full suite, build the picker and run Marrow's tests with the
 optional Wayland text-input-v3 SDK described below.
 
@@ -209,18 +209,19 @@ BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop --show-output
 
 The picker trial saves locally, cancels tagging, rejects a stale selection
 and attaches a tag after fresh review. Press Ctrl+K in the chooser, wait
-for the search field, type, check the canonical name, select with Down
-and confirm with Enter. After cancelling or committing an IME composition,
+for the search field, type and select with Down. Check the canonical name
+beside **Ctrl+Enter** before pressing that chord to attach. Plain Return
+cannot attach a tag. After cancelling or committing an IME composition,
 check the name and select it again. R reopens tagging and Escape closes the saved
 view. Normal capture works without either Fibril binary.
 
 After keyboard focus loss, resume with Ctrl+K and select again.
-For the five focused keyboard replacement cases use
-`-k "private replacement loss"`. With the [diagnostic build](https://github.com/phren0logy/blood-fibril/blob/b4739d1a2b2935602b77329ff8709a6f9655bc76/lab/README.md#picker-confirmation-probe)
-check for five confirmation rows in the output. Use invented data only.
-The test covers a lost activation chord and observed focus loss. A
-truncated query after successful activation can still identify a valid
-different tag. Live desktop rollout remains on hold.
+For the eight focused keyboard replacement cases use
+`-k "private replacement loss"`. With the [diagnostic build](https://github.com/phren0logy/blood-fibril/blob/9701c9fe6481f1327f9c7f66870e31e673ff29de/lab/README.md#picker-confirmation-probe)
+check for eight confirmation rows in the output. Use invented data only.
+The same shortened query can mean a dropped letter or an intentional
+choice. Check the displayed target before applying it. Live desktop
+rollout remains on hold.
 
 ### Optional input method SDK
 
@@ -236,7 +237,7 @@ inactive input method. Dead keys and the headless tests work independently.
 
 The picker tests run both a single typing burst and a paced query.
 They check the private Sway server trace for delivery of marked text
-before sending Enter. This requires Wayland server debug logging in
+before testing Ctrl+Enter. This requires Wayland server debug logging in
 the standard text format. The temporary trace is deleted with the seat.
 For serial verification set `BLOOD_JOBS=1` and add
 `-k "picker burst" -k "picker composition"` to the full desktop command.

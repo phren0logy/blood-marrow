@@ -436,6 +436,76 @@ the API get at revision 5. The intended seat assertion failed. Desktop
 tree `0e3c687397e2060de202aed027c13313df8858e2` removes the forced
 failure. No new Strix run or production instrumentation.
 
+## Queued activation and Ctrl+Enter · sampled candidate
+
+Marrow desktop tree `17912ea5b387e840fd8469f4a99ddef694adfc9a`,
+Fibril `9701c9fe6481f1327f9c7f66870e31e673ff29de`, Blood 0.0.26,
+Linux x86-64. The disposable picker build used desktop tree
+`2131fe9107b27e43daa2a0c34959a961ed0e5812`, verified identical to
+the published candidate. Fibril's [batch test](https://github.com/phren0logy/blood-fibril/blob/9701c9fe6481f1327f9c7f66870e31e673ff29de/desktop/preview_tests.blood)
+exercises mounting and focusing the field before routing queued text.
+
+With the same command, SDK and Marrow sources as the failure below,
+all five concurrent tests passed. The unmodified picker passed 100
+unrestricted replacements including both stale retries, eight focused
+cases, 20 paced and 20 burst IME profiles and missing-tool recovery.
+No added waits before input. The focused [fixture](desktop/tagging_tests.blood)
+requires Ctrl+K, afé/Δ, Down, plain Return and Escape to leave the
+draft untagged at revision 4. The same applies to missing all text,
+missing activation and two focus-loss cases. Retry applies café/Δ.
+Explicit Ctrl+Enter permits intentional afé/Δ. A second focused run
+with the probe matched all eight queries, object and tag IDs to
+revision 5 readback. Each retained one unchanged coffee draft and
+returned focus to Foot. The two-CLI workflow, 43 uncached headless
+tests, lint and CLI build passed.
+
+The results cover these schedules. They do not establish physical
+keyboard behavior, the origin of the historical Strix mismatch or
+the user's intent after arbitrary input loss. Keep live rollout on
+hold pending coordinated validation of this pair.
+
+## Intact replacement burst · observed wrong assignment on 6561ad9
+
+Marrow desktop tree `17912ea5b387e840fd8469f4a99ddef694adfc9a`,
+Fibril `6561ad9de3fbec5ccb75c5a00d914350c38df33d`, Blood 0.0.26,
+Linux x86-64, private headless Sway with text-input-v3 and lavapipe.
+The [unrestricted trial](desktop/tagging_tests.blood) failed at zero-based
+iteration 13. After keyboard removal and an empty input listing the new
+device sent Ctrl+K, café/Δ, Down, Ctrl+Enter, Escape without a readiness
+wait. The initial reply said attached. No retry took place. One local
+coffee draft remained. Catalogue get, both paths and API get agreed
+on the wrong assignment at revision 5. The stored object was
+`10288412022827387693:4` with tag `10288412022827387693:2` (afé/Δ).
+The ordinary picker did not record its query. The server trace shows
+both edges of the first text key before the first enable after activation.
+It cannot establish which events were in a single client poll.
+
+```text
+[01:42:21.216783]  -> wl_keyboard#13.enter(1967, wl_surface#3, array[0])
+[01:42:21.216796]  -> wl_keyboard#13.modifiers(1969, 4, 0, 0, 0)
+[01:42:21.216821]  -> wl_keyboard#13.key(1970, 0, 1, 1)
+[01:42:21.218914]  -> wl_keyboard#13.key(1971, 0, 1, 0)
+[01:42:21.220996]  -> wl_keyboard#13.modifiers(1972, 0, 0, 0, 0)
+[01:42:21.221019]  -> wl_keyboard#13.key(1973, 0, 2, 1)
+[01:42:21.223117]  -> wl_keyboard#13.key(1974, 0, 2, 0)
+[01:42:21.225581]  -> wl_keyboard#13.key(1975, 0, 3, 1)
+[01:42:21.226197] zwp_text_input_v3#17.enable()
+[01:42:21.226199] zwp_text_input_v3#17.set_cursor_rectangle(28, 51, 2, 26)
+```
+
+Replay the same five tests concurrently in the private SDK environment
+with fresh binaries. Do not add sleeps or wait for the field before typing.
+
+```sh
+BLOOD_JOBS=6 BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop --show-output \
+  -k "private replacement loss" -k "private editor" -k "missing Fibril" \
+  -k "picker composition" -k "picker burst"
+```
+
+The other four tests passed. A separate diagnostic run matched all
+eight probe rows to the saved IDs. These successes do not clear the
+wrong-target blocker.
+
 ## Keyboard replacement after blur · sampled, live rollout on hold
 
 Desktop tree `cbccaaf225a21e2636df9efc13e4dc975be0104c`, Linux x86-64,
@@ -454,7 +524,7 @@ revision 4 before retry. All ten trials ended with one Inbox draft,
 café/Δ at revision 5 and Foot focus restored. All five probe rows
 matched the query and both opaque IDs on readback.
 
-**Open control.** In the suffix case, prepend Ctrl+K to the replacement
+**Earlier control on b4739d1.** In the suffix case, prepend Ctrl+K to the replacement
 keys while still omitting the initial c. The diagnostic build attached
 afé/Δ on Down and Return. The probe, API and lookup agreed. This injects
 a valid shorter query. It does not establish real input loss or explain

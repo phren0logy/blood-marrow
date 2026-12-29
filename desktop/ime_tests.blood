@@ -226,7 +226,7 @@ priv fn compose_picker(dir: str, display: str, tool: str, store: str, commit: bo
         if attempt != 0 || serial <= sent { return false }
         std.sys.Stdio.eprintln("undelivered preedit serial $sent, resending at $serial")
     }
-    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Return", "-k", "Down", "-k", "Return", "-k", "Return"]))?
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Return", "-k", "Down", "-M", "ctrl", "-k", "Return", "-k", "Return", "-m", "ctrl"]))?
     let pending = catalogue(tool, dir, display, store, "get 1\nquit\n")?
     if !pending.ends_with(" 1 []\nrev 4\n") || !pending.contains("#1 draft marrow ") {
         std.sys.Stdio.eprintln("attachment during preedit: $pending")
@@ -239,10 +239,10 @@ priv fn compose_picker(dir: str, display: str, tool: str, store: str, commit: bo
     serial = ime_wait(fd, .Sync(10), serial)?
     if serial == 0 { return false }
     if !delivered(log, offset, if commit { ".commit_string(\"仮名\"" } else { ".preedit_string(\"\"" })? { return false }
-    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Return", "-k", "Return"]))?
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-M", "ctrl", "-k", "Return", "-k", "Return", "-m", "ctrl"]))?
     let cleared = catalogue(tool, dir, display, store, "get 1\nquit\n")?
     if cleared != pending { std.sys.Stdio.eprintln("attachment before reselection: $cleared"); return false }
     std.sys.Stdio.eprintln("commit=$commit, untagged at revision 4 before reselection, IME serial $serial")
-    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Down", "-k", "Return"]))?
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Down", "-M", "ctrl", "-k", "Return", "-m", "ctrl"]))?
     true
 }

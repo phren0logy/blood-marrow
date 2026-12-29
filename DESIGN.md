@@ -170,8 +170,9 @@ writable clone or rollback can reuse numeric IDs for different notes. Give it
 a fresh profile token before registering new references. Replication writer
 identity is a separate concern.
 
-Fibril focuses the query. Arrow keys move a visible selection. Enter confirms
-only that selection. Escape cancels without a tag edit. Restore the invoking
+Fibril focuses the query. Arrow keys move a visible selection. Ctrl+Enter
+applies the displayed canonical tag. Plain Return never applies a tag.
+Escape cancels without a tag edit. Restore the invoking
 control only if the user has stayed in the flow. While waiting, show
 “Saved to Inbox. Shared tag pending.” Show “Saved locally · Tagging
 cancelled” or “Saved locally · Tagging failed” as appropriate. Offer retry
@@ -359,6 +360,6 @@ on the compositor and the picker must close before Marrow can process input.
 
 Fibril owns IME composition and tag selection. Starting composition
 disarms the previously selected row. After cancellation or commit the
-user must select the intended canonical tag again before Enter can attach
+user must select the intended canonical tag again before Ctrl+Enter can attach
 it. Marrow tests that behavior through the chooser and catalogue, without
 adding picker state to the local save path or changing the reply protocol.

@@ -41,7 +41,7 @@ priv fn missing_fibril(dir: str, display: str, ipc: str, binary: str, cli: str, 
             let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["r"]))?
             if !mapped(dir, display, ipc, "fibrilpicker")? { return false }
             let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display,
-                ["-M", "ctrl", "k", "-m", "ctrl", "sky", "-k", "Down", "-k", "Return"]))?
+                ["-M", "ctrl", "k", "-m", "ctrl", "sky", "-k", "Down", "-M", "ctrl", "-k", "Return", "-m", "ctrl"]))?
             if !expect_line(mut app, "Saved to Inbox. Shared tag added.\n")? { return false }
             let found = catalogue(tool, dir, display, store, "get 1\nquit\n")?
             if !found.ends_with(" 1 [sky]\nrev 4\n") || found.contains("red kite") { return false }
