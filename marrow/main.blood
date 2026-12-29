@@ -70,7 +70,11 @@ priv fn run(path: str, args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs }
         let id = std.num.parse_u64(args[1]) ?? { return report(2, "invalid_id", "Use a numeric draft ID.") }
         return proposal(path, id, args[2], args[0] == "publish")?
     }
-    report(2, "usage", "Use --profile /absolute/lab-dir with init, fork SOURCE, status, apply, draft ID, preview ID DEST or publish ID DEST.")
+    if args.len() == 3 && (args[0] == "preview-edit" || args[0] == "publish-edit") {
+        let id = std.num.parse_u64(args[1]) ?? { return report(2, "invalid_id", "Use a numeric draft ID.") }
+        return proposal_edit(path, id, args[2], args[0] == "publish-edit")?
+    }
+    report(2, "usage", "Use --profile /absolute/lab-dir with init, fork SOURCE, status, apply, draft ID, preview ID DEST, publish ID DEST, preview-edit ID DEST or publish-edit ID DEST.")
 }
 
 priv fn launch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Random } fails { std.sys.IoError, bsqlite.Error, std.os.Errno } {

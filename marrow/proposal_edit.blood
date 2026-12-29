@@ -1,0 +1,218 @@
+namespace marrow
+
+// Both complete texts travel with the review. Publishing recomputes one
+// from the other, so approval covers every retained byte.
+@derive(std.Json)
+priv struct ProposalEdit {
+    account: str,
+    id: u64,
+    revision: u64,
+    destination: str,
+    source: str,
+    before: str,
+    after: str,
+    markdown: str,
+}
+
+@derive(Copy, Eq, Show)
+priv enum EditRefusal { NotDraft, NoSelection, Missing, Ambiguous, Unchanged }
+
+// Lines before status must close their own quotes and brackets. Otherwise
+// a reader could take the status line for text inside another value.
+priv fn metadata_line(line: str, status_seen: bool) -> bool {
+    let double: u64 = 0
+    let single: u64 = 0
+    let square: i64 = 0
+    let curly: i64 = 0
+    let escaped = false
+    for c in line.chars() {
+        if (c < 32 && c != '\t') || (c >= 127 && c < 160) || c == 0x2028 || c == 0x2029 { return false }
+        if c == '"' { double += 1 }
+        if c == '\'' { single += 1 }
+        if c == '[' { square += 1 }
+        if c == ']' { square -= 1 }
+        if c == '{' { curly += 1 }
+        if c == '}' { curly -= 1 }
+        if c == '\\' { escaped = true }
+    }
+    if !status_seen && (escaped || double % 2 != 0 || single % 2 != 0 || square != 0 || curly != 0) { return false }
+    if line.is_empty() || line == "-" || line.starts_with(" ") || line.starts_with("#") || line.starts_with("- ") { return true }
+    let colon = line.find(":") ?? { return false }
+    let key = line[..colon]
+    for c in key.chars() {
+        let plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.' || c == ' ' || c >= 160
+        if !plain { return false }
+    }
+    if key.is_empty() || key.starts_with("-") || std.text.ascii_lower_str(key.trim()) == "status" { return false }
+    colon + 1 == line.len() || line[colon+1..].starts_with(" ")
+}
+
+// Recognize a small, unambiguous form instead of interpreting YAML. Return
+// where the body starts only for exactly one top-level `status: draft`.
+priv fn draft_body(markdown: str) -> Option<u64> {
+    let at: u64 = 0
+    let opened = false
+    let seen = false
+    let continuing = false
+    while at < markdown.len() {
+        let end = markdown.find_from("\n", at) ?? markdown.len()
+        let stop = if end > at && markdown.byte(end - 1) == '\r' { end - 1 } else { end }
+        let line = markdown[at..stop]
+        at = std.num.min(end + 1, markdown.len())
+        if !opened {
+            if line != "---" { return .None }
+            opened = true
+            continue
+        }
+        if line == "---" { return if seen { .Some(at) } else { .None } }
+        // An indented line would extend the plain status value.
+        if continuing && !line.trim().is_empty() {
+            if line.starts_with(" ") || line.starts_with("-") { return .None }
+            continuing = false
+        }
+        if line == "status: draft" {
+            if seen { return .None }
+            seen = true
+            continuing = true
+            continue
+        }
+        if !metadata_line(line, seen) { return .None }
+    }
+    .None
+}
+
+priv fn edit_body(source: str, before: str, after: str) -> str fails { EditRefusal } {
+    let .Some(body) = draft_body(source) else { fail .NotDraft }
+    if before.is_empty() { fail .NoSelection }
+    if before == after { fail .Unchanged }
+    let at = source.find_from(before, body) ?? { fail .Missing }
+    if (try source.find_from(before, at + 1)).is_ok() { fail .Ambiguous }
+    "${source[..at]}$after${source[at+before.len()..]}"
+}
+
+priv fn read_markdown(path: str) -> Option<str> needs { std.sys.Fs } {
+    let bytes = std.sys.Fs.read_regular_bounded_nofollow(path, INPUT_LIMIT) ?? { return .None }
+    .Some(bytes.to_str() ?? { return .None })
+}
+
+priv fn holds(path: str, markdown: str) -> bool needs { std.sys.Fs } {
+    let .Some(current) = read_markdown(path) else { return false }
+    current == markdown
+}
+
+priv fn proposal_edit(path: str, id: u64, destination: str, publish: bool) -> u8
+    needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, bsqlite.Error } {
+    // Finish reading the selection or approval before taking the writer lease.
+    let input = std.sys.Stdio.read_all_bytes(INPUT_LIMIT)?.to_str() ?? { return report(2, "invalid_utf8", "Use UTF-8 input.") }
+    if !proposal_path(destination) { return report(2, "invalid_destination", "Choose an absolute .md path under an existing directory without symlinks.") }
+    let (source, before) = if publish {
+        let approved = std.json.decode<ProposalEdit>(input) ?? { return report(2, "invalid_review", "Use the exact local preview.") }
+        (approved.source.clone(), approved.before.clone())
+    } else {
+        let .Some(current) = read_markdown(destination) else {
+            return report(3, "unavailable", "Select an existing regular UTF-8 file within the size limit.")
+        }
+        (current, input.clone())
+    }
+    if case_conflict(destination)? { return report(3, "occupied", "A name differs only by case. Review the folder first.") }
+    let db = bsqlite.Database.open_rw(path)?
+    defer bsqlite.Database.close(move db)
+    if publish { let _ = db.exec("BEGIN IMMEDIATE")? }
+    let owner = recover(mut db)?
+    let .Some(buffer) = saved_buffer(owner, id) else { return report(3, "missing_draft", "Select a saved Inbox draft.") }
+    let .Inbox { revision, .. } = buffer.version else { return 3 }
+    if empty_submission(buffer.note.text) { return report(3, "empty", "Choose a nonempty saved draft.") }
+    let markdown = edit_body(source, before, buffer.note.text) catch {
+        EditRefusal.NotDraft => { return report(3, "not_draft", "Only one plain top-level status: draft can be edited. Use the source editor.") },
+        EditRefusal.NoSelection => { return report(2, "no_selection", "Send the exact passage to replace on stdin.") },
+        EditRefusal.Missing => { return report(3, "missing_passage", "Select exact text from the body. Metadata cannot be edited here.") },
+        EditRefusal.Ambiguous => { return report(3, "ambiguous_passage", "Several passages match. Select more surrounding text.") },
+        EditRefusal.Unchanged => { return report(3, "unchanged", "The draft already matches the selected passage.") },
+    }
+    let review = ProposalEdit {
+        account: owner.account.clone(), id, revision, destination: destination.clone(),
+        source: source.clone(), before, after: buffer.note.text.clone(), markdown: markdown.clone(),
+    }
+    let bytes = "${std.json.encode(review)}\n"
+    if !publish {
+        if bytes.len() > INPUT_LIMIT || markdown.len() > INPUT_LIMIT { return report(3, "too_large", "The review would be too large to approve.") }
+        std.sys.Stdio.write_out(bytes)?
+        return 0
+    }
+    if input != bytes { return report(3, "stale", "Review the current draft and proposal again.") }
+    replace_reviewed(destination, source, markdown)?
+}
+
+// Copy first so the replacement keeps the original permission bits.
+priv fn stage_edit(destination: str, markdown: str) -> str needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let staged = std.sys.AtomicFile.create(destination, 384)?
+    let (temp, reserved) = std.sys.AtomicFile.into_parts(move staged)
+    let path = temp.display_safe()
+    errdefer { std.sys.Fs.remove(path) ?? { std.sys.Stdio.eprintln("Check the staging file after failed cleanup.") } }
+    std.sys.Fs.close(move reserved)?
+    let _ = std.sys.Fs.copy_file_with(destination, path, std.sys.CopyOptions {})?
+    let fd = std.sys.Fs.open(path, .WriteOnlyNoFollow)?
+    {
+        errdefer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.truncate(fd, 0)?
+        std.sys.Fs.write_all(fd, std.bytes.of_str(markdown))?
+        std.sys.Fs.sync(fd, .Stable)?
+    }
+    std.sys.Fs.close(move fd)?
+    path
+}
+
+priv fn replace_reviewed(destination: str, source: str, markdown: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if holds(destination, markdown) {
+        std.sys.Stdio.write_out("{\"result\":\"matching_bytes\"}\n")?
+        return 0
+    }
+    if !holds(destination, source) { return report(3, "stale", "The proposal changed outside Marrow. Review it again.") }
+    let original = std.sys.Fs.lstat(destination)?
+    if original.nlink != 1 { return report(3, "linked", "Another name shares this file. Review leftover staging files first.") }
+    let temp = stage_edit(destination, markdown) ?? { return report(3, "staging_failed", "Proposal unchanged. Check permissions and free space.") }
+    // Permission bits outside the copied set cannot be carried over.
+    let kept = std.sys.Fs.lstat(temp)?.mode == original.mode
+    let same = (try std.sys.Fs.lstat(destination)).ok() == .Some(original) && holds(destination, source)
+    if !kept || !same {
+        std.sys.Fs.remove(temp)?
+        if !kept { return report(3, "permissions", "The original permissions cannot be preserved. Use the source editor.") }
+        return report(3, "stale", "The proposal changed outside Marrow. Review it again.")
+    }
+    exchange_reviewed(StagedEdit { destination: destination.clone(), temp, source: source.clone(), markdown: markdown.clone() })?
+}
+
+priv fn keep_both(temp: str, message: str) -> u8 needs { std.sys.Stdio } {
+    let name = std.path.file_name(temp) ?? "the staging file"
+    report(4, "conflict", "$message Compare the proposal with $name. Neither was deleted.")
+}
+
+priv struct StagedEdit { destination: str, temp: str, source: str, markdown: str }
+
+// Rename would discard an edit saved since the last check. Exchange names
+// instead, then inspect the file that was actually displaced.
+priv fn exchange_reviewed(swap: StagedEdit) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let StagedEdit { destination, temp, source, markdown } = swap
+    std.sys.Fs.exchange(temp, destination) ?? {
+        if !holds(temp, markdown) || holds(destination, markdown) {
+            return keep_both(temp, "Exchange outcome unknown.")
+        }
+        std.sys.Fs.remove(temp)?
+        return report(3, "exchange_failed", "Nothing replaced. The proposal is missing or this filesystem lacks atomic exchange.")
+    }
+    if !holds(temp, source) {
+        std.sys.Fs.exchange(temp, destination) ?? { return keep_both(temp, "An outside edit could not be restored to its name.") }
+        if !holds(temp, markdown) { return keep_both(temp, "Several outside edits arrived.") }
+        std.sys.Fs.remove(temp)?
+        return report(3, "stale", "An outside edit arrived and was kept. Review it again.")
+    }
+    let parent = std.path.parent(destination) ?? { return keep_both(temp, "Parent unavailable.") }
+    std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(parent)) ?? { return keep_both(temp, "Edit visible but directory sync failed.") }
+    if !holds(destination, markdown) { return keep_both(temp, "Edit replaced but readback failed.") }
+    // Catch an editor that still had the displaced file open.
+    if !holds(temp, source) { return keep_both(temp, "The previous file changed after replacement.") }
+    std.sys.Fs.remove(temp) ?? { return report(4, "updated", "Edit visible. Check the staging file before retrying.") }
+    std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(parent)) ?? { return report(4, "updated", "Edit visible. Directory sync failed after cleanup.") }
+    std.sys.Stdio.write_out("{\"result\":\"updated\"}\n")?
+    0
+}

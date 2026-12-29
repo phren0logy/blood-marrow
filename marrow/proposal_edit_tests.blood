@@ -1,0 +1,296 @@
+namespace marrow
+
+priv const DRAFT: str = "---\r\ntitle: \"Pond: a study\"\nstatus: draft\nx-unknown: [42, moss]  \nsources:\n  - resource: ../Decision.md\n---\n# Pond\r\n\r\nReeds grow.  \nSee [source](../Decision.md) and [[Decision#Rationale]].\n"
+priv const EDITED: str = "---\r\ntitle: \"Pond: a study\"\nstatus: draft\nx-unknown: [42, moss]  \nsources:\n  - resource: ../Decision.md\n---\n# Pond\r\n\r\npond  \nSee [source](../Decision.md) and [[Decision#Rationale]].\n"
+
+// Preview through the CLI runner and return its exact stdout.
+priv fn preview_edit(path: str, dest: str, selection: str) -> str
+    needs { std.sys.Fs } fails { std.sys.IoError, bsqlite.Error, std.Malformed } {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.feed_text(selection)
+        assert run(path, ["preview-edit", "1", dest.clone()])? == 0
+        std.sys.Stdio.Capture.stdout_text()?
+    }
+}
+
+priv fn send_edit(path: str, verb: str, dest: str, input: str) -> (u8, str, str)
+    needs { std.sys.Fs } fails { std.sys.IoError, bsqlite.Error, std.Malformed } {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.feed_text(input)
+        let code = run(path, [verb.clone(), "1", dest.clone()])?
+        (code, std.sys.Stdio.Capture.stdout_text()?, std.sys.Stdio.Capture.stderr_text()?)
+    }
+}
+
+test "a reviewed edit replaces one passage and keeps every other byte, link and property" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let path = "/lab/source.db"
+        seed_transfer(path)?
+        let before = inspect(path)?
+        std.sys.Fs.make_dir_all("/vault/Proposals")?
+        let dest = "/vault/Proposals/Pond.md"
+        std.sys.write_text(dest, DRAFT)?
+        std.sys.write_text("/vault/Decision.md", "Keep the pond.")?
+        let review = preview_edit(path, dest, "Reeds grow.")?
+        assert review.starts_with(r#"{"account":"00000000000000000000000000000001","id":1,"revision":0,"destination":"/vault/Proposals/Pond.md","source":"#)
+        let decoded = std.json.decode<ProposalEdit>(review)?
+        assert decoded.source == DRAFT && decoded.before == "Reeds grow." && decoded.after == "pond" && decoded.markdown == EDITED
+        assert !review.contains("private draft") && !review.contains("private stash") && !review.contains("willow") && !review.contains("Keep the pond")
+        assert std.sys.Fs.read_text(dest)? == DRAFT && std.sys.Fs.list("/vault/Proposals")?.len() == 1
+        let (code, out, _) = send_edit(path, "publish-edit", dest, review)?
+        assert code == 0 && out == "{\"result\":\"updated\"}\n"
+        assert std.sys.Fs.read_text(dest)? == EDITED
+        let (again, retry, _) = send_edit(path, "publish-edit", dest, review)?
+        assert again == 0 && retry == "{\"result\":\"matching_bytes\"}\n"
+        assert std.sys.Fs.list("/vault/Proposals")?.len() == 1
+        assert std.sys.Fs.read_text("/vault/Decision.md")? == "Keep the pond."
+        assert inspect(path)? == before
+    }
+}
+
+test "edit previews refuse missing, ambiguous, overlapping, empty and metadata selections" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let path = "/lab/source.db"
+        seed_transfer(path)?
+        std.sys.Fs.make_dir_all("/vault")?
+        let dest = "/vault/Pond.md"
+        let source = "---\nstatus: draft\n---\naaa pond reed reed"
+        std.sys.write_text(dest, source)?
+        let cases = [("", 2u8, "no_selection"), ("moss", 3, "missing_passage"), ("reed", 3, "ambiguous_passage"), ("aa", 3, "ambiguous_passage"),
+            ("pond", 3, "unchanged"), ("status: draft", 3, "missing_passage"), ("---\naaa", 3, "missing_passage")]
+        for (selection, want, name) in cases {
+            let (code, out, err) = send_edit(path, "preview-edit", dest, selection)?
+            assert code == want && out == "" && err.contains("\"$name\"")
+            assert std.sys.Fs.read_text(dest)? == source
+        }
+        let (missing, _, _) = send_edit(path, "preview-edit", "/vault/None.md", "x")?
+        assert missing == 3 && !std.sys.Fs.exists("/vault/None.md")?
+        std.sys.write_text("/vault/pond.MD", "Other")?
+        let (variant, _, err) = send_edit(path, "preview-edit", dest, "aaa")?
+        assert variant == 3 && err.contains("occupied")
+    }
+}
+
+test "only one plain top-level draft status permits an edit" {
+    for head in ["status: draft\n", "title: Don\"t\"\nstatus: draft\n", "# note\n\nstatus: draft\ntags:\n- pond\n", "status: draft\nnote: it's\nnested:\n  status: approved\n"] {
+        let text = "---\n$head---\nbody"
+        assert draft_body(text) == .Some(text.len() - 4)
+    }
+    for head in ["", "status: approved\n", "status: Draft\n", "status: \"draft\"\n", "status: draft # approved\n", " status: draft\n",
+        "status: draft\nstatus: draft\n", "status: draft\nstatus: approved\n", "status: draft\nStatus: approved\n", "status: draft\nstatus : approved\n",
+        "status: draft\n\"status\": approved\n", "status: draft\n\"st\\u0061tus\": approved\n", "status: draft\n? status\n: approved\n", "status: draft\n<<: *approved\n",
+        "status: draft\n  approved\n", "status: draft\n\n  approved\n", "note: \"open\nstatus: draft\nx: \"\n", "note: [open\nstatus: draft\n", "status: draft\nx: 1\rstatus: approved\n",
+        "status: draft\nx: 1\u{85}status: approved\n", "status: draft\n...\n", "status: draft\n--- x\n", "status: draft\n\tstatus: approved\n"] {
+        assert draft_body("---\n$head---\nbody").is_none()
+    }
+    for text in ["", "---", "---\n", "body", "status: draft\n", "---\nstatus: draft\n", "\n---\nstatus: draft\n---\n", "\u{feff}---\nstatus: draft\n---\n"] {
+        assert draft_body(text).is_none()
+    }
+    // Text resembling metadata in a body never becomes metadata.
+    let inert = "---\nstatus: draft\n---\n---\nstatus: approved\n---\n"
+    assert draft_body(inert) == .Some(22)
+    assert edit_body(inert, "approved", "---\nstatus: stable")? == "---\nstatus: draft\n---\n---\nstatus: ---\nstatus: stable\n---\n"
+}
+
+test "a promoted, changed or altered review never writes the proposal" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let path = "/lab/source.db"
+        seed_transfer(path)?
+        std.sys.Fs.make_dir_all("/vault")?
+        let dest = "/vault/Pond.md"
+        std.sys.write_text(dest, DRAFT)?
+        let review = preview_edit(path, dest, "Reeds grow.")?
+        for (from, to) in [("status: draft", "status: approved"), ("\"after\":\"pond\"", "\"after\":\"mist\""), ("moss", "fern"), ("\"id\":1", "\"id\":3"), ("Pond.md\"", "Lake.md\"")] {
+            let altered = review.replace(from, to)
+            assert altered != review
+            let (code, out, _) = send_edit(path, "publish-edit", dest, altered)?
+            assert code == 3 && out == "" && std.sys.Fs.read_text(dest)? == DRAFT
+        }
+        for junk in ["", "{}", "Reeds grow."] {
+            let (code, _, _) = send_edit(path, "publish-edit", dest, junk)?
+            assert code == 2 && std.sys.Fs.read_text(dest)? == DRAFT
+        }
+        for outside in [DRAFT.replace("status: draft", "status: approved"), DRAFT.replace("moss", "fern"), "${DRAFT}more", ""] {
+            std.sys.write_text(dest, outside)?
+            let (code, out, err) = send_edit(path, "publish-edit", dest, review)?
+            assert code == 3 && out == "" && err.contains("stale")
+            assert std.sys.Fs.read_text(dest)? == outside && std.sys.Fs.list("/vault")?.len() == 1
+        }
+        std.sys.Fs.remove(dest)?
+        let (gone, _, _) = send_edit(path, "publish-edit", dest, review)?
+        assert gone == 3 && std.sys.Fs.list("/vault")?.is_empty()
+        // Restoring the draft text at a later revision still needs review.
+        std.sys.write_text(dest, DRAFT)?
+        let note = inspect(path)?.drafts[0].note.clone()
+        let _ = transact(path, .Edit { base: .Inbox { id: 1, revision: 0 }, note: plain("mist") })?
+        let _ = transact(path, .Edit { base: .Inbox { id: 1, revision: 1 }, note })?
+        let changed = inspect(path)?
+        let (later, _, _) = send_edit(path, "publish-edit", dest, review)?
+        assert later == 3 && std.sys.Fs.read_text(dest)? == DRAFT && inspect(path)? == changed
+    }
+}
+
+test "a filesystem without atomic exchange leaves the proposal alone" {
+    provide { std.sys.Host } {
+        let r = raced([("unsupported", "")])?
+        assert r.code == .Some(3) && r.dest == .Some(DRAFT) && r.others.is_empty()
+    }
+}
+
+test "running out of space while staging leaves the proposal alone" {
+    provide { std.sim.SimDisk, std.sys.SimFs, std.sys.Stdio.Capture } {
+        std.sys.Fs.make_dir_all("/vault")?
+        let dest = "/vault/Pond.md"
+        std.sys.write_text(dest, DRAFT)?
+        std.sim.Disk.faults(std.sim.SimFsFaults { eio_at: 0, space: 4 })
+        assert replace_reviewed(dest, DRAFT, EDITED)? == 3
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("staging_failed")
+        assert std.sys.Fs.read_text(dest)? == DRAFT && std.sys.Fs.list("/vault")?.len() == 1
+    }
+}
+
+// Forward every operation to the in-memory filesystem. Files under /race
+// choose the operations before which an outside writer acts, or a cut
+// after which every operation fails as if the process had stopped.
+priv fn race() needs { std.sys.Fs } fails { std.sys.IoError } {
+    let count = std.num.parse_u64(std.sys.Fs.read_text("/race/count") ?? "0") ?? 0
+    std.sys.write_text("/race/count", "${count + 1}")?
+    let cut = std.num.parse_u64(std.sys.Fs.read_text("/race/cut") ?? "") ?? std.u64.MAX
+    if count >= cut { fail std.sys.IoError { path: "cut", kind: .Invalid } }
+    let dest = "/vault/Pond.md"
+    for slot in ["first", "second"] {
+        let action = std.sys.Fs.read_text("/race/$slot-$count") ?? { continue }
+        if action == "delete" { std.sys.Fs.remove(dest) ?? () }
+        else if action == "save" { std.sys.write_text(dest, "outside $slot")? }
+        else {
+            std.sys.write_text("/race/new", "outside $slot")?
+            std.sys.Fs.rename("/race/new", dest)?
+        }
+    }
+}
+
+priv layer RaceFs: std.sys.Fs needs { std.sys.Fs } {
+    fn read(path: str) -> Vec<u8> fails { std.sys.IoError } { race()?; std.sys.Fs.read(path)? }
+    fn read_into(path: str, mut into: std.bytes.Bytes) fails { std.sys.IoError } { race()?; std.sys.Fs.read_into(path, mut into)? }
+    fn read_text(path: str) -> str fails { std.sys.IoError, std.Malformed } { race()?; std.sys.Fs.read_text(path)? }
+    fn write(path: str, bytes: Vec<u8>) fails { std.sys.IoError } { race()?; std.sys.Fs.write(path, bytes)? }
+    fn list(dir: str) -> Vec<std.sys.DirEntry> fails { std.sys.IoError } { race()?; std.sys.Fs.list(dir)? }
+    fn stat(path: str) -> std.sys.Stat fails { std.sys.IoError } { race()?; std.sys.Fs.stat(path)? }
+    fn stat_fd(fd: std.os.Fd) -> std.sys.Stat fails { std.sys.IoError } { race()?; std.sys.Fs.stat_fd(fd)? }
+    fn remove(path: str) fails { std.sys.IoError } { race()?; std.sys.Fs.remove(path)? }
+    fn rename(from: str, to: str) fails { std.sys.IoError } { race()?; std.sys.Fs.rename(from, to)? }
+    fn create_dir_mode(path: str, mode: u32) fails { std.sys.IoError } { race()?; std.sys.Fs.create_dir_mode(path, mode)? }
+    fn read_link(path: str) -> str fails { std.sys.IoError } { race()?; std.sys.Fs.read_link(path)? }
+    fn resolve(path: str) -> str fails { std.sys.IoError } { race()?; std.sys.Fs.resolve(path)? }
+    fn exists(path: str) -> bool fails { std.sys.IoError } { race()?; std.sys.Fs.exists(path)? }
+    fn make_dir_all(path: str) fails { std.sys.IoError } { race()?; std.sys.Fs.make_dir_all(path)? }
+    fn remove_tree(path: str) fails { std.sys.IoError } { race()?; std.sys.Fs.remove_tree(path)? }
+    fn open(path: str, how: std.sys.OpenHow) -> std.os.Fd fails { std.sys.IoError } { race()?; std.sys.Fs.open(path, how)? }
+    fn read_some(fd: std.os.Fd, mut into: std.bytes.Bytes) -> u64 fails { std.sys.IoError } { race()?; std.sys.Fs.read_some(fd, mut into)? }
+    fn write_all(fd: std.os.Fd, bytes: [u8]) fails { std.sys.IoError } { race()?; std.sys.Fs.write_all(fd, bytes)? }
+    fn sync(fd: std.os.Fd, how: std.os.SyncMode) fails { std.sys.IoError } { race()?; std.sys.Fs.sync(fd, how)? }
+    fn lock(fd: std.os.Fd, how: std.os.FlockMode) fails { std.sys.IoError } { race()?; std.sys.Fs.lock(fd, how)? }
+    fn size(fd: std.os.Fd) -> u64 fails { std.sys.IoError } { race()?; std.sys.Fs.size(fd)? }
+    fn read_at(fd: std.os.Fd, at: u64, len: u64, mut into: std.bytes.Bytes) -> u64 fails { std.sys.IoError } { race()?; std.sys.Fs.read_at(fd, at, len, mut into)? }
+    fn write_at(fd: std.os.Fd, at: u64, bytes: [u8]) -> u64 fails { std.sys.IoError } { race()?; std.sys.Fs.write_at(fd, at, bytes)? }
+    fn truncate(fd: std.os.Fd, len: u64) fails { std.sys.IoError } { race()?; std.sys.Fs.truncate(fd, len)? }
+    fn temp_seed(leaf: str) -> (i32, u64) { std.sys.Fs.temp_seed(leaf) }
+    fn copy_file_with(from: str, to: str, opts: std.sys.CopyOptions) -> u64 fails { std.sys.IoError } { race()?; std.sys.Fs.copy_file_with(from, to, opts)? }
+    fn native_fd(_fd: std.os.Fd) -> Option<std.sys.NativeFileFd> { .None }
+    // A stopped process still releases its descriptors.
+    fn close(move fd: std.os.Fd) fails { std.sys.IoError } { std.sys.Fs.close(move fd)?; race()? }
+    fn open_mode_os(path: std.path.OsPath, how: std.sys.OpenHow, mode: u32) -> std.os.Fd fails { std.sys.IoError } { race()?; std.sys.Fs.open_mode_os(path, how, mode)? }
+    fn read_into_os(path: std.path.OsPath, mut into: std.bytes.Bytes) fails { std.sys.IoError } { race()?; std.sys.Fs.read_into_os(path, mut into)? }
+    fn write_os(path: std.path.OsPath, bytes: Vec<u8>) fails { std.sys.IoError } { race()?; std.sys.Fs.write_os(path, bytes)? }
+    fn stat_os(path: std.path.OsPath) -> std.sys.Stat fails { std.sys.IoError } { race()?; std.sys.Fs.stat_os(path)? }
+    fn stat_follow_os(path: std.path.OsPath) -> std.sys.Stat fails { std.sys.IoError } { race()?; std.sys.Fs.stat_follow_os(path)? }
+    fn exists_os(path: std.path.OsPath) -> bool fails { std.sys.IoError } { race()?; std.sys.Fs.exists_os(path)? }
+    fn remove_os(path: std.path.OsPath) fails { std.sys.IoError } { race()?; std.sys.Fs.remove_os(path)? }
+    fn rename_os(from: std.path.OsPath, to: std.path.OsPath) fails { std.sys.IoError } { race()?; std.sys.Fs.rename_os(from, to)? }
+    fn link_os(from: std.path.OsPath, to: std.path.OsPath) fails { std.sys.IoError } { race()?; std.sys.Fs.link_os(from, to)? }
+    fn create_dir_mode_os(path: std.path.OsPath, mode: u32) fails { std.sys.IoError } { race()?; std.sys.Fs.create_dir_mode_os(path, mode)? }
+    fn sync_dir_os(dir: std.path.OsPath) fails { std.sys.IoError } { race()?; std.sys.Fs.sync_dir_os(dir)? }
+    fn mmap_ro_os(path: std.path.OsPath) -> std.ReadMap fails { std.sys.IoError } { std.sys.Fs.mmap_ro_os(path)? }
+    fn mmap_ro_fd(fd: std.os.Fd) -> std.ReadMap fails { std.sys.IoError } { std.sys.Fs.mmap_ro_fd(fd)? }
+    fn mmap_shm_ro_fd(fd: std.os.Fd) -> std.SharedReadMap fails { std.sys.IoError } { std.sys.Fs.mmap_shm_ro_fd(fd)? }
+    fn read_some_max(fd: std.os.Fd, mut into: std.bytes.Bytes, max_bytes: u64) -> u64 fails { std.sys.IoError } { race()?; std.sys.Fs.read_some_max(fd, mut into, max_bytes)? }
+    fn exchange(from: str, to: str) fails { std.sys.IoError } {
+        race()?
+        if std.sys.Fs.exists("/race/unsupported")? { fail std.sys.IoError { path: from.clone(), kind: .Invalid } }
+        std.sys.Fs.exchange(from, to)?
+    }
+}
+
+priv struct Raced { code: Option<u8>, steps: u64, dest: Option<str>, others: Vec<str> }
+
+// Run one replacement under a schedule and collect every file left behind.
+priv fn raced(plan: Vec<(str, str)>) -> Raced needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.Fs.make_dir_all("/race")?
+        std.sys.Fs.make_dir_all("/vault")?
+        let dest = "/vault/Pond.md"
+        std.sys.write_text(dest, DRAFT)?
+        for (name, action) in plan { std.sys.write_text("/race/$name", action)? }
+        let result = provide { RaceFs } { try replace_reviewed(dest, DRAFT, EDITED) }
+        let others: Vec<str> = []
+        for entry in std.sys.Fs.list("/vault")? {
+            if entry.name != "Pond.md" { others.push(std.sys.Fs.read_text("/vault/${entry.name}")?) }
+        }
+        let left: Option<str> = .None
+        if std.sys.Fs.exists(dest)? { left = .Some(std.sys.Fs.read_text(dest)?) }
+        let steps = std.num.parse_u64(std.sys.Fs.read_text("/race/count")?) ?? 0
+        if plan.len() == 1 && plan[0].0 == "cut" && steps > 0 {
+            // Restart on a working filesystem with the identical request.
+            assert left == .Some(DRAFT) || left == .Some(EDITED)
+            assert replace_reviewed(dest, DRAFT, EDITED)? == 0
+            assert std.sys.Fs.read_text(dest)? == EDITED
+        }
+        Raced { code: result.ok(), steps, dest: left, others }
+    }
+}
+
+test "an outside save, replacement or deletion before any filesystem step keeps its name and bytes" {
+    provide { std.sys.Host } {
+        let clean = raced([])?
+        assert clean.code == .Some(0) && clean.dest == .Some(EDITED) && clean.others.is_empty()
+        assert clean.steps > 20 && clean.steps < 60
+        let restored: u64 = 0
+        for action in ["save", "replace", "delete"] {
+            for at in 0..clean.steps {
+                let r = raced([("first-$at", action.clone())])?
+                assert r.dest == if action == "delete" { Option<str>.None } else { .Some("outside first") }
+                assert r.code != .Some(3) || r.others.is_empty()
+                if r.code == .Some(3) { restored += 1 }
+            }
+        }
+        assert restored > 0
+    }
+}
+
+@timeout(ms: 60000)
+test "two outside edits at any pair of filesystem steps never lose the latest bytes" {
+    provide { std.sys.Host } {
+        let steps = raced([])?.steps + 12
+        for action in ["save", "replace"] {
+            for a in 0..steps {
+                for b in a+1..steps {
+                    let r = raced([("first-$a", "replace"), ("second-$b", action.clone())])?
+                    // A path that ends early never reaches the later edit.
+                    let latest = if b < r.steps { "outside second" } else { "outside first" }
+                    if a < r.steps { assert r.others.contains(latest) || r.dest == .Some(latest) }
+                }
+            }
+        }
+    }
+}
+
+test "stopping before any filesystem step leaves one complete proposal and the same request recovers" {
+    provide { std.sys.Host } {
+        let steps = raced([])?.steps
+        for at in 0..steps {
+            let r = raced([("cut", "$at")])?
+            assert r.dest == .Some(DRAFT) || r.dest == .Some(EDITED)
+            assert r.code != .Some(0) && r.others.len() <= 2
+        }
+    }
+}
