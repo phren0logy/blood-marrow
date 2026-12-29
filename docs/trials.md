@@ -90,7 +90,10 @@ Other combinations leave the outcome uncertain. The
 [Mac trial](../CLAIMS.md#mac-offscreen-capture-and-tagging--observed-once)
 used injected events and offscreen test builds. It did not test AppKit focus.
 
-In the saved view, Escape closes. After cancellation or failure, R retries
+In the Inbox confirmation, **Open note** (Ctrl+O or Command+O) opens the
+saved ID even if a newer note arrived. If the note is no longer in Inbox,
+Marrow leaves the confirmation open. Escape closes the window.
+After cancellation or failure, **Review tags** (R) retries
 tagging on the original draft. After a missing reply, Marrow checks
 membership first. If the outcome stays unknown, R retries that check.
 Review current tags before launching the picker again. A stale choice
@@ -293,7 +296,7 @@ Append a filter to isolate a [picker trial](../desktop/tagging_tests.blood).
 
 | Filter | What to check |
 | --- | --- |
-| `-k "private editor launches"` | Cancellation and stale selection leave one saved draft. Retry tagging alone. |
+| `-k "private editor launches"` | Cancel, reject a stale choice and retry tagging alone. After a newer arrival, open and edit only the tagged note. |
 | `-k "resuming a picker"` | Confirm the exact cafe ID after navigating to cafeteria. |
 | `-k "delayed membership readback"` | Stall the optional lookup and verify the attachment through Fibril. |
 | `-k "active picker keyboard removal"` | Remove the keyboard during an active query without switching windows. |

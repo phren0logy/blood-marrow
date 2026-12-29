@@ -171,6 +171,7 @@ test "caret reveals trailing empty lines and returns to the top without changing
         assert scene.slab.shown.field_paints.len() == 1
         p.save = .Current
         p.tagging = .Some(.Pending)
+        p.receipt = .Some(1)
         assert redraw(mut p, mut scene, mut sh) == ui.ImeCursor.inactive()
         assert scene.slab.shown.field_paints.is_empty()
     }

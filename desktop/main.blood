@@ -43,6 +43,7 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
         let before = p.doc.rev()
         let batch = EditorBatch {}
         if drain_editor(mut batch,mut p,mut scene,mut sh,events[0..n],session,mut appearance,mut route,resident)? { return 0 }
+        if route.launch { continue }
         if p.receipt.is_some() {
             // Finish the entire input batch before swapping in a live editor.
             if leave_receipt(mut session,mut p,mut appearance,batch.open_note) { return 0 }
@@ -77,7 +78,7 @@ priv fn leave_receipt(mut session: marrow.Session, mut p: Page, mut appearance: 
 }
 
 priv fn needs_sync(mut batch: EditorBatch, p: Page, before: u64, request: str) -> bool needs { std.sys.Fs, std.sys.Clock } {
-    if batch.intent.is_none() && p.save == .Current && p.preedit.is_empty() && p.tagging.is_none() {
+    if batch.intent.is_none() && p.save == .Current && p.preedit.is_empty() {
         if batch.switch_to.is_none() { batch.switch_to = requested(request) }
     } else { batch.switch_to = .None }
     batch.intent.is_some() || p.doc.rev() != before || batch.switch_to.is_some()

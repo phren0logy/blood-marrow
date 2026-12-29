@@ -75,9 +75,13 @@ priv fn button_input(input: ui.Input) -> bool {
 
 priv fn editor_action(mut p: Page, mut scene: ui.Scene<u8>, input: ui.Input) -> Option<EditorAction> {
     if input is .Preedit { .. } { scene.input_with(mut p, .Cancel, paint, ignore) }
-    if !p.focused || !p.preedit.is_empty() || p.tagging.is_some() || p.save != .Current { return .None }
+    if !p.focused || !p.preedit.is_empty() || p.save != .Current { return .None }
     if !button_input(input) {
-        if p.receipt.is_some() && input is .Key { key: .Escape, .. } { return .Some(.Close) }
+        if p.receipt.is_some() && input is .Key { key, mods } {
+            if key == .Escape { return .Some(.Close) }
+            if key == .Char('o') && mods.cmd && !mods.shift && !mods.opt { return .Some(.Open) }
+            if key == .Char('r') && !mods.cmd && !mods.opt && retry_tags(p) { return .Some(.RetryTags) }
+        }
         if mode_key(input) is .Some(task) { return .Some(.Go(task)) }
         return .None
     }
@@ -87,7 +91,12 @@ priv fn editor_action(mut p: Page, mut scene: ui.Scene<u8>, input: ui.Input) -> 
 
 priv fn editor_button(mut p: Page, move msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> {
     if p.receipt.is_some() {
-        p.action = match msg { 210 => .Some(.Close), 212 => .Some(.Open), _ => .None }
+        p.action = match msg {
+            210 => .Some(.Close),
+            212 => .Some(.Open),
+            213 if retry_tags(p) => .Some(.RetryTags),
+            _ => .None,
+        }
     } else if mode_button(msg) is .Some(task) {
         p.action = .Some(.Go(task))
     } else if !p.writing {

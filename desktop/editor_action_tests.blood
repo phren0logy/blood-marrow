@@ -106,6 +106,44 @@ test "editor confirmation opens the submitted ID after intervening writes and re
     }
 }
 
+test "tag receipts accept only focused actions and never offer retry after attachment" {
+    provide { ui.WindowHost } {
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let bar = ui.key("capture").child("bar")
+        let retry = bar.child("retry")
+        let open = bar.child("open")
+        let key = ui.Input.Key { key: .Char('o'), mods: ui.Mods { cmd: true } }
+        for width in [320.0f32, 400.0, 760.0] {
+            let scene = ui.Scene.new<u8>(width, 310.0)
+            let p = page("River walk", .Capture)
+            p.receipt = .Some(9)
+            for state in [TagState.Cancelled, .Stale, .Failed, .Unknown, .Review("Current tags: prior"), .Attached(.Some("Current tags: new"))] {
+                p.status = feedback(state)
+                p.tagging = .Some(state.clone())
+                editor_focus(mut p, mut scene, false)
+                assert editor_action(mut p, mut scene, key).is_none()
+                editor_focus(mut p, mut scene, true)
+                assert redraw(mut p, mut scene, mut sh) == ui.ImeCursor.inactive()
+                assert scene.rect_of(ui.key("capture").child("body")).is_none()
+                let area = scene.rect_of(open) ?? { fail NotFound {} }
+                assert area.right() <= width && area.bottom() <= 310.0
+                assert editor_action(mut p, mut scene, key) == .Some(.Open)
+                assert editor_action(mut p, mut scene, .Activate { id: open }) == .Some(.Open)
+                if state is .Attached(_) {
+                    assert scene.rect_of(retry).is_none()
+                    assert editor_action(mut p, mut scene, .Key { key: .Char('r'), mods: ui.Mods {} }).is_none()
+                } else {
+                    let button = scene.rect_of(retry) ?? { fail NotFound {} }
+                    let done = scene.rect_of(bar.child("close")) ?? { fail NotFound {} }
+                    assert done.right() <= button.x && button.right() <= area.x && button.w > 0.0
+                    assert editor_action(mut p, mut scene, .Activate { id: retry }) == .Some(.RetryTags)
+                }
+            }
+        }
+    }
+}
+
 test "first submit binds text and picker while later batch input survives outside Inbox" {
     provide { ui.WindowHost, std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test, std.sys.Clock.Live } {
         for arg in ["--profile","/lab","init"] { std.sys.Env.Test.push_arg(arg) }

@@ -40,6 +40,7 @@ priv fn editor_button_action(mut batch: EditorBatch, p: Page, mut route: TagRout
         },
         .Submit => submit_once(mut batch,p,mut route,true,false),
         .Open => { batch.open_note = true },
+        .RetryTags => { route.launch = true },
     }
     false
 }
@@ -67,13 +68,14 @@ priv fn rescue_key(p: Page, input: ui.Input) -> bool {
 priv fn editor_input(mut batch: EditorBatch, mut p: Page, mut scene: ui.Scene<u8>, sh: ui.Window, input: ui.Input,
     session: marrow.Session, mut appearance: Appearance, mut route: TagRoute, resident: bool) -> bool
     needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    if batch.open_note || route.launch { return false }
     if editor_action(mut p,mut scene,input) is .Some(action) {
         return editor_button_action(mut batch,p,mut route,action,mut appearance)
     }
     if input is .Resize { .. } {
         scene.input_with(mut p,input,paint,ignore)
     } else if p.receipt.is_some() { return false }
-    else if p.focused && p.preedit.is_empty() && p.tagging.is_none() &&
+    else if p.focused && p.preedit.is_empty() &&
         layout_key(mut appearance,mut p.look,task_for(p.surface),input) {
         scene.invalidate()
         return false
@@ -83,10 +85,6 @@ priv fn editor_input(mut batch: EditorBatch, mut p: Page, mut scene: ui.Scene<u8
             return true
         }
         p.status = "Not saved   ·   Check Scratchpad before trying again"
-    } else if p.tagging is .Some(state) {
-        if input is .Key { key: .Escape, .. } { return true }
-        if input is .Key { key: .Char('r'), .. } && !(state is .Attached(_)) { route.launch = true }
-        return false
     } else {
         typing(mut batch,mut p,sh,input,mut route,resident)?
     }
@@ -148,12 +146,14 @@ priv fn after_submit(mut session: marrow.Session, mut p: Page, mut route: TagRou
     account: str, id: u64, snapshot: str) -> Option<u8>
     needs { std.sys.Stdio, std.sys.Fs, std.sys.Random } fails { std.sys.IoError } {
     std.sys.Stdio.write_out("{\"account\":\"$account\",\"id\":$id}\n")?
+    p.save = .Current
     if snapshot != p.doc.text() {
         p.surface = .Capture
         let next = session.keep_later(p.doc.to_str())
         p.save = if next == .Current { .Current } else if next == .TooLarge { .TooLarge } else { .Failed }
         p.status = if p.save != .Current { "Inbox saved   ·   Later text not saved" } else { "Inbox saved   ·   Later text kept in Quick Capture" }
     } else if route.active.is_some() {
+        p.receipt = .Some(id)
         route.binding = .Some(Binding { account: account.clone(), draft: id })
         p.tagging = .Some(.Pending)
         p.status = feedback(.Pending)

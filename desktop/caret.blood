@@ -1,7 +1,7 @@
 namespace desktop
 
 priv fn editor_focus(mut p: Page, mut scene: ui.Scene<u8>, focused: bool) {
-    p.focused = focused && p.tagging.is_none()
+    p.focused = focused
     if !p.focused {
         p.preedit = ""
         // Cancel even if a new enter arrives in the same poll batch.
@@ -68,7 +68,7 @@ priv fn place_caret(mut p: Page, decl: ui.engine.Decl, mut shown: ui.engine.Show
     if p.scroll > 0.0 {
         shown.field_slides.push(ui.engine.TextSlide { node, dx: 0.0, dy: -p.scroll, fade_y: 0.0 })
     }
-    if !p.focused || p.tagging.is_some() { return }
+    if !p.focused { return }
 
     if !p.selection.is_empty() {
         for row in rows {

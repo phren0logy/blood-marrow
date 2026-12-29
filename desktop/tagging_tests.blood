@@ -49,7 +49,7 @@ test "resuming a picker selects the exact cafe ID after navigating to cafeteria"
 }
 
 priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, trace: PickerTrace, trial: u64 = 0) -> bool
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.sys.Unix, std.sys.Net }
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.sys.Unix, std.sys.Net, std.sys.Random }
     fails { std.sys.IoError, std.sys.Nonzero } {
     let .Some(tool) = std.sys.Env.var("MARROW_FIBRIL") else {
         std.sys.Stdio.eprintln("Set MARROW_FIBRIL and MARROW_PICKER to absolute test executable paths")
@@ -163,10 +163,6 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
         let account = field.as_str() ?? { return false }
         if !retry_picker(dir, display, ipc, tool, store, account, repeated, mut app)? { return false }
     }
-    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Escape"]))?
-    if app.wait_within(5000000000)? != .Some(.Code(0)) { std.sys.Stdio.eprintln("editor close failed"); return false }
-    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["back", "-k", "Return"]))?
-    if prior.wait_within(5000000000)? != .Some(.Code(0)) { std.sys.Stdio.eprintln("Foot return failed"); return false }
     let (tag, revision) = match trace {
         .Resume | .Delayed => ("cafe", 5u64),
         .Compose { outcome: .Commit, .. } => ("cafe仮名x", 7u64),
@@ -185,7 +181,36 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
         std.sys.Stdio.eprintln("original draft readback failed")
         return false
     }
-    true
+    if trace is .Single && !reopen_tagged(dir, display, profile)? {
+        std.sys.Stdio.eprintln("opening the tagged note did not edit only ID 1")
+        return false
+    }
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Escape"]))?
+    if app.wait_within(5000000000)? != .Some(.Code(0)) { std.sys.Stdio.eprintln("editor close failed"); return false }
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["back", "-k", "Return"]))?
+    if prior.wait_within(5000000000)? != .Some(.Code(0)) { std.sys.Stdio.eprintln("Foot return failed"); return false }
+    if trace is .Single { return only_tagged_edited(profile) }
+    let final = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "draft", "1"]))?
+    final.stdout == saved.stdout && marrow.inbox(profile) is .Some(list) && list.len() == 1
+}
+
+priv fn only_tagged_edited(profile: str) -> bool needs { std.sys.Fs } {
+    let .Some(list) = marrow.inbox(profile) else { return false }
+    list.len() == 2 && list.excerpt(list.locate(1) ?? 99) == .Some("tile samples revised") &&
+        list.excerpt(list.locate(2) ?? 99) == .Some("new arrival")
+}
+
+// A newer arrival must not redirect Open note to the first row.
+priv fn reopen_tagged(dir: str, display: str, profile: str) -> bool
+    needs { std.sys.Process, std.sys.Clock, std.sys.Fs, std.sys.Random } fails { std.sys.IoError, std.sys.Nonzero } {
+    let .Some(other) = marrow.open_session(profile, false) else { return false }
+    if !(other.sync("new arrival", .Submit) is .Saved { id: 2, .. }) { return false }
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-M","ctrl","o","-m","ctrl","-s","200"," revised"]))?
+    for _ in 0..100 {
+        if only_tagged_edited(profile) { return true }
+        std.sys.Clock.sleep(std.time.millis(25))
+    }
+    false
 }
 
 priv fn retry_picker(dir: str, display: str, ipc: str, tool: str, store: str, account: str, repeated: bool, mut app: std.sys.IoChild) -> bool

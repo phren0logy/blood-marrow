@@ -35,14 +35,15 @@ test "membership shows only whole quoted names and never reinterprets separators
 priv fn painted_tags(mut scene: ui.Scene<u8>, mut sh: ui.Window, mut p: Page, move state: TagState) -> str
     needs { ui.WindowHost } {
     p.status = feedback(state)
+    p.receipt = .Some(1)
     p.tagging = .Some(move state)
     scene.invalidate()
     let _ = scene.step_host_with(p, mut sh, paint)
     let root = ui.key("capture")
-    let at = ui.snapshot_rects(scene, [root.child("body"), root.child("keys")])
+    let at = ui.snapshot_rects(scene, [root.child("confirmation").child("title"), root.child("bar").child("close")])
     assert at[0].rect.h > 0.0
     assert at[1].rect.h > 0.0 && at[1].rect.y + at[1].rect.h <= 340.0
-    scene.a11y.speak(root.child("membership"))
+    scene.a11y.speak(root.child("confirmation").child("membership"))
 }
 
 test "large memberships preserve the draft and close hint at 560 by 340" {

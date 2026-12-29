@@ -7,7 +7,7 @@ priv enum Surface { Capture, Pad, Saved(u64) }
 priv enum SaveState { Current, TooLarge, Failed }
 
 @derive(Copy, Eq)
-priv enum EditorAction { Go(Task), Close, Submit, Open }
+priv enum EditorAction { Go(Task), Close, Submit, Open, RetryTags }
 
 priv struct Page {
     can_tag: bool = false,
@@ -111,21 +111,34 @@ priv fn editor_controls(p: Page, mut v: ui.View<u8>) {
     }
 }
 
+priv fn retry_tags(p: Page) -> bool {
+    match p.tagging { .None | .Some(.Pending) | .Some(.Attached(_)) => false, _ => true }
+}
+
+priv fn confirmation(p: Page, mut v: ui.View<u8>) {
+    masthead(p.look, mut v, "INBOX", "")
+    v.col("confirmation", ui.Box { h: .Fill, gap: 12.0, justify: .Center }) { mut v =>
+        v.text("status", p.status, v.style(mono(p.look.accent, 13.0)))
+        v.text("title", marrow.note_title(p.doc.text()), v.style(ui.Style { color: .Some(p.look.ink), font: ui.Font.sized(22.0, ui.FACE_SEMIBOLD) }))
+        if p.tagging is .Some(state) && tag_detail(state) is .Some(detail) {
+            v.text("membership", detail, v.style(heading_style(p.look)))
+        }
+    }
+    let compact = v.width() < 360.0
+    v.row("bar", ui.Box { justify: .SpaceBetween }) { mut v =>
+        editor_control(p.look, mut v, "close", if compact { "Done" } else { "Done  Esc" }, 210, false)
+        if retry_tags(p) {
+            let label = if p.tagging is .Some(.Unknown) { "Check tags" } else { "Review tags" }
+            editor_control(p.look, mut v, "retry", if compact { label.clone() } else { "$label  R" }, 213, false)
+        }
+        editor_control(p.look, mut v, "open", if compact { "Open note" } else { "Open note  ${modifier()}+O" }, 212, true)
+    }
+}
+
 priv fn editor_body(p: Page, mut v: ui.View<u8>) {
     let paper = v.style(ui.Style { bg: .Some(p.look.bg), border: .Some(p.look.accent), border_w: 1.0 })
     v.col("capture", ui.Box { h: .Fill, gap: 12.0, style: paper }.with_pad_all(16.0)) { mut v =>
-        if p.receipt.is_some() {
-            masthead(p.look, mut v, "INBOX", "")
-            v.col("confirmation", ui.Box { h: .Fill, gap: 16.0, justify: .Center }) { mut v =>
-                v.text("status", p.status, v.style(mono(p.look.accent, 13.0)))
-                v.text("title", marrow.note_title(p.doc.text()), v.style(ui.Style { color: .Some(p.look.ink), font: ui.Font.sized(22.0, ui.FACE_SEMIBOLD) }))
-            }
-            v.row("bar", ui.Box { justify: .SpaceBetween }) { mut v =>
-                editor_control(p.look, mut v, "close", "Done  Esc", 210, false)
-                editor_control(p.look, mut v, "open", "Open note", 212, true)
-            }
-            return
-        }
+        if p.receipt.is_some() { confirmation(p, mut v); return }
         let heading = match p.surface {
             .Capture => "Quick Capture",
             .Pad => "Scratchpad",
@@ -134,9 +147,9 @@ priv fn editor_body(p: Page, mut v: ui.View<u8>) {
         let strong = v.style(heading_style(p.look))
         let muted = v.style(hint_style(p.look))
         let accent = v.style(ui.Style { color: .Some(p.look.accent), font: ui.Font { face: ui.FACE_SEMIBOLD, size_pt: 13.0 } })
-        let writing = p.writing && p.save == .Current && p.tagging.is_none()
+        let writing = p.writing && p.save == .Current
         let press = p.look.mode == .Press
-        let tray = !writing && p.surface is .Capture && p.save == .Current && p.tagging.is_none()
+        let tray = !writing && p.surface is .Capture && p.save == .Current
         if tray {
             let title = match p.look.mode { .Relay => "QUICK CAPTURE", .Sonar => "LINKED CAPTURE", .Press => "QUICK PROOF" }
             masthead(p.look, mut v, title, if p.look.warning { "Layout not saved" } else { "${modifier()}+L  Layout" })
@@ -147,16 +160,14 @@ priv fn editor_body(p: Page, mut v: ui.View<u8>) {
                     .Sonar => v.text("heading", "(( SONAR ))   $heading", accent),
                     .Press => v.text("heading", heading, v.style(ui.Style { color: .Some(p.look.ink), font: ui.Font { face: ui.FACE_SEMIBOLD, size_pt: 20.0 } })),
                 }
-                if p.tagging.is_none() {
-                    let compact = p.surface is .Saved(_) && !p.look.warning
-                    v.text("layout", if compact { "${modifier()}+L   Layout" } else { layout_hint(p.look) }, muted)
-                }
+                let compact = p.surface is .Saved(_) && !p.look.warning
+                v.text("layout", if compact { "${modifier()}+L   Layout" } else { layout_hint(p.look) }, muted)
             }
         }
         let font: Option<ui.Font> = if tray { .Some(if p.look.mode == .Relay { ui.Font.sized(16.0,ui.FACE_MONO) } else { ui.Font { size_pt: 17.0 } }) }
             else if writing { .Some(ui.Font { size_pt: 15.0 }) } else if press { .Some(ui.Font { size_pt: 14.0 }) } else { .None }
         let field = v.style(ui.Style { color: .Some(p.look.ink), bg: .Some(if press { p.look.bg } else { ui.Color.mix_srgb(p.look.bg, p.look.ink, 0.045) }) })
-        if !writing && p.save == .Current && p.tagging.is_none() {
+        if !writing && p.save == .Current {
             switcher(p.look, mut v, task_for(p.surface))
             if p.look.mode == .Sonar { sonar_position(p, mut v) }
             if press && tray { stripes(p.look, mut v, true) }
@@ -183,7 +194,7 @@ priv fn editor_body(p: Page, mut v: ui.View<u8>) {
             return
         }
         let status = if writing { "$heading   /   ${p.status}      ${modifier()}+J   Exit focus" } else { p.status.clone() }
-        if !writing && press && p.save == .Current && p.tagging.is_none() {
+        if !writing && press && p.save == .Current {
             v.row("proof", ui.Box { justify: .SpaceBetween }) { mut v =>
                 v.text("status", status, strong)
                 v.text("measure", "Opened  ${p.opening_size} B      Now  ${p.doc.len()} B", muted)
@@ -193,19 +204,9 @@ priv fn editor_body(p: Page, mut v: ui.View<u8>) {
         }
         if !p.preedit.is_empty() { v.text("composition", p.preedit, strong) }
         if writing { return }
-        if p.tagging is .Some(state) && tag_detail(state) is .Some(detail) {
-            v.text("membership", detail, strong)
-        }
-        if p.save == .Current && p.tagging.is_none() { editor_controls(p, mut v); return }
+        if p.save == .Current { editor_controls(p, mut v); return }
         let copy = "${modifier()}+A, ${modifier()}+C   Copy text"
-        let help = match p.tagging {
-            .None if p.save == .Failed => "${modifier()}+R   Retry      $copy",
-            .None if p.save == .TooLarge => "Shorten the note or ${modifier()}+A, ${modifier()}+C   Copy text",
-            .None => "",
-            .Some(.Attached(_)) => "Esc   Close",
-            .Some(.Unknown) => "R   Check tags      Esc   Close",
-            .Some(_) => "R   Review tags      Esc   Close",
-        }
+        let help = if p.save == .Failed { "${modifier()}+R   Retry      $copy" } else { "Shorten the note or $copy" }
         if p.save == .Failed && p.surface is .Saved(_) {
             v.text("rescue", "${modifier()}+Shift+S   Save conflict to empty Scratchpad", muted)
         }

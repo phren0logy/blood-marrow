@@ -5,6 +5,26 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Open the note after tagging · observed
+
+On the desktop change based on `29b7039`, a tag retry must keep the
+saved reference and **Open note** must use that Inbox ID even after a
+new arrival. The [private picker trial](desktop/tagging_tests.blood)
+cancelled, rejected a stale choice, then checked the exact tag ID and
+unchanged draft bytes. In the single-submit case a second note arrived
+before Ctrl+O. Only ID 1 changed from `tile samples` to `tile samples revised`.
+ID 2 stayed `new arrival` after close. The repeated-submit case still
+had one unchanged note. Both returned focus to Foot.
+
+Blood 0.0.26 passed 144 uncached headless tests and eight private Sway
+checks on beefmarchy, including delayed tag readback and composition.
+The optimized staged binary had SHA-256 prefix `dca7bf8208d7`, with
+installed Fibril CLI `dc9a3547e6ec` and picker `0d6c55538fc4`.
+[Receipt controls](desktop/editor_action_tests.blood) ran headlessly
+at 320, 400 and 760 × 310. Private Sway renders of the candidate were
+inspected at 400 and 760 pixels wide. These checks do not establish
+physical keyboard hotplug behavior, Mac focus or general rollout readiness.
+
 ## Desktop event batches · sampled
 
 On the editor refactor based on `21cfed6`, the first submit in a single

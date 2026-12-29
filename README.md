@@ -55,7 +55,9 @@ The three views share one owner per profile. The CLI still takes an
 explicit profile for reading or writing notes.
 
 With Fibril configured, Ctrl+Shift+Enter in Capture saves and opens the
-tag picker. Plain Ctrl+Enter saves locally. On Mac use Command+Shift+Return
+tag picker. Cancelling leaves the note in Inbox. Choose **Review tags**
+to try again or **Open note** to edit that same note without making a copy.
+Plain Ctrl+Enter saves locally. On Mac use Command+Shift+Return
 and Command+Return. The trusted, user-owned `~/.config/marrow/fibril.json`
 names the absolute paths `api`, `binary` and `store` for the CLI, picker
 and catalogue. Marrow only uses this file for the configured test profile.
