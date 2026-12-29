@@ -7,8 +7,10 @@ for tested bounds. Desktop rollout remains on hold.
 
 ## One Marrow application · sampled
 
-On the changes after `3669320` with Blood 0.0.26, six isolated Sway
-checks passed against one optimized executable with adjacent libraries.
+At `2def323` with Blood 0.0.26, the [workflow](workflow/main.blood)
+passed 133 uncached headless tests and both workspace lint checks.
+Six isolated Sway checks passed on beefmarchy against the installed
+optimized executable with adjacent libraries and the renamed `fibril`.
 The [owner check](desktop/launcher_tests.blood) exercised switching
 between separate Scratchpad and Capture text and returning to Inbox.
 The other checks covered a private shortcut, Waybar, Inbox navigation,
@@ -17,6 +19,17 @@ An accepted request does not prove the compositor raised the window.
 The [iPhone navigation test](mobile/navigation_tests.blood) exercises a
 memory filesystem and simulated events. It does not establish physical
 keyboard behavior or lift the Linux keyboard disconnect hold.
+
+The same revision was installed for private testing on beefmarchy,
+Strix, Mac and a physical iPhone. Both Linux launchers offer three
+actions. Each desktop command points to its application's executable.
+CLI and badge checks used disposable profiles on each desktop.
+Strix passed the [editor workflow](workflow/main.blood). Mac passed
+Fibril registration and readback plus both Catalogue launch routes
+under a disposable home. The signed Mac app and the in-place iPhone
+install both reported build 3. The phone retained the isolated bundle
+identifier. No live desktop or phone interaction was tested during
+installation. These checks do not establish general release readiness.
 
 ## Launcher artwork · sampled
 
