@@ -29,7 +29,12 @@ git diff --exit-code HEAD -- package.lock
 blood pkg fetch --frozen
 ```
 
+Use a fresh profile in a trusted directory. Set a private creation mask
+before creating the store or redirecting previews. This affects new files
+and directories in this shell. It leaves existing permissions unchanged.
+
 ```sh
+umask 077
 profile="$PWD/.marrow-lab/swifts"
 blood run cli.main -- --profile "$profile" init
 blood run cli.main -- --profile "$profile" apply <<'EOF'
@@ -63,6 +68,7 @@ new account and inherits no shared tag bindings. Never reuse a raw
 database copy as a second writable profile.
 
 ```sh
+umask 077
 blood run cli.main -- --profile "$PWD/.marrow-lab/branch" fork "$profile"
 ```
 
@@ -103,10 +109,13 @@ local ID with its own account and starts without shared tags.
 ## Review a Markdown proposal
 
 With the disposable profile above, choose an existing trusted directory
-and a fresh Markdown filename. Keep the local JSON preview private.
-Read it before running the separate publish command.
+and a fresh Markdown filename. Use a new private preview file.
+Read it before running the separate publish command. If you want a
+source link, include it in the saved text and check that the relative
+path resolves from the proposed destination. Marrow adds no source link.
 
 ```sh
+umask 077
 mkdir -p .marrow-lab/Proposals
 dest="$PWD/.marrow-lab/Proposals/Swifts.md"
 blood run cli.main -- --profile "$profile" preview 1 "$dest" > "$profile/review.json"
@@ -114,6 +123,8 @@ cat "$profile/review.json"
 ```
 
 After reviewing the destination and full Markdown, approve those bytes.
+Publishing compares the supplied preview with a fresh one. A match
+establishes freshness but cannot establish that a person reviewed it.
 
 ```sh
 blood run cli.main -- --profile "$profile" publish 1 "$dest" < "$profile/review.json"
@@ -142,6 +153,7 @@ Each command creates a fresh temporary native store. The file path is
 the payload only. Use a new file in a disposable directory.
 
 ```sh
+umask 077
 mkdir -p .marrow-lab
 blood build cli.transfer.main -o .marrow-lab/marrow-transfer
 .marrow-lab/marrow-transfer export "$PWD/.marrow-lab/selected.json"
