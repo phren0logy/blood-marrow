@@ -5,6 +5,23 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Desktop event batches · sampled
+
+On the editor refactor based on `21cfed6`, the first submit in a single
+[input batch](desktop/editor_batch.blood) fixes the text and picker choice.
+The [regression](desktop/editor_action_tests.blood) submits `shoal` with
+the optional picker, types `!` and tries another submit before syncing.
+It checks one Inbox item containing `shoal`, a reopened Quick Capture
+containing `shoal!` and no pending picker launch or receipt.
+
+Blood 0.0.26 passed 143 uncached headless tests, checks, lints and the
+optimized build. Six of seven private Sway checks passed on beefmarchy
+without the optional [input method SDK](docs/trials.md#optional-input-method-sdk).
+The input method stayed inactive. With the SDK mounted for a fresh
+`--opt 1` build, all seven passed, covering window switching, shortcut,
+Waybar, Inbox, conflict recovery, picker launch and composition. This
+samples one synthetic input method and does not exhaust event orderings.
+
 ## Notes and writing spaces · sampled
 
 On the Notes change based on `32d5192`, Blood 0.0.26, the invariant is

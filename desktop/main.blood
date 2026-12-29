@@ -25,204 +25,62 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
     let p = page(session.text(), surface)
     let optional: Option<Picker> = if surface is .Capture && picker.is_none() { appearance.optional_picker.clone() } else { .None }
     p.can_tag = optional.is_some()
-    let active_picker = picker.clone()
+    let route = TagRoute { required: picker.clone(), optional, active: picker.clone() }
     p.context = move context
     appearance.next = 0
-    let binding: Option<Binding> = .None
-    let launch = false
     let events = Vec.filled(128, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
     loop {
-        if update_look(mut appearance, mut p.look, task_for(p.surface), std.sys.Clock.now()) { scene.invalidate() }
-        let kind = editor_frame(mut p, mut scene, mut sh)
-        let active = scene.wants_frame()
-        if !(kind is .Idle) || sh.has_pending_submit() { let _ = sh.present(mut scene, kind, active) }
-        if launch && active_picker is .Some(config) && binding is .Some(target) {
-            launch = false
+        present_editor(mut p,mut scene,mut sh,mut appearance)
+        if route.launch && route.active is .Some(config) && route.binding is .Some(target) {
+            route.launch = false
             let frozen = target.clone()
             finish_tagging(config, mut frozen, mut p)?
-            binding = .Some(move frozen)
+            route.binding = .Some(move frozen)
             scene.invalidate()
             continue
         }
         let n = sh.poll_window(16, mut events.items.slice_mut(0, 128), mut scene, ui.OutlineText {})
         let before = p.doc.rev()
-        let intent: Option<marrow.Gesture> = .None
-        let frozen: Option<str> = .None
-        let quit = false
-        let clicked = false
-        let open_note = false
-        let switch_to: Option<Task> = .None
-        for i in 0..n {
-            let event = events[i]
-            if event.kind == ui.engine.EV_FOCUS || event.kind == ui.engine.EV_BLUR {
-                editor_focus(mut p, mut scene, event.kind == ui.engine.EV_FOCUS)
-                if p.focused && resident { std.sys.Stdio.write_out("focused\n")? }
-                continue
-            }
-            if event.kind == ui.engine.EV_QUIT {
-                quit = true
-                if p.tagging.is_some() || p.receipt.is_some() { return 0 }
-                if intent.is_none() { intent = .Some(.Escape) }
-                break
-            }
-            if sh.event_input(event, 0.0, 0.0) is .Some(input) {
-                if editor_action(mut p, mut scene, input) is .Some(action) {
-                    match action {
-                        .Go(task) => {
-                            if p.receipt.is_some() { appearance.destination = .Some(task); return 0 }
-                            if task != task_for(p.surface) { switch_to = .Some(task) }
-                        },
-                        .Close => {
-                            if p.receipt.is_some() { return 0 }
-                            if intent.is_none() { intent = .Some(.Escape) }
-                        },
-                        .Submit => {
-                            if intent.is_none() {
-                                intent = .Some(.Submit)
-                                frozen = .Some(p.doc.to_str())
-                                clicked = true
-                                active_picker = picker.clone()
-                            }
-                        },
-                        .Open => { open_note = true },
-                    }
-                    continue
-                }
-                if p.receipt.is_some() && !(input is .Resize { .. }) { continue }
-                if p.focused && p.preedit.is_empty() && p.tagging.is_none() &&
-                    layout_key(mut appearance, mut p.look, task_for(p.surface), input) {
-                    scene.invalidate()
-                    continue
-                }
-                if p.save == .Failed && p.surface is .Saved(_) && p.preedit.is_empty() &&
-                    input is .Key { key: .Char('s'), mods } && mods.cmd && mods.shift {
-                    if session.rescue() {
-                        std.sys.Stdio.write_out("Conflict copy saved to Scratchpad.\n")?
-                        return 0
-                    }
-                    p.status = "Not saved   ·   Check Scratchpad before trying again"
-                    scene.invalidate()
-                    continue
-                }
-                if p.tagging is .Some(state) && input is .Key { key, .. } {
-                    if key == .Escape { return 0 }
-                    if key == .Char('r') && !(state is .Attached(_)) { launch = true }
-                    continue
-                }
-                if p.tagging.is_some() && !(input is .Resize { .. }) { continue }
-                if input is .Resize { .. } {
-                    scene.input_with(mut p, input, paint, ignore)
-                } else {
-                    let idle = p.preedit.is_empty()
-                    let action = handle(mut p, sh, input)
-                    if resident && idle != p.preedit.is_empty() {
-                        std.sys.Stdio.write_out(if idle { "composing\n" } else { "ready\n" })?
-                    }
-                    if intent.is_none() && action.is_some() {
-                        if action is .Some(.Submit) {
-                            frozen = .Some(p.doc.to_str())
-                            active_picker = if input is .Key { mods, .. } && mods.shift && optional.is_some() {
-                                optional.clone()
-                            } else { picker.clone() }
-                        }
-                        intent = action
-                    }
-                }
-                scene.invalidate()
-            }
-        }
+        let batch = EditorBatch {}
+        if drain_editor(mut batch,mut p,mut scene,mut sh,events[0..n],session,mut appearance,mut route,resident)? { return 0 }
         if p.receipt.is_some() {
             // Finish the entire input batch before swapping in a live editor.
-            if open_note && p.focused {
-                if open_receipt(mut session, mut p) { appearance.next = 0 }
-                else { p.status = "Note unavailable   ·   Check Inbox" }
-                scene.invalidate()
-            } else if requested(appearance.request) is .Some(task) {
-                appearance.destination = .Some(task)
-                return 0
-            }
+            if leave_receipt(mut session,mut p,mut appearance,batch.open_note) { return 0 }
+            if batch.open_note { scene.invalidate() }
             continue
         }
-        if intent.is_none() && p.save == .Current && p.preedit.is_empty() && p.tagging.is_none() {
-            if switch_to.is_none() { switch_to = requested(appearance.request) }
-        } else { switch_to = .None }
-        if intent.is_none() && p.doc.rev() == before && switch_to.is_none() { continue }
-        let snapshot = if intent is .Some(.Retry) { session.text() } else { frozen ?? p.doc.to_str() }
-        let result = session.sync(snapshot, intent ?? .Flush)
-        // A refused blank submit leaves this capture open. Persist any
-        // input behind that chord in the same batch before waiting again.
-        if result == .Empty && snapshot != p.doc.text() {
-            result = session.sync(p.doc.to_str(), .Flush)
-        }
-        match result {
-            .Current => {
-                if switch_to is .Some(task) && task != task_for(p.surface) {
-                    if task == .Browse && p.surface is .Saved(id) { appearance.return_note = .Some(id) }
-                    appearance.destination = .Some(task)
-                    return 0
-                }
-                p.save = .Current
-                p.status = saved_in(p.surface)
-            },
-            .Empty => { p.save = .Current; p.status = "Enter text before sending" },
-            .TooLarge => { p.save = .TooLarge; p.status = "Not saved   ·   Note too large" },
-            .Failed => {
-                p.save = .Failed
-                p.status = "Save unresolved   ·   Keep this window open"
-                if resident { std.sys.Stdio.write_out("unresolved\n")? }
-            },
-            .Hidden => {
-                if quit { return 0 }
-                if !resident {
-                    if !(p.surface is .Capture) || appearance.request.is_empty() || picker.is_some() { return 0 }
-                    let _ = sh.set_ime_cursor(ui.ImeCursor.inactive())
-                    sh.set_visible(false)
-                    loop {
-                        if requested(appearance.request) is .Some(task) {
-                            appearance.destination = .Some(task)
-                            return 0
-                        }
-                        std.sys.Clock.sleep(std.time.millis(30))
-                    }
-                }
-                let _ = sh.set_ime_cursor(ui.ImeCursor.inactive())
-                sh.set_visible(false)
-                std.sys.Stdio.write_out("hidden\n")?
-                let command = std.bytes.Bytes.new()
-                if std.sys.Stdio.read_in(mut command)? == 0 { return 0 }
-                if (command.to_str() ?? "") != "s" { return 2 }
-                if !session.reopen() { return 4 }
-                let reopened = page(session.text(), .Capture)
-                reopened.look = move p.look
-                p = move reopened
-                appearance.next = 0
-                sh.set_visible(true)
-            },
-            .Saved { account, id } => {
-                std.sys.Stdio.write_out("{\"account\":\"$account\",\"id\":$id}\n")?
-                if snapshot == p.doc.text() {
-                    if clicked && !quit && active_picker.is_none() {
-                        record_receipt(mut p, id)
-                        scene.invalidate()
-                        continue
-                    }
-                    if active_picker.is_none() { return 0 }
-                    binding = .Some(Binding { account: account.clone(), draft: id })
-                    p.tagging = .Some(.Pending)
-                    p.status = feedback(.Pending)
-                    launch = true
-                    scene.invalidate()
-                    continue
-                }
-                p.surface = .Capture
-                let next = session.keep_later(p.doc.to_str())
-                p.save = if next == .Current { .Current } else if next == .TooLarge { .TooLarge } else { .Failed }
-                p.status = if p.save != .Current { "Inbox saved   ·   Later text not saved" } else { "Inbox saved   ·   Later text kept in Quick Capture" }
-            },
-        }
+        if !needs_sync(mut batch,p,before,appearance.request) { continue }
+        if save_batch(mut session,mut p,mut sh,mut appearance,mut route,move batch,resident)? is .Some(code) { return code }
         if p.save == .Failed { p.preedit = "" }
         scene.invalidate()
     }
+}
+
+priv fn present_editor(mut p: Page, mut scene: ui.Scene<u8>, mut sh: ui.Window, mut appearance: Appearance)
+    needs { ui.WindowHost, std.sys.Fs, std.sys.Clock } {
+    if update_look(mut appearance, mut p.look, task_for(p.surface), std.sys.Clock.now()) { scene.invalidate() }
+    let kind = editor_frame(mut p, mut scene, mut sh)
+    let active = scene.wants_frame()
+    if !(kind is .Idle) || sh.has_pending_submit() { let _ = sh.present(mut scene, kind, active) }
+}
+
+priv fn leave_receipt(mut session: marrow.Session, mut p: Page, mut appearance: Appearance, open_note: bool)
+    -> bool needs { std.sys.Fs, std.sys.Clock } {
+    if open_note && p.focused {
+        if open_receipt(mut session, mut p) { appearance.next = 0 }
+        else { p.status = "Note unavailable   ·   Check Inbox" }
+        return false
+    }
+    let .Some(task) = requested(appearance.request) else { return false }
+    appearance.destination = .Some(task)
+    true
+}
+
+priv fn needs_sync(mut batch: EditorBatch, p: Page, before: u64, request: str) -> bool needs { std.sys.Fs, std.sys.Clock } {
+    if batch.intent.is_none() && p.save == .Current && p.preedit.is_empty() && p.tagging.is_none() {
+        if batch.switch_to.is_none() { batch.switch_to = requested(request) }
+    } else { batch.switch_to = .None }
+    batch.intent.is_some() || p.doc.rev() != before || batch.switch_to.is_some()
 }
 
 priv fn show(mut anchor: marrow.Session, task: Task, picker: Option<Picker>, seat: bool, args: Vec<str>,

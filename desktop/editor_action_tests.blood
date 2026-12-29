@@ -105,3 +105,26 @@ test "editor confirmation opens the submitted ID after intervening writes and re
         assert q.receipt == .Some(other) && q.doc.text() == "Dock"
     }
 }
+
+test "first submit binds text and picker while later batch input survives outside Inbox" {
+    provide { ui.WindowHost, std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test, std.sys.Clock.Live } {
+        for arg in ["--profile","/lab","init"] { std.sys.Env.Test.push_arg(arg) }
+        assert marrow.run_cli() == 0
+        let session = marrow.open_session("/lab",false) ?? { fail NotFound {} }
+        let p = page("shoal",.Capture)
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let batch = EditorBatch {}
+        let route = TagRoute { required: .None, optional: .Some(Picker { api: "/api", binary: "/picker", store: "/store" }), active: .None }
+        let appearance = Appearance { path: "/layout", palette: "" }
+        typing(mut batch,mut p,sh,.Key { key: .Enter, mods: ui.Mods { cmd: true, shift: true } },mut route,false)?
+        typing(mut batch,mut p,sh,.Key { key: .Char('!'), mods: ui.Mods {} },mut route,false)?
+        submit_once(mut batch,p,mut route,true,false)
+        assert batch.frozen == .Some("shoal") && !batch.clicked && route.active.is_some()
+        assert save_batch(mut session,mut p,mut sh,mut appearance,mut route,move batch,false)?.is_none()
+        let list = marrow.inbox("/lab") ?? { fail NotFound {} }
+        assert list.len() == 1 && list.excerpt(0) == .Some("shoal")
+        assert marrow.open_session("/lab",false) is .Some(next) && next.text() == "shoal!"
+        assert !route.launch && p.receipt.is_none() && p.save == .Current
+    }
+}

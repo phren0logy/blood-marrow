@@ -1,0 +1,195 @@
+namespace desktop
+
+// Drain input after the first save gesture. Later keystrokes still belong to
+// the editor, but they must never change the bytes or picker for that submit.
+priv struct EditorBatch {
+    intent: Option<marrow.Gesture> = .None,
+    frozen: Option<str> = .None,
+    clicked: bool = false,
+    quit: bool = false,
+    open_note: bool = false,
+    switch_to: Option<Task> = .None,
+}
+
+// Unlike a batch, the picker choice must survive a failed save and retry.
+priv struct TagRoute {
+    required: Option<Picker>,
+    optional: Option<Picker>,
+    active: Option<Picker>,
+    binding: Option<Binding> = .None,
+    launch: bool = false,
+}
+
+priv fn submit_once(mut batch: EditorBatch, p: Page, mut route: TagRoute, clicked: bool, shift: bool) {
+    if batch.intent.is_some() { return }
+    batch.intent = .Some(.Submit)
+    batch.frozen = .Some(p.doc.to_str())
+    batch.clicked = clicked
+    route.active = if shift && route.optional.is_some() { route.optional.clone() } else { route.required.clone() }
+}
+
+priv fn editor_button_action(mut batch: EditorBatch, p: Page, mut route: TagRoute, action: EditorAction, mut appearance: Appearance) -> bool {
+    match action {
+        .Go(task) => {
+            if p.receipt.is_some() { appearance.destination = .Some(task); return true }
+            if task != task_for(p.surface) { batch.switch_to = .Some(task) }
+        },
+        .Close => {
+            if p.receipt.is_some() { return true }
+            if batch.intent.is_none() { batch.intent = .Some(.Escape) }
+        },
+        .Submit => submit_once(mut batch,p,mut route,true,false),
+        .Open => { batch.open_note = true },
+    }
+    false
+}
+
+priv fn typing(mut batch: EditorBatch, mut p: Page, sh: ui.Window, input: ui.Input, mut route: TagRoute, resident: bool)
+    needs { ui.WindowHost, std.sys.Stdio } fails { std.sys.IoError } {
+    let idle = p.preedit.is_empty()
+    let action = handle(mut p,sh,input)
+    if resident && idle != p.preedit.is_empty() {
+        std.sys.Stdio.write_out(if idle { "composing\n" } else { "ready\n" })?
+    }
+    if action is .Some(.Submit) {
+        let shift = input is .Key { mods, .. } && mods.shift
+        submit_once(mut batch,p,mut route,false,shift)
+    } else if batch.intent.is_none() { batch.intent = action }
+}
+
+priv fn rescue_key(p: Page, input: ui.Input) -> bool {
+    p.save == .Failed && p.surface is .Saved(_) && p.preedit.is_empty() &&
+        input is .Key { key: .Char('s'), mods } && mods.cmd && mods.shift
+}
+
+// True ends the window. Recovery and tagging consume their own input before
+// the regular editor can interpret it as text or another submission.
+priv fn editor_input(mut batch: EditorBatch, mut p: Page, mut scene: ui.Scene<u8>, sh: ui.Window, input: ui.Input,
+    session: marrow.Session, mut appearance: Appearance, mut route: TagRoute, resident: bool) -> bool
+    needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    if editor_action(mut p,mut scene,input) is .Some(action) {
+        return editor_button_action(mut batch,p,mut route,action,mut appearance)
+    }
+    if input is .Resize { .. } {
+        scene.input_with(mut p,input,paint,ignore)
+    } else if p.receipt.is_some() { return false }
+    else if p.focused && p.preedit.is_empty() && p.tagging.is_none() &&
+        layout_key(mut appearance,mut p.look,task_for(p.surface),input) {
+        scene.invalidate()
+        return false
+    } else if rescue_key(p,input) {
+        if session.rescue() {
+            std.sys.Stdio.write_out("Conflict copy saved to Scratchpad.\n")?
+            return true
+        }
+        p.status = "Not saved   ·   Check Scratchpad before trying again"
+    } else if p.tagging is .Some(state) {
+        if input is .Key { key: .Escape, .. } { return true }
+        if input is .Key { key: .Char('r'), .. } && !(state is .Attached(_)) { route.launch = true }
+        return false
+    } else {
+        typing(mut batch,mut p,sh,input,mut route,resident)?
+    }
+    scene.invalidate()
+    false
+}
+
+priv fn drain_editor(mut batch: EditorBatch, mut p: Page, mut scene: ui.Scene<u8>, mut sh: ui.Window,
+    events: [ui.engine.HostEvent], session: marrow.Session, mut appearance: Appearance, mut route: TagRoute, resident: bool) -> bool
+    needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    for event in events {
+        if event.kind == ui.engine.EV_FOCUS || event.kind == ui.engine.EV_BLUR {
+            editor_focus(mut p,mut scene,event.kind == ui.engine.EV_FOCUS)
+            if p.focused && resident { std.sys.Stdio.write_out("focused\n")? }
+            continue
+        }
+        if event.kind == ui.engine.EV_QUIT {
+            batch.quit = true
+            if p.tagging.is_some() || p.receipt.is_some() { return true }
+            if batch.intent.is_none() { batch.intent = .Some(.Escape) }
+            break
+        }
+        let .Some(input) = sh.event_input(event,0.0,0.0) else { continue }
+        if editor_input(mut batch,mut p,mut scene,sh,input,session,mut appearance,mut route,resident)? { return true }
+    }
+    false
+}
+
+priv fn hide_editor(mut sh: ui.Window, mut session: marrow.Session, mut p: Page, mut appearance: Appearance,
+    resident: bool, quit: bool, picker: bool) -> Option<u8>
+    needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    if quit { return .Some(0) }
+    if !resident && (!(p.surface is .Capture) || appearance.request.is_empty() || picker) { return .Some(0) }
+    let _ = sh.set_ime_cursor(ui.ImeCursor.inactive())
+    sh.set_visible(false)
+    if !resident {
+        loop {
+            if requested(appearance.request) is .Some(task) {
+                appearance.destination = .Some(task)
+                return .Some(0)
+            }
+            std.sys.Clock.sleep(std.time.millis(30))
+        }
+    }
+    std.sys.Stdio.write_out("hidden\n")?
+    let command = std.bytes.Bytes.new()
+    if std.sys.Stdio.read_in(mut command)? == 0 { return .Some(0) }
+    if (command.to_str() ?? "") != "s" { return .Some(2) }
+    if !session.reopen() { return .Some(4) }
+    let reopened = page(session.text(), .Capture)
+    reopened.look = move p.look
+    p = move reopened
+    appearance.next = 0
+    sh.set_visible(true)
+    .None
+}
+
+priv fn after_submit(mut session: marrow.Session, mut p: Page, mut route: TagRoute, batch: EditorBatch,
+    account: str, id: u64, snapshot: str) -> Option<u8>
+    needs { std.sys.Stdio, std.sys.Fs, std.sys.Random } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("{\"account\":\"$account\",\"id\":$id}\n")?
+    if snapshot != p.doc.text() {
+        p.surface = .Capture
+        let next = session.keep_later(p.doc.to_str())
+        p.save = if next == .Current { .Current } else if next == .TooLarge { .TooLarge } else { .Failed }
+        p.status = if p.save != .Current { "Inbox saved   ·   Later text not saved" } else { "Inbox saved   ·   Later text kept in Quick Capture" }
+    } else if route.active.is_some() {
+        route.binding = .Some(Binding { account: account.clone(), draft: id })
+        p.tagging = .Some(.Pending)
+        p.status = feedback(.Pending)
+        route.launch = true
+    } else if batch.clicked && !batch.quit {
+        record_receipt(mut p,id)
+    } else { return .Some(0) }
+    .None
+}
+
+priv fn save_batch(mut session: marrow.Session, mut p: Page, mut sh: ui.Window, mut appearance: Appearance,
+    mut route: TagRoute, move batch: EditorBatch, resident: bool) -> Option<u8>
+    needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Random, std.sys.Clock } fails { std.sys.IoError } {
+    let snapshot = if batch.intent is .Some(.Retry) { session.text() } else { batch.frozen ?? p.doc.to_str() }
+    let result = session.sync(snapshot, batch.intent ?? .Flush)
+    // A refused blank submit must still flush later input in this batch.
+    if result == .Empty && snapshot != p.doc.text() { result = session.sync(p.doc.to_str(), .Flush) }
+    match result {
+        .Current => {
+            if batch.switch_to is .Some(task) && task != task_for(p.surface) {
+                if task == .Browse && p.surface is .Saved(id) { appearance.return_note = .Some(id) }
+                appearance.destination = .Some(task)
+                return .Some(0)
+            }
+            p.save = .Current
+            p.status = saved_in(p.surface)
+        },
+        .Empty => { p.save = .Current; p.status = "Enter text before sending" },
+        .TooLarge => { p.save = .TooLarge; p.status = "Not saved   ·   Note too large" },
+        .Failed => {
+            p.save = .Failed
+            p.status = "Save unresolved   ·   Keep this window open"
+            if resident { std.sys.Stdio.write_out("unresolved\n")? }
+        },
+        .Hidden => { return hide_editor(mut sh,mut session,mut p,mut appearance,resident,batch.quit,route.required.is_some())? },
+        .Saved { account,id } => { return after_submit(mut session,mut p,mut route,batch,account,id,snapshot)? },
+    }
+    .None
+}
