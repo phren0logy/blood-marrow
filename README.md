@@ -142,17 +142,19 @@ Any change to the preview, profile identity, draft revision or target
 requires fresh review. Use a stable directory on a filesystem supporting
 hard links. Allow listing that directory to check sibling names. A name
 that differs only in ASCII case blocks publication. Use a single writer
-for naming across devices. Existing files are never replaced. Retry the
-same reviewed command after a lost reply. `created` requires directory
-sync and exact local readback. Exit 4 with `unverified` means the new
-link succeeded but readback failed. Inspect the file before retrying.
+for naming across devices. Existing files are never replaced. After a
+lost reply, check the destination before retrying the same reviewed
+command. `created` requires directory sync and exact local readback.
+Exit 4 with `published` means the link succeeded but staging cleanup or
+directory sync failed. With `unverified`, readback failed after linking.
+Inspect the directory before retrying. See [CLI outcomes](docs/weftbook.md#cli-outcomes).
 `matching_bytes` reports identical content without asserting authorship
 or durability. A differing, partial or unverifiable file returns
 `occupied`. An interrupted command can leave a private staging file
 containing part or all of the draft. It may be a second name for the published
-file, so editing it can change the proposal too. Retry the original
-approval and inspect the directory before sharing it. Marrow leaves
-earlier staging files untouched. This grants no search access.
+file, so editing it can change the proposal too. Inspect the directory
+before sharing it. Marrow leaves earlier staging files untouched.
+This grants no search access.
 
 ## Selected-note transfer lab
 
