@@ -5,6 +5,32 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Linked drafts, review, tray and mobile · observed at 9254222
+
+Linux x86-64 with pinned Blood 0.0.26 passed 110 uncached headless
+tests, lint and the CLI build. Clang 23.1.5 warned about vectorization
+at O2 and O3. Frozen fetch verified 13 packages. The
+[wide browser](desktop/browser_tests.blood) checked a 920 × 520 split,
+exact UTF-8 preview bytes and local links after reorder. The
+[editor](desktop/caret_tests.blood) checked selection through split and
+full-width layouts. [Publication tests](marrow/review.blood) checked
+exact output, an outside edit and a stale review.
+
+Two separate development-build trials passed on private headless Sway
+with privately mounted wgpu and Mesa. The [Inbox trial](desktop/inbox_tests.blood)
+ran five rounds and confirmed one new Markdown proposal with exact
+readback. The [launcher trial](desktop/seat_tests.blood) exercised
+resident reveal and one save. Sway reported missing swaybg.
+The [tray command](desktop/tray_tests.blood) built and its JSON matched
+the expected count and marker. No actual bar click or refresh was tested.
+
+The [mobile tests](mobile/surface_tests.blood) routed synthetic touch
+events at 360 × 420, exercised composition, stale revisions, retry,
+save and reopen, and checked a real temporary profile through the
+exported session handle. The Linux shared library built. Linux static
+archiving refused desktop UI linker flags. No mobile keyboard, app
+bundle, signing, installation or device execution was tested.
+
 ## Desktop layouts and Omarchy colors · observed on Linux
 
 Blood 0.0.26 on x86-64, based on db0ee5c. The

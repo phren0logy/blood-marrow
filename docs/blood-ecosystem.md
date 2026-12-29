@@ -28,10 +28,14 @@ access and source revisions again before display. Revoking access leaves
 the tags intact. A searchable note still needs a separate decision to count
 as approved.
 
-Word search runs in process. The [optional local worker](https://github.com/phren0logy/blood-fibril/blob/cc1ebce/lab/worker/package.blood)
+Word search runs in process by default. For optional local model search, the
+[picker guide](https://github.com/phren0logy/blood-fibril/blob/962cd6a/docs/picker.md#optional-local-search)
+shows how to select a separate [Rust worker](https://github.com/phren0logy/blood-fibril/blob/962cd6a/lab/onnx/src/main.rs)
+using ONNX Runtime. It is temporary, until a Blood library is as fast. The Blood
+[reference worker](https://github.com/phren0logy/blood-fibril/blob/962cd6a/lab/worker/package.blood)
 pins **Affinity** for Late 0.6B encoding and **Avidity** for MaxSim ranking.
 Affinity’s separate MiniLM scorer handles one ASCII query–passage pair at
-a time. The worker does not use it. Online and combined searches require
+a time. Neither worker uses it. Online and combined searches require
 explicit permission to send the query and selected passages to the configured
 service. A word search never starts a model or sends text.
 

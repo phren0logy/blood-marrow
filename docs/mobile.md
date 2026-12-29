@@ -41,7 +41,21 @@ check Blood's trap indicator after each call.
 * Close with `marrow_close` only after resolving any unsaved text.
   Do not reuse the handle.
 
-The stock iOS controller in the pinned UI package only mirrors a
-single-line field. A multiline host, app bundle, signing, device
-keyboard and filesystem behavior remain unverified. The
-[touch and host tests](../mobile/surface_tests.blood) run headlessly.
+## Stock UIKit controller
+
+The [Blood controller adapter](../mobile/ios.blood) exports the four
+`blood_ios_*` functions used by Blood 0.0.26's BloodViewController.
+Generate its header as `BloodApp.h`. The pinned controller provides
+`blood_ui_measure_text`, `blood_ui_font_metrics`, `blood_ui_present_frame`
+and `blood_ui_a11y_update`. It also requires the package's Metal renderer.
+Use a disposable app container with `MARROW_ISOLATED=1`. The adapter
+keeps its journal under `Library/Application Support/MarrowLab` and
+stores only a layout byte in the controller snapshot.
+
+UIKit mirrors a single-line field. Blood keeps previous lines above it,
+replaces only the current line on commit and appends a newline on Return.
+Completed lines are read-only in this view. The stock controller rejects
+multiline paste. A host with a multiline editor can use the full
+`marrow_input` interface above. The [touch and host tests](../mobile/surface_tests.blood)
+run headlessly. App startup, signing, device input and filesystem
+behavior still need platform verification.

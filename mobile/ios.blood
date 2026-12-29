@@ -1,0 +1,85 @@
+namespace mobile
+
+// The pinned UIKit controller mirrors a single field. A commit contains
+// that field's complete new value, not an insertion or a document snapshot.
+priv fn last_line(text: str) -> u64 {
+    let newline = text.rfind("\n") ?? { return 0 }
+    newline + 1
+}
+
+priv fn line_focus(c: Capture) -> bool {
+    !c.done() && c.model.outcome != .Failed &&
+        c.surface.window.eph.focus == ui.key("capture").child("line")
+}
+
+priv fn line_event(mut c: Capture, event: ui.engine.HostEvent, text: [u8])
+    needs { std.sys.Fs, std.sys.Random } {
+    let commit = event.kind == ui.engine.EV_COMMIT
+    let marked = event.kind == ui.engine.EV_PREEDIT
+    let enter = event.kind == ui.engine.EV_KEY && event.a == ui.engine.HOST_KEY_ENTER
+    if !commit && !marked && !enter {
+        c.route(event)
+        return
+    }
+    if !line_focus(c) { return }
+    if marked { c.composition(true); return }
+    let next = if enter {
+        if c.model.composing { return }
+        "${c.model.text}\n"
+    } else {
+        let line = std.text.from_utf8_slice(text) ?? { return }
+        if line.contains("\r") || line.contains("\n") { return }
+        let start = last_line(c.model.text)
+        "${c.model.text[..start]}$line"
+    }
+    let end = next.len()
+    let rev = c.revision()
+    let _ = c.commit(rev, move next, ui.doc.Selection { anchor: end, caret: end })
+}
+
+// The controller's restoration blob can select a layout only. The dedicated
+// directory is relative to the disposable app container and never comes from it.
+@export("blood_ios_open")
+pub fn ios_open(snapshot: [u8]) -> u64 {
+    provide { std.sys.Host } {
+        if std.sys.Env.var("MARROW_ISOLATED") != .Some("1") { return 0 }
+        let home = std.sys.Env.var("HOME") ?? { return 0 }
+        if !home.starts_with("/") || home == "/" { return 0 }
+        let path = "$home/Library/Application Support/MarrowLab"
+        std.sys.Fs.make_dir_all(path) ?? { return 0 }
+        if !(std.sys.Fs.exists("$path/marrow-lab.db") ?? { return 0 }) && !marrow.create_profile(path) { return 0 }
+        let session = marrow.open_session(path, false) ?? { return 0 }
+        let mode: Layout = if snapshot.len() == 1 {
+            match snapshot[0] { 1 => .Sonar, 2 => .Press, _ => .Relay }
+        } else { .Relay }
+        let c = Capture.new(move session, mode)
+        c.model.line_profile = .Some(path)
+        let .Ok(handle) = std.hot.try_box_new(move c) else { return 0 }
+        handle
+    }
+}
+
+@export("blood_ios_event")
+pub fn ios_event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, t_ns: u64, reduced: bool, text: [u8]) -> u32 {
+    let c = std.hot.try_box_take<Capture>(handle) ?? { return 0 }
+    let before = c.layout()
+    c.surface.window.prefer(if reduced { .Reduced } else { .Full })
+    provide { std.sys.Host, ui.WindowHost } {
+        line_event(mut c, ui.engine.HostEvent { kind, mods, a, b, t_ns }, text)
+        c.frame(handle)
+    }
+    let requests = c.surface.requests(if line_focus(c) { 1048576u32 } else { 0u32 }, before != c.layout())
+    if std.hot.try_box_put(handle, move c).is_some() { return 0 }
+    requests
+}
+
+@export("blood_ios_snapshot")
+pub fn ios_snapshot(handle: u64, mut out: [u8]) -> u64 {
+    let c = std.hot.try_box_take<Capture>(handle) ?? { return 0 }
+    if out.len() > 0 { out[0] = match c.layout() { .Relay => 0u8, .Sonar => 1u8, .Press => 2u8 } }
+    if std.hot.try_box_put(handle, move c).is_some() { return 0 }
+    1
+}
+
+@export("blood_ios_close")
+pub fn ios_close(handle: u64) -> bool { std.hot.try_box_drop<Capture>(handle) }

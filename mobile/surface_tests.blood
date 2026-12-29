@@ -97,3 +97,38 @@ test "mobile host binds one profile to each handle and rejects stale or closed u
         assert marrow.open_session(dir.path(), false) is .Some(after) && after.text() == "pond\nΔ"
     }
 }
+
+test "stock iOS controller line snapshots preserve completed rows and never save marked text" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test, ui.WindowHost } {
+        for arg in ["--profile", "/lab", "init"] { std.sys.Env.Test.push_arg(arg) }
+        assert marrow.run_cli() == 0
+        let .Some(s) = marrow.open_session("/lab", false) else { assert false; return }
+        let c = Capture.new(move s, .Relay)
+        c.model.line_profile = .Some("/lab")
+        c.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 10))
+        let root = ui.key("capture")
+        tap(mut c, root.child("line"), 20)
+        assert line_focus(c)
+        let enter = ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods: 0, a: ui.engine.HOST_KEY_ENTER, b: 0, t_ns: 30 }
+        let commit = wire(ui.engine.EV_COMMIT, 0.0, 0.0, 28)
+        line_event(mut c, commit, std.bytes.of_str("caf"))
+        line_event(mut c, commit, std.bytes.of_str("café  "))
+        line_event(mut c, wire(ui.engine.EV_PREEDIT, 0.0, 0.0, 29), std.bytes.of_str("かな"))
+        c.frame(0)
+        line_event(mut c, enter, [])
+        assert c.text() == "café  " && c.model.composing
+        line_event(mut c, commit, std.bytes.of_str("café  "))
+        line_event(mut c, enter, [])
+        c.frame(0)
+        assert c.text() == "café  \n" && line_focus(c)
+        line_event(mut c, commit, std.bytes.of_str("Δ"))
+        assert c.text() == "café  \nΔ"
+        c.frame(0)
+        tap(mut c, root.child("actions").child("send"), 50)
+        assert c.done()
+        let list = marrow.inbox("/lab") ?? { fail NotFound {} }
+        assert list.len() == 1 && list.open(0) is .Some(saved) && saved.text() == "café  \nΔ"
+        tap(mut c, root.child("resume"), 60)
+        assert !c.done() && c.text().is_empty() && list.len() == 1
+    }
+}

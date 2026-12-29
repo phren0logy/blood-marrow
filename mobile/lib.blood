@@ -4,7 +4,7 @@ namespace mobile
 pub enum Layout { Relay, Sonar, Press }
 
 @derive(Copy, Eq)
-priv enum Action { Layout, Keep, Send, Retry }
+priv enum Action { Layout, Keep, Send, Retry, Resume }
 
 pub struct Capture {
     priv surface: ui.ios.Surface<Action>,
@@ -12,6 +12,7 @@ pub struct Capture {
 }
 
 priv struct Model {
+    line_profile: Option<str> = .None,
     session: marrow.Session,
     mode: Layout,
     text: str,
@@ -96,6 +97,15 @@ priv fn draw(m: Model, mut v: ui.View<Action>) {
         if m.mode == .Press { v.rect("rule", ui.Box { h: .Fixed(2.0), style: active }) }
         if m.outcome == .Failed || m.outcome is .Saved { .. } || m.outcome == .Hidden {
             v.scroll("review", ui.Box { h: .Fill }) { mut v => v.text("body", m.text, ui.StyleId.none()) }
+        } else if m.line_profile.is_some() {
+            let from = last_line(m.text)
+            let current = m.text[from..]
+            v.scroll("page", ui.Box { h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+                v.text("previous", if from == 0 { "Return starts a new line" } else { m.text[..from].clone() }, ui.StyleId.none())
+            }
+            let end = ui.doc.Selection { anchor: current.len(), caret: current.len() }
+            v.platform_field_with_hint("line", "Current line", "Write a line…", current, end, m.rev, false,
+                ui.FieldSpec { h: .Fixed(48.0), font: .Some(ui.Font { size_pt: 16.0 }) })
         } else {
             v.platform_field_with_hint("body", "Draft text", "Write a note…", m.text, m.selection, m.rev, true,
                 ui.FieldSpec { h: .Fill, follow_caret: true, swipe_dismiss: true, smooth_ime_step: true,
@@ -104,6 +114,8 @@ priv fn draw(m: Model, mut v: ui.View<Action>) {
         v.text("status", status(m), ui.StyleId.none())
         if m.outcome == .Failed {
             v.button_box("retry", "Retry save", .Fill, .Fixed(52.0), active, .Retry)
+        } else if m.line_profile.is_some() && (m.outcome == .Hidden || m.outcome is .Saved { .. }) {
+            v.button_box("resume", "Open Quick Capture", .Fill, .Fixed(52.0), active, .Resume)
         } else if !m.composing && (m.outcome == .Current || m.outcome == .Empty) {
             v.row("actions", ui.Box { gap: 10.0 }) { mut v =>
                 v.button_box("keep", "Keep for later", .Fill, .Fixed(52.0), secondary, .Keep)
@@ -119,17 +131,30 @@ priv fn on(mut m: Model, move action: Action, move cmds: ui.Cmds<Action>) -> ui.
 }
 
 pub fn Capture.route(mut c: Capture, event: ui.engine.HostEvent) needs { std.sys.Fs, std.sys.Random } {
-    if c.done() { return }
+    if c.done() && c.model.line_profile.is_none() { return }
     ui.ios.route_with(mut c.surface.window, mut c.model, event, draw, on)
     let .Some(action) = c.model.pending else { return }
     c.model.pending = .None
+    c.surface.window.invalidate()
     if c.model.composing { return }
     if action == .Layout {
         c.model.mode = match c.model.mode { .Relay => .Sonar, .Sonar => .Press, .Press => .Relay }
         return
     }
+    if c.done() {
+        if action == .Resume && c.model.line_profile is .Some(path) && marrow.open_session(path, false) is .Some(s) {
+            c.model.text = s.text()
+            let end = c.model.text.len()
+            c.model.selection = ui.doc.Selection { anchor: end, caret: end }
+            c.model.session = move s
+            c.model.rev += 1
+            c.model.outcome = .Current
+            c.surface.window.invalidate()
+        }
+        return
+    }
     if (c.model.outcome == .Failed) != (action == .Retry) || c.model.outcome == .TooLarge { return }
-    let gesture: marrow.Gesture = match action { .Send => .Submit, .Keep => .Escape, .Retry => .Retry, .Layout => { return } }
+    let gesture: marrow.Gesture = match action { .Send => .Submit, .Keep => .Escape, .Retry => .Retry, _ => { return } }
     c.model.outcome = c.model.session.sync(c.model.text, gesture)
 }
 
