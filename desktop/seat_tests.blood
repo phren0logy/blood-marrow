@@ -77,8 +77,15 @@ test "picker composition disarms the highlighted tag until explicit reselection"
     provide { std.sys.Host } { assert exercise_seat(.PickerComposition)? }
 }
 
+@target(os: "linux")
+@tag("desktop")
+@timeout(ms: 120000)
+test "missing Fibril preserves a native capture across restart and retries only the saved binding" {
+    provide { std.sys.Host } { assert exercise_seat(.Unavailable)? }
+}
+
 @derive(Copy)
-priv enum Trial { Cold, Picker, Resident, Composition, PickerComposition, Inbox }
+priv enum Trial { Cold, Picker, Resident, Composition, PickerComposition, Inbox, Unavailable }
 
 priv fn resident_trial(dir: str, display: str, ipc: str, binary: str, cli: str) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio }
@@ -149,6 +156,12 @@ priv fn exercise_seat(trial: Trial) -> bool
         let seat = launch_child(isolated("/usr/bin/wtype", dir, display, ["-s", "240000"]))?
         defer std.sys.IoChild.abort(move seat)
         if trial is .Inbox { return inbox_trial(dir, display, ipc, binary, cli)? }
+        if trial is .Unavailable {
+            for restore in [false, true] {
+                if !missing_fibril(dir, display, ipc, binary, cli, restore)? { return false }
+            }
+            return true
+        }
         if trial is .Composition {
             return composition_trial(dir, display, ipc, binary, cli) catch {
                 std.sys.IoError { path, kind } => { std.sys.Stdio.eprintln("IME $path ${std.text.show(kind)}"); false },

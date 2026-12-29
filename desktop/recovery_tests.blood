@@ -1,0 +1,61 @@
+namespace desktop
+
+// Both executables are absent at submit. Restore them separately in one
+// run and leave both missing throughout the other run.
+priv fn missing_fibril(dir: str, display: str, ipc: str, binary: str, cli: str, restore: bool) -> bool
+    needs { std.sys.Process, std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio }
+    fails { std.sys.IoError, std.sys.Nonzero } {
+    let profile = "$dir/restore-$restore"
+    let api = "$dir/api-$restore"
+    let picker = "$dir/picker-$restore"
+    let store = "$dir/catalogue-$restore"
+    let _ = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "init"]))?
+    {
+        let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--tag", api.clone(), picker.clone(), store.clone()]))?
+        defer std.sys.IoChild.abort(move app)
+        if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
+        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display,
+            ["red kite", "-k", "Return", "Δ", "-M", "ctrl", "-k", "Return", "-k", "Return", "-m", "ctrl"]))?
+        if !expect_line(mut app, "Saved to Inbox. Tagging failed.\n")? { return false }
+        let saved = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "draft", "1"]))?
+        if saved.stdout.trim() != r#"{"version":{"Inbox":{"id":1,"revision":0}},"note":{"text":"red kite\nΔ","tags":[],"flagged":false},"history":[]}"# {
+            std.sys.Stdio.eprintln(saved.stdout)
+            return false
+        }
+        if restore {
+            let .Some(tool) = std.sys.Env.var("MARROW_FIBRIL") else { return false }
+            let .Some(chooser) = std.sys.Env.var("MARROW_PICKER") else { return false }
+            std.sys.Fs.make_dir_all(store)?
+            let _ = std.sys.Process.run(isolated(tool, dir, display, ["--init", store.clone()]))?
+            let seed = catalogue(tool, dir, display, store, "create 0 file fs - seed\ncreate-tag 1 0 sky\nquit\n")?
+            if !seed.ends_with("rev 2\n") { return false }
+            std.sys.Fs.symlink(tool, api)?
+            let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["r"]))?
+            if !expect_line(mut app, "Saved to Inbox. Review current tags before retrying.\n")? {
+                std.sys.Stdio.eprintln("missing picker did not reach review")
+                return false
+            }
+            let registered = catalogue(tool, dir, display, store, "get 1\nquit\n")?
+            if !registered.ends_with(" 1 []\nrev 3\n") { return false }
+            std.sys.Fs.symlink(chooser, picker)?
+            let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["r"]))?
+            if !mapped(dir, display, ipc, "fibrilpicker")? { return false }
+            let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display,
+                ["-M", "ctrl", "k", "-m", "ctrl", "sky", "-k", "Down", "-k", "Return"]))?
+            if !expect_line(mut app, "Saved to Inbox. Shared tag added.\n")? { return false }
+            let found = catalogue(tool, dir, display, store, "get 1\nquit\n")?
+            if !found.ends_with(" 1 [sky]\nrev 4\n") || found.contains("red kite") { return false }
+        }
+        std.sys.Process.kill(app.pid().to_u64(), std.sys.SIGKILL) ?? { return false }
+        if app.wait_within(5000000000)? != .Some(.Signal(9)) { return false }
+    }
+    let reopened = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--inbox"]))?
+    defer std.sys.IoChild.abort(move reopened)
+    if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Return", "!", "-k", "Escape"]))?
+    if reopened.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+    let after = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "draft", "1"]))?
+    let status = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "status"]))?
+    after.stdout.trim() == r#"{"version":{"Inbox":{"id":1,"revision":1}},"note":{"text":"red kite\nΔ!","tags":[],"flagged":false},"history":[{"text":"red kite\nΔ","tags":[],"flagged":false}]}"# &&
+        status.stdout.ends_with("\"note\":{\"text\":\"\",\"tags\":[],\"flagged\":false}},\"pad\":null,\"inbox\":[1]}\n")
+}

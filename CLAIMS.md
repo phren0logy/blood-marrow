@@ -409,3 +409,25 @@ byte for byte at 145 bytes. Receive read the same file twice around an
 Inbox edit and rejected a stale update. All 35 uncached headless tests,
 lint and both builds passed with the Clang 23.1.5 warning. No network,
 general import, crash between import steps or concurrent merge claim.
+
+## Missing Fibril and native restart · observed
+
+Once the local save succeeds, missing tagging executables and repeated
+confirmation must leave exactly one readable Inbox draft. The
+[restart trial](desktop/recovery_tests.blood) used Linux x86-64,
+Blood 0.0.26, desktop tree `fe32f36245ce665b54708e5b2ce1cce561c7463b`
+and Fibril 90baa57 on private Sway. Two profiles each received a
+multiline Unicode capture and double Ctrl+Enter with both executable
+paths missing. CLI readback showed the complete saved text at revision 0.
+
+One profile stayed offline. In the other, restoring the API alone and
+pressing R reached review with one untagged binding at catalogue revision
+3. Restoring the picker and retrying attached sky at revision 4. In each
+case the test killed Marrow after the status reply, started a fresh Inbox
+process, opened the draft and appended one character. Readback showed
+only ID 1, one edit, exact original history and an empty stash. This checks
+restart after acknowledgement. It does not recover a pending chooser
+across restarts or exercise a hung executable.
+
+All 35 uncached headless tests, lint, CLI build, the two-CLI trial and
+the focused restart trial passed. The Strix desktop hold remains separate.
