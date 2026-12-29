@@ -81,6 +81,12 @@ priv fn stage(mut db: bsqlite.Database, command: Command, account: Option<str> =
     let _ = db.exec("BEGIN IMMEDIATE")?
     let owner = recover(mut db)?
     if account is .Some(token) && token != owner.account { fail Rejection.Stale }
+    record(mut db, mut owner, command)?
+}
+
+// Caller holds the write lease and recovered this owner inside it.
+priv fn record(mut db: bsqlite.Database, mut owner: Owner, command: Command) -> Reply
+    needs { std.sys.Fs } fails { bsqlite.Error, Rejection } {
     let (reply, changed) = transition(mut owner, command)?
     if changed {
         append_command(mut db, std.json.encode(command))?

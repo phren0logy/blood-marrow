@@ -44,18 +44,27 @@ priv fn seed_transfer(path: str) needs { std.sys.Fs } fails { bsqlite.Error, Rej
     let _ = transact(path, .Edit { base: .Capture(6), note: plain("private stash") })?
 }
 
-priv fn receive_selected(path: str, bytes: str) -> bool needs { std.sys.Fs } fails { bsqlite.Error, Rejection } {
+priv fn stage_selected(mut db: bsqlite.Database, bytes: str) -> bool needs { std.sys.Fs } fails { bsqlite.Error, Rejection } {
     if bytes != APPROVED { return false }
     let selected = std.json.decode<Vec<Selected>>(bytes) ?? { return false }
-    let owner = inspect(path)?
+    let _ = db.exec("BEGIN IMMEDIATE")?
+    let owner = recover(mut db)?
     let fresh = owner.receipts.is_empty()
     if fresh && owner != (Owner { account: owner.account.clone() }) { return false }
     if !fresh && owner.receipts.len() != selected.len() { return false }
     for i in 0..selected.len() {
         let original = Buffer { version: .Capture(2*i+1), note: selected[i].note.clone() }
-        if fresh { let _ = transact(path, .Edit { base: .Capture(2*i), note: original.note.clone() })? }
-        if transact(path, .Submit { request: 21+i, displayed: original })? != .Saved(i+1) { return false }
+        if fresh { let _ = record(mut db, mut owner, .Edit { base: .Capture(2*i), note: original.note.clone() })? }
+        if record(mut db, mut owner, .Submit { request: 21+i, displayed: original })? != .Saved(i+1) { return false }
     }
+    true
+}
+
+priv fn receive_selected(path: str, bytes: str) -> bool needs { std.sys.Fs } fails { bsqlite.Error, Rejection } {
+    let db = bsqlite.Database.open_rw(path)?
+    defer bsqlite.Database.close(move db)
+    if !stage_selected(mut db, bytes)? { return false }
+    let _ = db.exec("COMMIT")?
     true
 }
 

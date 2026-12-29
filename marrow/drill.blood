@@ -29,14 +29,19 @@ pub fn pause_at_commit() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } 
         let _ = transact(path, .OpenPad)?
         let _ = transact(path, .Edit { base: .Pad { id: 1, revision: 0 }, note })?
     }
-    if phase != "before" && phase != "after" { return 2 }
+    let pair = !guest && (phase == "pair-before" || phase == "pair-after")
+    if !pair && phase != "before" && phase != "after" { return 2 }
     if !std.sys.Fs.exists(path)? { return 2 }
     let db = bsqlite.Database.open_rw(path)?
     defer bsqlite.Database.close(move db)
-    let o = recover(mut db)?
-    let .Some(pad) = active_pad(o) else { return 3 }
-    let _ = stage(mut db, .Submit { request: 94, displayed: pad })?
-    if phase == "after" { let _ = db.exec("COMMIT")? }
+    if pair {
+        if !stage_selected(mut db, APPROVED)? { return 3 }
+    } else {
+        let o = recover(mut db)?
+        let .Some(pad) = active_pad(o) else { return 3 }
+        let _ = stage(mut db, .Submit { request: 94, displayed: pad })?
+    }
+    if phase == "after" || phase == "pair-after" { let _ = db.exec("COMMIT")? }
     std.sys.Stdio.write_out(if guest { "cut-$phase\n" } else { "!" })?
     let input = std.bytes.Bytes.new()
     let _ = std.sys.Stdio.read_in(mut input)?

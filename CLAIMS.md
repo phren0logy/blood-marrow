@@ -436,6 +436,18 @@ the API get at revision 5. The intended seat assertion failed. Desktop
 tree `0e3c687397e2060de202aed027c13313df8858e2` removes the forced
 failure. No new Strix run or production instrumentation.
 
+## Paired receive interruption · observed locally
+
+Marrow tree `4dd3238f1c0a0e7ebe164c4fd6a4ff76dff4886c`, Linux x86-64,
+Blood 0.0.26. Both notes and receipts must recover together in the
+disposable store. The [process drill](marrow/store_tests.blood) killed
+the real writer after staging all four commands and separately after
+commit before reply. Reopening before-commit recovered the untouched
+owner. After-commit recovered both rows and both receipts. Repeating
+the delivery in either case left pond and willow at generation four.
+Both pad kill cases also passed. These four scheduled kills do not
+cover power loss or arbitrary interruption inside the storage engine.
+
 ## Exclusive Markdown publication · observed locally
 
 Marrow tree `6d9868199540b5052e9677a2dac78a12ddd587a7`, Linux x86-64,

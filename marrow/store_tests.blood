@@ -31,7 +31,7 @@ test "a fresh connection restores the stash pad and original receipt" {
 
 @target(os: "linux")
 @timeout(ms: 120000)
-test "terminate a locked writer before commit and after commit before reply" {
+test "terminate pad and two-note writers before commit and after commit before reply" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("marrow-kill")?
         defer std.r#test.TempDir.close(move dir) ?? ()
@@ -41,12 +41,15 @@ test "terminate a locked writer before commit and after commit before reply" {
         build.stderr = .Inherit
         build.timeout_ns = 90000000000
         let _ = std.sys.Process.run(build)?
-        for phase in ["before", "after"] {
+        for phase in ["before", "after", "pair-before", "pair-after"] {
+            let pair = phase.starts_with("pair-")
             let profile = dir.join(phase)?
             let path = std.path.join(profile, "marrow-drill.db")
             fixture_profile(path)?
-            let _ = transact(path, .OpenPad)?
-            let _ = transact(path, .Edit { base: .Pad { id: 1, revision: 0 }, note: fixture() })?
+            if !pair {
+                let _ = transact(path, .OpenPad)?
+                let _ = transact(path, .Edit { base: .Pad { id: 1, revision: 0 }, note: fixture() })?
+            }
             let retry = Command.Submit {
                 request: 94,
                 displayed: Buffer { version: .Pad { id: 1, revision: 1 }, note: fixture() },
@@ -61,7 +64,7 @@ test "terminate a locked writer before commit and after commit before reply" {
                 assert child.read_stdout_within(mut signal, 5000000000)? == 1
                 assert signal.to_str()? == "!"
                 assert child.try_wait()?.is_none()
-                if phase == "before" {
+                if phase.ends_with("before") {
                     assert (try inspect(path)).err() == .Some(.Busy)
                     assert try {
                         let _ = transact(path, retry)?
@@ -72,6 +75,19 @@ test "terminate a locked writer before commit and after commit before reply" {
                 assert child.wait_within(5000000000)? == .Some(.Signal(9))
             }
             let recovered = inspect(path)?
+            if pair {
+                if phase == "pair-before" {
+                    assert recovered == (Owner { account: "00000000000000000000000000000001" })
+                } else {
+                    assert recovered.inbox == [1, 2] && recovered.receipts.len() == 2
+                }
+                assert receive_selected(path, APPROVED)?
+                let final = inspect(path)?
+                assert final.inbox == [1, 2] && final.receipts.len() == 2 && final.generation == 4
+                assert final.drafts[0].note.text == "pond" && final.drafts[1].note.text == "willow"
+                if phase == "pair-after" { assert final == recovered }
+                continue
+            }
             assert recovered.drafts.len() == 1
             assert recovered.drafts[0].note == fixture()
             assert recovered.drafts[0].history == [plain("")]

@@ -287,7 +287,9 @@ receipts and external references stay local.
 
 Circulation owns transport of the approved example. Marrow owns local
 conflicts. A fresh receiver uses the existing submission receipt for
-two reserved fixture requests. Replay after a local edit leaves that edit
+two reserved fixture requests. One writer lease covers fresh-state checks,
+both edits and both receipts. Reuse the same command recorder as capture
+so replay never needs a second journal format. Replay after a local edit leaves that edit
 in place. A stale competing edit cannot replace it. The requests
 only work for this approved pair in disposable stores. No
 general peer identity, import mapping or automatic conflict merge exists.
@@ -309,8 +311,8 @@ general peer identity, import mapping or automatic conflict merge exists.
   Next check competing edits during recovery and longer pasted documents.
   Failed saves must leave copyable text and the prior saved revision.
 * **Recovery.** Keep local receipts distinct from delivery acknowledgements.
-  Existing interruption drills cover the journal. Interrupted staging
-  and an interrupted two-note import still need manual inspection.
+  Interruption drills cover pad promotion and both selected notes across
+  commit. Inspect a proposal directory after interrupted staging.
 * **Tagging.** Keep live deployment on hold. Require a candidate-specific
   check of immediate input after keyboard replacement, cancellation and
   retry. Compare selected and stored IDs and path results, one draft and
