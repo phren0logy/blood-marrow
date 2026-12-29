@@ -8,14 +8,23 @@ for tested bounds. Desktop rollout remains on hold.
 ## Integrated disposable profiles · observed and sampled
 
 Linux x86-64, Blood 0.0.26, source af52b94. Assume stable private paths,
-cooperating writers, invented data and fresh profiles. These additions
-have no bounded protocol proof yet.
+cooperating writers, invented data and fresh profiles.
+
+**Proved within the model.** At 1d7d27a the [Inbox proof](marrow/order_protocol_tests.blood)
+exhausts 48 states and 1,872 edges. Two submitted rows each permit one
+revision-zero edit. Moves and removals use revisions 0 or 1 and order
+tokens 2 through 4. Conformance checks response, ordering, retained
+history and receipts, including JSON replay from each shortest prefix.
+SQLite, larger histories, polling and other protocols fall outside this bound.
 
 * [Storage exhaustion](marrow/exhaustion_tests.blood) exercises SQLite
   under SimFs quotas with seeds 17 and 23. Failed saves preserve the
   capture and replay yields one row. No physical power cut was tested.
 * [Inbox](desktop/inbox_tests.blood) checks selection by ID through a new
-  arrival, reorder and confirmed removal. [Conflict rescue](marrow/session.blood)
+  arrival, reorder and confirmed removal. One integrated run at 47ca139
+  failed without phase details. The diagnostic rerun and five fresh
+  profiles passed with a development editor and optimized CLI. The
+  original failure remains inconclusive. [Conflict rescue](marrow/session.blood)
   needs a free pad. No measured polling cost or real rescue chord trial.
   [Caret](desktop/caret.blood) tests cover layout, not a candidate popup.
 * [Private launcher](desktop/seat_tests.blood) uses a real isolated Sway
