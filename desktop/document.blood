@@ -116,13 +116,13 @@ priv fn retry_tags(p: Page) -> bool {
 }
 
 priv fn confirmation(p: Page, mut v: ui.View<u8>) {
-    masthead(p.look, mut v, "SUBMITTED", "")
+    masthead(p.look, mut v, "SAVED LOCALLY", "")
     v.col("confirmation", ui.Box { h: .Fill, gap: 12.0, justify: .Center }) { mut v =>
-        v.text("status", p.status, v.style(mono(p.look.accent, 13.0)))
         v.text("title", marrow.note_title(p.doc.text()), v.style(ui.Style { color: .Some(p.look.ink), font: ui.Font.sized(22.0, ui.FACE_SEMIBOLD) }))
         if p.tagging is .Some(state) && tag_detail(state) is .Some(detail) {
-            v.text("membership", detail, v.style(heading_style(p.look)))
+            v.text("membership", detail, v.style(mono(p.look.accent, 13.0)))
         }
+        v.text("status", p.status, v.style(heading_style(p.look)))
     }
     let compact = v.width() < 360.0
     v.row("bar", ui.Box { justify: .SpaceBetween }) { mut v =>

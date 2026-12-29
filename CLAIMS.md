@@ -5,6 +5,19 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Local save confirmation · sampled
+
+On beefmarchy, Blood 0.0.26 built the change based on `6571442` with
+`--opt 1` (SHA-256 prefix `e6ca323f1d8b`). A private Sway capture at
+320 × 310 showed SAVED LOCALLY, the note title, the shared tag and the
+Inbox result in order. [Layout tests](desktop/editor_action_tests.blood)
+cover widths 320, 359, 360, 361, 400 and 760 at height 310.
+One [paired run](desktop/tagging_tests.blood) passed with Fibril CLI
+`e7c38516f310` and picker `30371c74ebb9`, including cancellation, stale
+selection, retry and concurrent changes. A missing profile on reopen
+produced the expected phase on stderr and empty stdout. This controlled
+failure does not identify the cause of earlier intermittent I/O errors.
+
 ## Changes while the picker is open · observed
 
 On beefmarchy with Blood 0.0.26, the [private Sway test](desktop/tagging_tests.blood)

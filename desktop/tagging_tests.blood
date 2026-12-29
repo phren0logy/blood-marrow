@@ -59,7 +59,7 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
     let repeated = trace is .Repeated
     let suffix = match trace { .Single => "single", .Repeated => "repeated", .Edited => "edited", .Archived => "archived",
         .Resume => "resume", .Delayed => "delayed", .Compose { .. } => "ime-$trial" }
-    std.sys.Stdio.eprintln("picker trial $suffix")
+    std.sys.Stdio.eprintln("picker trial $suffix / launch: catalogue")
     let store = "$dir/catalogue-$suffix"
     std.sys.Fs.make_dir_all(store)?
     let _ = std.sys.Process.run(isolated(tool, dir, display, ["--init", store.clone()]))?
@@ -71,6 +71,7 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
     if !seed.ends_with("rev $seeded\n") { return false }
     let profile = "$dir/profile-$suffix"
     let init = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "init"]))?
+    std.sys.Stdio.eprintln("picker launch: prior window")
     let prior = launch_child(isolated("/usr/bin/foot", dir, display, ["-d", "error", "-a", "marrowlabprior", binary.clone(), "control"]))?
     defer std.sys.IoChild.abort(move prior)
     if !mapped(dir, display, ipc, "marrowlabprior")? { return false }
@@ -84,6 +85,7 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
         std.sys.write_text("$config/fibril.json", std.json.encode(Picker { api: endpoint.clone(), binary: picker.clone(), store: store.clone() }))?
         args = []
     }
+    std.sys.Stdio.eprintln("picker launch: editor")
     let app = launch_child(isolated(binary, dir, display, move args))?
     defer std.sys.IoChild.abort(move app)
     if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
@@ -92,12 +94,14 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
     if repeated { submit.push("-k"); submit.push("Return") }
     submit.push("-m")
     submit.push("ctrl")
+    std.sys.Stdio.eprintln("picker launch: submit and map")
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, move submit))?
     if !mapped(dir, display, ipc, "fibrilpicker")? { return false }
     let saved = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "draft", "1"]))?
     if !saved.stdout.contains("tile samples") { return false }
     if trace is .Edited || trace is .Archived {
         // The picker has mapped. A different writer must still be able to commit.
+        std.sys.Stdio.eprintln("picker selection: concurrent change")
         if !expect_line(mut app, "\"id\":1}\n")? { return false }
         let list = marrow.inbox(profile) ?? { return false }
         let index = list.locate(1) ?? { return false }
@@ -110,9 +114,9 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
         let account = field.as_str() ?? { return false }
         let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display,
             ["-M", "ctrl", "k", "-m", "ctrl", "kitchen/b", "-k", "Down", "-M", "ctrl", "-k", "Return", "-m", "ctrl"]))?
+        std.sys.Stdio.eprintln("picker return: changed note")
         let reply = ""
         hotplug_line(mut app, mut reply)?
-        std.sys.Stdio.eprintln("after $suffix: $reply")
         if reply != "Shared tag added. Check note in Notes.\n" { return false }
         let result = std.json.decode<Response>(assignment(tool, dir, display, store, account)?) ?? { return false }
         if result.code != "ok" || result.revision != 5 || result.objects.len() != 1 ||
@@ -203,6 +207,7 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
         .Compose { outcome: .CancelThenDown, .. } => ("cafe", 7u64),
         _ => ("kitchen/b", 6u64),
     }
+    std.sys.Stdio.eprintln("picker return: verify catalogue and note")
     let found = catalogue(tool, dir, display, store, "find $tag\nquit\n")?
     let status = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "status"]))?
     let after = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "draft", "1"]))?
@@ -219,6 +224,7 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
         return false
     }
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Escape"]))?
+    std.sys.Stdio.eprintln("picker return: close and restore focus")
     if app.wait_within(5000000000)? != .Some(.Code(0)) { std.sys.Stdio.eprintln("editor close failed"); return false }
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["back", "-k", "Return"]))?
     if prior.wait_within(5000000000)? != .Some(.Code(0)) { std.sys.Stdio.eprintln("Foot return failed"); return false }
@@ -233,11 +239,25 @@ priv fn only_tagged_edited(profile: str) -> bool needs { std.sys.Fs } {
         list.excerpt(list.locate(2) ?? 99) == .Some("new arrival")
 }
 
+test "failed picker reopen reports only the phase" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-phase")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        provide { std.sys.Stdio.Capture } {
+            assert !reopen_tagged(dir.path(), "no-display", dir.join("private-note")?)?
+            assert std.sys.Stdio.Capture.stderr_text()? == "picker reopen: second arrival\n"
+            assert std.sys.Stdio.Capture.stdout_text()? == ""
+        }
+    }
+}
+
 // A newer arrival must not redirect Open note to the first row.
 priv fn reopen_tagged(dir: str, display: str, profile: str) -> bool
-    needs { std.sys.Process, std.sys.Clock, std.sys.Fs, std.sys.Random } fails { std.sys.IoError, std.sys.Nonzero } {
+    needs { std.sys.Process, std.sys.Clock, std.sys.Fs, std.sys.Random, std.sys.Stdio } fails { std.sys.IoError, std.sys.Nonzero } {
+    std.sys.Stdio.eprintln("picker reopen: second arrival")
     let .Some(other) = marrow.open_session(profile, false) else { return false }
     if !(other.sync("new arrival", .Submit) is .Saved { id: 2, .. }) { return false }
+    std.sys.Stdio.eprintln("picker reopen: edit original")
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-M","ctrl","o","-m","ctrl","-s","200"," revised"]))?
     for _ in 0..100 {
         if only_tagged_edited(profile) { return true }
@@ -247,20 +267,25 @@ priv fn reopen_tagged(dir: str, display: str, profile: str) -> bool
 }
 
 priv fn retry_picker(dir: str, display: str, ipc: str, tool: str, store: str, account: str, repeated: bool, mut app: std.sys.IoChild) -> bool
-    needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError, std.sys.Nonzero } {
+    needs { std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError, std.sys.Nonzero } {
+    std.sys.Stdio.eprintln("picker selection: cancel")
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Escape"]))?
+    std.sys.Stdio.eprintln("picker return: cancellation")
     if !expect_line(mut app, "Saved to Inbox. Tagging cancelled.\n")? { return false }
     let api = isolated(tool, dir, display, ["--api", store.clone()])
     let raw = query(api, r#"{"version":1,"op":"resolve_tag","name":"kitchen/b"}"#)?
     let target = std.json.decode<Resolution>(raw) ?? { return false }
     if target.code != "ok" || target.revision != 4 || target.tag.name != "kitchen/b" || target.tag.id.is_empty() { return false }
     for stale in [true, false] {
+        let attempt = if stale { "stale" } else { "fresh" }
+        std.sys.Stdio.eprintln("picker launch: $attempt retry")
         // Both cancellation and the rejected stale choice must leave this exact draft bare.
         let before = std.json.decode<Response>(assignment(tool, dir, display, store, account)?) ?? { return false }
         if before.code != "ok" || before.revision != (if stale { 4 } else { 5 }) ||
             before.objects.len() != 1 || !before.objects[0].tags.is_empty() { return false }
         let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [if repeated { "rr" } else { "r" }]))?
         if !mapped(dir, display, ipc, "fibrilpicker")? { return false }
+        std.sys.Stdio.eprintln("picker selection: $attempt")
         if stale {
             let changed = catalogue(tool, dir, display, store, "rename 4 kitchen/a revised\nquit\n")?
             if !changed.ends_with("rev 5\n") { return false }
@@ -272,6 +297,7 @@ priv fn retry_picker(dir: str, display: str, ipc: str, tool: str, store: str, ac
         confirm.push("-m")
         confirm.push("ctrl")
         let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, move confirm))?
+        std.sys.Stdio.eprintln("picker return: $attempt")
         let expected = if stale { "Saved to Inbox. Tags changed. Review again.\n" } else { "Saved to Inbox. Shared tag added.\n" }
         let reply = ""
         hotplug_line(mut app, mut reply)?

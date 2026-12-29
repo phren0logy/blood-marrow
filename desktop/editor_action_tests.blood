@@ -114,7 +114,7 @@ test "tag receipts accept only focused actions and never offer retry after attac
         let retry = bar.child("retry")
         let open = bar.child("open")
         let key = ui.Input.Key { key: .Char('o'), mods: ui.Mods { cmd: true } }
-        for width in [320.0f32, 400.0, 760.0] {
+        for width in [320.0f32, 359.0, 360.0, 361.0, 400.0, 760.0] {
             let scene = ui.Scene.new<u8>(width, 310.0)
             let p = page("River walk", .Capture)
             p.receipt = .Some(9)
@@ -126,7 +126,18 @@ test "tag receipts accept only focused actions and never offer retry after attac
                 editor_focus(mut p, mut scene, true)
                 assert redraw(mut p, mut scene, mut sh) == ui.ImeCursor.inactive()
                 assert scene.rect_of(ui.key("capture").child("body")).is_none()
+                let root = ui.key("capture")
+                assert scene.a11y.speak(root.child("header").child("heading")) == "SAVED LOCALLY, text"
+                let receipt = root.child("confirmation")
+                let title = scene.rect_of(receipt.child("title")) ?? { fail NotFound {} }
+                let status = scene.rect_of(receipt.child("status")) ?? { fail NotFound {} }
+                assert title.bottom() <= status.y
+                if state is .Attached(_) || state is .Review(_) {
+                    let tags = scene.rect_of(receipt.child("membership")) ?? { fail NotFound {} }
+                    assert title.bottom() <= tags.y && tags.bottom() <= status.y
+                }
                 let area = scene.rect_of(open) ?? { fail NotFound {} }
+                assert status.bottom() <= area.y
                 assert area.right() <= width && area.bottom() <= 310.0
                 assert editor_action(mut p, mut scene, key) == .Some(.Open)
                 assert editor_action(mut p, mut scene, .Activate { id: open }) == .Some(.Open)

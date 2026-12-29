@@ -129,6 +129,9 @@ Marrow checks the submission again on return. If it cannot confirm the
 same Inbox revision, it reports the outcome and hides retry and membership
 details. Check Notes before acting again. Never resubmit to repair a tag.
 
+The **Saved locally** screen shows the note title first, then any known
+shared tags and the Inbox result. Retrying tags keeps the same saved note.
+
 After a confirmed attachment the [optional lookup](../desktop/tagging.blood)
 has 500 ms. **Current tags unavailable** leaves the attachment confirmed.
 **No shared tags** means the snapshot was empty. Long lists or names with

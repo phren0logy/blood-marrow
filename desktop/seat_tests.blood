@@ -63,7 +63,10 @@ test "private editor checks 100 unpaced keyboard replacements" {
 @tag("desktop")
 @timeout(ms: 120000)
 test "private editor launches Fibril and retries only tags after cancellation and stale selection" {
-    provide { std.sys.Host } { assert exercise_seat(.Picker)? }
+    provide { std.sys.Host } {
+        std.sys.Stdio.eprintln("picker launch: private seat")
+        assert exercise_seat(.Picker)?
+    }
 }
 
 @target(os: "linux")
