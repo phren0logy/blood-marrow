@@ -1,0 +1,58 @@
+namespace marrow
+
+// Leave the acknowledged database readable but no room for journal growth.
+priv fn full_profile(path: str) -> Owner needs { std.sys.Fs, std.sim.Disk }
+    fails { bsqlite.Error, Rejection, std.sys.IoError } {
+    fixture_profile(path)?
+    let _ = transact(path, .Edit { base: .Capture(0), note: fixture() })?
+    let size = std.sys.Fs.read(path)?.len()
+    assert size > 0
+    std.sim.Disk.faults(std.sim.SimFsFaults { eio_at: 0, space: size })
+    inspect(path)?
+}
+
+test "full simulated disk refuses submission and restart preserves the acknowledged capture" {
+    provide { std.sim.SimDisk, std.sys.SimFs } {
+        let path = "/profile/marrow-lab.db"
+        let before = full_profile(path)?
+        let displayed = Buffer { version: .Capture(1), note: fixture() }
+        assert capture(before) == displayed
+        let submit = Command.Submit { request: 94, displayed: displayed.clone() }
+        assert try {
+            let _ = transact(path, submit)?
+            false
+        } catch { bsqlite.Error.Full => true, _ => ? }
+
+        std.sim.Disk.faults(std.sim.SimFsFaults { eio_at: 0, space: 0 })
+        std.sim.Disk.crash(17)
+        assert inspect(path)? == before
+        assert transact(path, submit)? == .Saved(1)
+        std.sim.Disk.crash(23)
+        assert transact(path, submit)? == .Saved(1)
+        assert inspect(path)? == Owner {
+            account: "00000000000000000000000000000001", generation: 2,
+            drafts: [Draft { note: fixture() }], inbox: [1],
+            receipts: [Receipt { request: 94, original: displayed, id: 1 }],
+        }
+    }
+}
+
+test "full simulated disk leaves new typing visible for a live retry" {
+    provide { std.sim.SimDisk, std.sys.SimFs, std.sys.Random.Fixed } {
+        let path = "/profile/marrow-lab.db"
+        let before = full_profile(path)?
+        let .Some(session) = open_session("/profile", false) else { assert false; return }
+        let typed = "new Δ\n[pond](draft:9)  "
+        assert session.sync(typed, .Escape) == .Failed
+        assert session.text() == typed
+        assert inspect(path)? == before
+
+        std.sim.Disk.faults(std.sim.SimFsFaults { eio_at: 0, space: 0 })
+        assert session.sync(typed, .Retry) == .Hidden
+        std.sim.Disk.crash(17)
+        assert inspect(path)? == Owner {
+            account: "00000000000000000000000000000001", generation: 2,
+            stash: Note { text: typed, ..fixture() },
+        }
+    }
+}
