@@ -294,7 +294,11 @@ conflicts. A fresh receiver uses the existing submission receipt for
 two reserved fixture requests. One writer lease covers fresh-state checks,
 both edits and both receipts. Reuse the same command recorder as capture
 so replay never needs a second journal format. Replay after a local edit leaves that edit
-in place. A stale competing edit cannot replace it. The requests
+in place. The disposable consumer reconstructs the invented sender
+locally to compare the two revision-one heads with their common base.
+Each side refuses the other edit against revision zero. The conflict
+remains for review. Only Circulation binds acceptance to the endpoints,
+run and digest before releasing bytes. The requests
 only work for this approved pair in disposable stores. No
 general peer identity, import mapping or automatic conflict merge exists.
 

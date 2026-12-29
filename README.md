@@ -164,11 +164,18 @@ blood build cli.transfer.main -o .marrow-lab/marrow-transfer
 .marrow-lab/marrow-transfer receive "$PWD/.marrow-lab/selected.json"
 ```
 
-Export refuses an existing file. Receive maps the pair to fresh local
-IDs 1 and 2. It reads the file twice with a local edit between reads,
-then checks that a competing edit requires
-review. Neither command opens a network connection or accepts an app
-profile. The payload remains in the disposable directory.
+Export refuses an existing file. After closing the export, the trial edits
+source draft 1 and checks that the old review cannot export the new revision.
+For an offline handoff, pass Circulation’s explicitly accepted output file
+to `receive`. Circulation checks sender, receiver, run and digest. The local
+command above checks only the fixed fixture and cannot verify acceptance.
+
+Receive reconstructs the invented source in a separate temporary journal
+and maps the pair to receiver IDs 1 and 2. It edits both copies of draft 1,
+reopens the journals and replays the file. Both divergent revisions must
+survive. The command reports that review is required and discards both
+stores. Neither later edit travels in the pair. No app profiles, network
+connections or grants are involved.
 
 ## Virtual power cuts
 

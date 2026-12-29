@@ -695,6 +695,26 @@ state. All 43 uncached tests, lint and CLI build passed. No clipboard
 persistence claim after closing the owner or interaction with external
 clipboard managers.
 
+## Offline release and divergent changes · observed locally
+
+Marrow tree `d367610f36c9eaf17c399816bd0d3508757b13a9`, CLI tree
+`401691f3ad291f39175a9d80132efb8245f28bc1`, Linux x86-64, Blood 0.0.26.
+For Circulation’s `offline-01` trial, the [exporter](marrow/transfer.blood)
+closed the 296-byte pair before editing source draft 1. The updated
+selection no longer matched the approval. The consumer ran once on
+Circulation’s released file. Byte comparison with the export passed
+before and after. The consumer reconstructed the invented sender locally.
+It reopened both journals, replayed the pair and refused both cross-edits
+against revision zero. Both distinct revision-one notes and their common
+history survived until temporary store disposal. The [native test](marrow/transfer_tests.blood)
+also checks that the reconstructed source equals the edited exporter and
+the receiver has just two notes, no active pad and an empty stash.
+
+The release decision belongs to Circulation. Identical bytes alone do
+not establish which caller accepted them. The later source edit was
+never transmitted. This covers a fixed lab pair and journal reopen,
+not general synchronization, automatic conflict resolution or grants.
+
 ## Paired receive interruption · observed locally
 
 CLI tree `6c2bd8a6204d698a8019a5fb39086c9890c60a7a`, Linux x86-64,

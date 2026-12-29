@@ -9,6 +9,13 @@ Use only Blood for implementation, dependencies, fixtures, tests, benchmarks,
 process drills and automation. Check the standard library and first-party
 packages first. Keep effects explicit and capability grants minimal.
 
+For each change and delegated task, first establish working behavior with
+real callers, failure cases and integration checks. Then simplify using
+the pinned Blood guidance, existing types, packages and ownership. Verify
+the behavior again. Optimize only measured costs using matched before and
+after workloads with unchanged coverage. Keep the simpler implementation
+when gains do not justify added complexity.
+
 Start projects and packages with `blood new`. Pin the workspace toolchain.
 Include its complete `share/skill` under `.agents/skills/blood/` with the
 upstream license and extend the generated AGENTS.md with these conventions.

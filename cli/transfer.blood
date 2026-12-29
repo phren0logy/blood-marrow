@@ -23,7 +23,7 @@ priv fn trial(file: str, export: bool) -> u8 needs { std.sys.Env, std.sys.Stdio,
         return 1
     }
     std.sys.Stdio.write_out(if export { "exported 2 selected drafts\n" }
-        else { "Trial passed. Imported 2 drafts into a temporary store and discarded it.\n" })?
+        else { "Trial passed. Draft 1 needs review. Both sides edited revision 0 independently. Replay preserved both edits. Temporary stores discarded.\n" })?
     0
 }
 
@@ -37,7 +37,7 @@ test "transfer trial reports disposal and keeps the selected file unchanged" {
             let original = std.sys.Fs.read_text(file)?
             std.sys.Stdio.Capture.clear_stdout()
             assert trial(file, false)? == 0
-            assert std.sys.Stdio.Capture.stdout_text()? == "Trial passed. Imported 2 drafts into a temporary store and discarded it.\n"
+            assert std.sys.Stdio.Capture.stdout_text()? == "Trial passed. Draft 1 needs review. Both sides edited revision 0 independently. Replay preserved both edits. Temporary stores discarded.\n"
             assert std.sys.Fs.read_text(file)? == original
             std.sys.Stdio.Capture.clear_stdout()
             std.sys.write_text(file, "$original\n")?
