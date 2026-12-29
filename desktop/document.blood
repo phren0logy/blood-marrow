@@ -12,7 +12,6 @@ priv struct Page {
     preedit: str = "",
     failed: bool = false,
     tagging: Option<TagState> = .None,
-    review: str = "",
 }
 
 priv fn page(text: str, surface: Surface) -> Page {
@@ -35,7 +34,7 @@ priv fn paint(p: Page, mut v: ui.View<u8>) {
             p.doc.rev(), true, ui.FieldSpec { h: .Fill, follow_caret: true })
         v.text("status", p.status, ui.StyleId.none())
         if !p.preedit.is_empty() { v.text("composition", p.preedit, ui.StyleId.none()) }
-        if !p.review.is_empty() { v.text("membership", p.review, ui.StyleId.none()) }
+        if p.tagging is .Some(.Review(names)) { v.text("membership", names, ui.StyleId.none()) }
         let help = match p.tagging {
             .None if p.surface is .Saved(_) => "Esc or Ctrl+Enter   Save and close",
             .None => "Ctrl+Enter   Send to Inbox      Esc   Keep for later",

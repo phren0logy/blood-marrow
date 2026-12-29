@@ -59,3 +59,51 @@ priv fn missing_fibril(dir: str, display: str, ipc: str, binary: str, cli: str, 
     after.stdout.trim() == r#"{"version":{"Inbox":{"id":1,"revision":1}},"note":{"text":"red kite\nΔ!","tags":[],"flagged":false},"history":[{"text":"red kite\nΔ","tags":[],"flagged":false}]}"# &&
         status.stdout.ends_with("\"note\":{\"text\":\"\",\"tags\":[],\"flagged\":false}},\"pad\":null,\"inbox\":[1]}\n")
 }
+
+@target(os: "linux")
+@tag("desktop")
+@timeout(ms: 120000)
+test "private conflict keeps the winning stash and copies the losing Markdown into a fresh pad" {
+    provide { std.sys.Host } { assert exercise_seat(.Conflict)? }
+}
+
+priv fn conflict_trial(dir: str, display: str, ipc: str, binary: str, cli: str) -> bool
+    needs { std.sys.Process, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Stdio }
+    fails { std.sys.IoError, std.sys.Nonzero } {
+    let profile = "$dir/conflict"
+    let _ = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "init"]))?
+    let text = "## Δ pond\n\n- café  \n- 🌾 [source](note.md)\n".repeat(256)
+    let .Some(writer) = marrow.open_session(profile, false) else { return false }
+    if writer.sync(text, .Flush) != .Current { return false }
+    let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--resident"]))?
+    defer std.sys.IoChild.abort(move app)
+    if !expect_line(mut app, "focused\n")? { return false }
+    if writer.sync("other writer", .Flush) != .Current { return false }
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["!"]))?
+    // Wait for the rejected edit before retrying. A failed window is
+    // read-only but still permits selecting and copying its visible text.
+    if !expect_line(mut app, "unresolved\n")? { return false }
+    let pangram = "pack my box with five dozen liquor jugs"
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display,
+        [pangram.clone(), "-M", "ctrl", "r", "-m", "ctrl"]))?
+    if !expect_line(mut app, "unresolved\n")? { return false }
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display,
+        [pangram.clone(), "-M", "ctrl", "a", "c", "-m", "ctrl"]))?
+    let pad = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--pad"]))?
+    defer std.sys.IoChild.abort(move pad)
+    let visible = false
+    for _ in 0..100 {
+        let tree = std.sys.Process.run(isolated("/usr/bin/swaymsg", dir, display, ["-s", "$dir/$ipc", "-r", "-t", "get_tree"]))?
+        if tree.stdout.contains("\"pid\": ${pad.pid().to_u64()},") { visible = true; break }
+        std.sys.Clock.sleep(std.time.millis(20))
+    }
+    if !visible { return false }
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display,
+        [pangram, "-M", "ctrl", "a", "v", "-m", "ctrl", "-k", "Escape"]))?
+    if pad.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+    let .Some(saved) = marrow.open_session(profile, true) else { return false }
+    let .Some(capture) = marrow.open_session(profile, false) else { return false }
+    let .Some(list) = marrow.inbox(profile) else { return false }
+    if saved.text() != "${text}!" { std.sys.Stdio.eprintln("pad bytes ${saved.text().len()}"); return false }
+    capture.text() == "other writer" && list.len() == 0 && app.try_wait()?.is_none()
+}

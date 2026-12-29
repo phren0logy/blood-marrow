@@ -94,7 +94,7 @@ test "picker burst keeps revision four until explicit IME reselection" {
 }
 
 @derive(Copy)
-priv enum Trial { Cold, Picker, Resident, Composition, PickerComposition, Inbox, Unavailable, Burst }
+priv enum Trial { Cold, Picker, Resident, Composition, PickerComposition, Inbox, Unavailable, Burst, Conflict }
 
 priv fn resident_trial(dir: str, display: str, ipc: str, binary: str, cli: str) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio }
@@ -169,6 +169,7 @@ priv fn exercise_seat(trial: Trial) -> bool
         let seat = launch_child(isolated("/usr/bin/wtype", dir, display, ["-s", "240000"]))?
         defer std.sys.IoChild.abort(move seat)
         if trial is .Inbox { return inbox_trial(dir, display, ipc, binary, cli)? }
+        if trial is .Conflict { return conflict_trial(dir, display, ipc, binary, cli)? }
         if trial is .Unavailable {
             for restore in [false, true] {
                 if !missing_fibril(dir, display, ipc, binary, cli, restore)? { return false }

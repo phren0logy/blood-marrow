@@ -270,6 +270,8 @@ pipe while hidden ends the process. Reloading checks the account and starts
 a fresh document with the current stash. Undo history ends at hide, so a
 later edit cannot undo another writer's work. This private pipe has one
 controller and does not register a system launcher or keyboard shortcut.
+An unresolved write reports `unresolved` to the controller. The visible
+buffer remains selectable for copying and the save can be retried.
 
 Keyboard enter marks readiness. A key sent before enter may never reach
 the client. Composition stays separate from the draft and blocks editor
@@ -308,7 +310,8 @@ general peer identity, import mapping or automatic conflict merge exists.
   Existing private-seat tests cover focus, retry, IME and multiline cuts.
   Arrow keys follow logical lines by grapheme column across short lines.
   A rejected blank submission still persists the visible deletion.
-  Next check competing edits during recovery and longer pasted documents.
+  The isolated recovery trial copies a losing buffer into a fresh pad
+  after a competing edit. Real desktop clipboard managers remain untested.
   Failed saves must leave copyable text and the prior saved revision.
 * **Recovery.** Keep local receipts distinct from delivery acknowledgements.
   Interruption drills cover pad promotion and both selected notes across
@@ -347,7 +350,8 @@ tags, path to the draft or access grant is part of registration.
 A single saved view owns the reference across retries. While that view
 is active, keyboard actions can close it or retry tagging. They cannot
 issue another local command. A missing picker reply triggers a get on
-the original reference. Show observed tag names for review and require
+the original reference. The Review state alone owns the displayed names.
+Show observed tag names for review and require
 a new action to launch again. Explicit stale registration discards only
 the rejected revision. Unknown registration retains the original revision.
 The picker process currently runs synchronously. Focus restoration relies

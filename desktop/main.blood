@@ -22,12 +22,9 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
             launch = false
             let frozen = target.clone()
             let state = pick(config, mut frozen, p.tagging ?? .Pending)
-            p.review = if state == .Review {
-                if frozen.observed.is_empty() { "No shared tags" } else { std.text.join(frozen.observed, ", ") }
-            } else { "" }
             binding = .Some(move frozen)
-            p.tagging = .Some(state)
             p.status = feedback(state)
+            p.tagging = .Some(move state)
             std.sys.Stdio.write_out("${p.status}\n")?
             scene.invalidate()
             continue
@@ -89,7 +86,11 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
             .Current => { p.failed = false; p.status = "Saved locally" },
             .Empty => { p.status = "Enter text before sending" },
             .TooLarge => { p.status = "Not saved   ·   Shorten the note or copy the text" },
-            .Failed => { p.failed = true; p.status = "Save unresolved   ·   Ctrl+R retry   ·   Ctrl+A then Ctrl+C copy" },
+            .Failed => {
+                p.failed = true
+                p.status = "Save unresolved   ·   Ctrl+R retry   ·   Ctrl+A then Ctrl+C copy"
+                if resident { std.sys.Stdio.write_out("unresolved\n")? }
+            },
             .Hidden => {
                 if !resident || quit { return 0 }
                 let _ = sh.set_ime_cursor(ui.ImeCursor.inactive())

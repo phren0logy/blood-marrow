@@ -11,11 +11,10 @@ priv struct Binding {
     draft: u64,
     revision: Option<u64> = .None,
     reference: Option<str> = .None,
-    observed: Vec<str> = [],
 }
 
-@derive(Eq, Copy)
-priv enum TagState { Pending, Attached, Cancelled, Failed, Stale, Review, Unknown }
+@derive(Eq)
+priv enum TagState { Pending, Attached, Cancelled, Failed, Stale, Review(str), Unknown }
 
 priv fn feedback(state: TagState) -> str {
     match state {
@@ -24,7 +23,7 @@ priv fn feedback(state: TagState) -> str {
         .Cancelled => "Saved to Inbox. Tagging cancelled.",
         .Failed => "Saved to Inbox. Tagging failed.",
         .Stale => "Saved to Inbox. Tags changed. Review again.",
-        .Review => "Saved to Inbox. Review current tags before retrying.",
+        .Review(_) => "Saved to Inbox. Review current tags before retrying.",
         .Unknown => "Saved to Inbox. Tag status unavailable.",
     }
 }
@@ -109,7 +108,7 @@ priv fn pick(config: Picker, mut binding: Binding, previous: TagState) -> TagSta
     let request = "{\"version\":1,\"op\":\"get\",\"id\":${std.json.encode(id)}}"
     let .Some(reply) = read_reply(config, request) else { return .Unknown }
     if reply.code != "ok" || reply.objects.len() != 1 || reply.objects[0].id != id || reply.objects[0].kind != "draft" { return .Unknown }
-    binding.observed.clear()
-    for tag in reply.objects[0].tags { binding.observed.push(tag.name.clone()) }
-    .Review
+    let names: Vec<str> = []
+    for tag in reply.objects[0].tags { names.push(tag.name.clone()) }
+    .Review(if names.is_empty() { "No shared tags" } else { std.text.join(names, ", ") })
 }

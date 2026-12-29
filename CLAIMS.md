@@ -436,6 +436,20 @@ the API get at revision 5. The intended seat assertion failed. Desktop
 tree `0e3c687397e2060de202aed027c13313df8858e2` removes the forced
 failure. No new Strix run or production instrumentation.
 
+## Competing capture and copy recovery · observed locally
+
+Desktop tree `dc0aa9fe8df4079485f7046cdf2f63207699fca6`, Linux
+x86-64, Blood 0.0.26. A [private Sway trial](desktop/recovery_tests.blood)
+opened 256 repeated Markdown sections, then another writer replaced
+the stash. The losing edit and explicit retry both reported unresolved.
+With the first window still open, copying its text into a separate pad
+and reopening preserved the exact Unicode, line breaks and final edit.
+The winning stash survived and Inbox remained empty. The missing-picker
+trial also passed with Fibril 90baa574 after removing duplicate review
+state. All 43 uncached tests, lint and CLI build passed. No clipboard
+persistence claim after closing the owner or interaction with external
+clipboard managers.
+
 ## Paired receive interruption · observed locally
 
 Marrow tree `4dd3238f1c0a0e7ebe164c4fd6a4ff76dff4886c`, Linux x86-64,
