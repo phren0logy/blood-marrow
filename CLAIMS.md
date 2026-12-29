@@ -21,8 +21,11 @@ memory filesystem and simulated events. It does not establish physical
 keyboard behavior or lift the Linux keyboard disconnect hold.
 
 The same revision was installed for private testing on beefmarchy,
-Strix, Mac and a physical iPhone. Both Linux launchers offer three
-actions. Each desktop command points to its application's executable.
+Strix, Mac and a physical iPhone. After cleanup each Linux host had
+one Marrow desktop entry with no separate task actions. LaunchServices
+and Spotlight each listed only Marrow.app on Mac. The physical iPhone
+listed only Marrow build 3. These are registration checks, not visual
+checks of launcher caches. Each desktop command points to its application's executable.
 CLI and badge checks used disposable profiles on each desktop.
 Strix passed the [editor workflow](workflow/main.blood). Mac passed
 Fibril registration and readback plus both Catalogue launch routes
