@@ -5,6 +5,30 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Changes while the picker is open · observed
+
+On beefmarchy with Blood 0.0.26, the [private Sway test](desktop/tagging_tests.blood)
+on the change based on `27db7c6` ran once successfully with an optimized
+Marrow build (`--opt 1`, SHA-256 prefix `1817304da1a4`), Fibril CLI
+`49c45748a9ce` and installed picker `64ef98ef615f` (Fibril `875d239`,
+identified by file change time and post-run hash). In separate profiles a second
+writer edited or archived ID 1 after the picker mapped. In each case
+Fibril returned one tag, kitchen/b, for the original account and key at
+catalogue revision 5. Full local backups taken after the outside change
+and after closing Marrow matched byte for byte. The old build reported
+“Saved to Inbox” after the edit. Both new results directed the user to Notes.
+The [return check](desktop/editor_batch.blood) is a snapshot. It cannot
+exclude later changes or make the two stores atomic.
+
+An earlier local run returned an unlocalized IoError. The installed
+picker changed during that trial. Its phase and exact pairing are unknown.
+The later instrumented edit assertion on the old Marrow build is separate.
+On Strix the prior
+`c86d73f` test with picker `3e3fb95035b3` failed under SCHED_IDLE with
+an unlocalized IoError and passed at nice 15 with unchanged binaries and
+timeouts. Neither failure establishes a cause. The new cases have only
+been observed locally. Desktop rollout remains on hold.
+
 ## Changed notes before picker launch · sampled
 
 On the desktop change based on `1064b84`, [dispatch](desktop/editor_batch.blood)

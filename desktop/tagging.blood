@@ -118,14 +118,6 @@ priv fn classify(output: std.sys.Output) -> TagState {
     }
 }
 
-priv fn finish_tagging(config: Picker, mut binding: Binding, mut p: Page)
-    needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
-    let state = pick(config, mut binding, p.tagging ?? .Pending)
-    p.status = feedback(state)
-    p.tagging = .Some(move state)
-    std.sys.Stdio.write_out("${p.status}\n")?
-}
-
 priv fn pick(config: Picker, mut binding: Binding, previous: TagState) -> TagState needs { std.sys.Process } {
     let .Some(id) = register(config, mut binding) else { return .Failed }
     if previous != .Unknown {

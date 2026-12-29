@@ -122,7 +122,12 @@ needs fresh review. Before launching the picker, Marrow checks the
 original submission against the current Inbox revision. If the note
 changed or left Inbox, review it in Notes. **Open note** reads the
 latest version if it is still in Inbox. Marrow does not lock the note
-while the picker is open. Never resubmit the local draft to repair a tag.
+while the picker is open. Fibril attaches to the saved ID and checks its
+own catalogue revision. An intervening edit or archive can therefore
+leave the shared tag attached without changing any local note bytes.
+Marrow checks the submission again on return. If it cannot confirm the
+same Inbox revision, it reports the outcome and hides retry and membership
+details. Check Notes before acting again. Never resubmit to repair a tag.
 
 After a confirmed attachment the [optional lookup](../desktop/tagging.blood)
 has 500 ms. **Current tags unavailable** leaves the attachment confirmed.
@@ -321,7 +326,7 @@ Append a filter to isolate a [picker trial](../desktop/tagging_tests.blood).
 
 | Filter | What to check |
 | --- | --- |
-| `-k "private editor launches"` | Cancel, reject a stale choice and retry tagging alone. After a newer arrival, open and edit only the tagged note. |
+| `-k "private editor launches"` | Cancel, reject a stale choice and retry tagging alone. After a newer arrival, open and edit only the tagged note. Separately edit or archive during selection and compare full backups across confirmation. |
 | `-k "resuming a picker"` | Confirm the exact cafe ID after navigating to cafeteria. |
 | `-k "delayed membership readback"` | Stall the optional lookup and verify the attachment through Fibril. |
 | `-k "active picker keyboard removal"` | Remove the keyboard during an active query without switching windows. |

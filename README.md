@@ -55,7 +55,8 @@ Neither compiler is needed to run it.
 Follow Blood's [setup steps](https://github.com/anomalyco/blood#get-started)
 and check `blood --version`. Use the newest official
 [release](https://github.com/anomalyco/blood/releases), including prereleases.
-On Linux use Clang 19 or newer. On macOS use Xcode Command Line Tools
+On Linux Blood itself supports Clang 16+, but its [desktop UI package](https://github.com/anomalyco/blood/blob/v0.0.26/pkg/ui/README.md)
+requires Clang 19 or newer. On macOS use Xcode Command Line Tools
 16.3 or newer.
 
 On Linux you can build Marrow for command-line use without installing
@@ -68,13 +69,13 @@ The first `blood` command downloads the packages Marrow uses. Stop if
 folder that Git ignores, because `marrow/` holds the source package.
 
 ```sh
-git clone https://github.com/phren0logy/blood-marrow.git
-cd blood-marrow
-blood pkg fetch
-git diff --exit-code HEAD -- package.lock
-blood pkg fetch --frozen
-umask 077
-mkdir -p .marrow-lab
+git clone https://github.com/phren0logy/blood-marrow.git &&
+cd blood-marrow &&
+blood pkg fetch &&
+git diff --exit-code HEAD -- package.lock &&
+blood pkg fetch --frozen &&
+umask 077 &&
+mkdir -p .marrow-lab &&
 blood build desktop.main --opt 1 -o "$PWD/.marrow-lab/marrow"
 ```
 
@@ -171,7 +172,9 @@ command line still takes an explicit profile.
 
 Shared tags are optional and need [Fibril](https://github.com/phren0logy/blood-fibril),
 a separate catalogue of tags. Once it is configured, Ctrl+Shift+Enter in
-Capture saves and opens its tag picker. Cancelling leaves the note in Inbox.
+Capture saves to Inbox and opens the tag picker. Cancelling keeps the note.
+If someone edits or archives it while you choose, the shared tag still
+belongs to that same note. Check Notes for its current text and location.
 Choose **Review tags** to try again or **Open note** to edit that same note
 without making a copy. Plain Ctrl+Enter saves locally. On Mac use
 Command+Shift+Return and Command+Return. The trusted, user-owned

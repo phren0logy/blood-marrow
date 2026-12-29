@@ -31,8 +31,22 @@ priv fn launch_tags(session: marrow.Session, mut p: Page, mut route: TagRoute)
         return
     }
     let frozen = target.clone()
-    finish_tagging(config, mut frozen, mut p)?
+    let state = pick(config, mut frozen, p.tagging ?? .Pending)
+    // Fibril tags the stable ID. Only the local receipt can go stale.
+    if session.submission_current(target.account, target.draft) {
+        p.status = feedback(state)
+        p.tagging = .Some(move state)
+    } else {
+        p.status = match state {
+            .Attached(_) => "Shared tag added. Check note in Notes.",
+            .Unknown | .Review(_) => "Tag unconfirmed. Check Notes and Fibril.",
+            .Cancelled => "Tagging cancelled. Check Notes.",
+            _ => "Tag not added. Check Notes.",
+        }
+        p.tagging = .None
+    }
     route.binding = .Some(move frozen)
+    std.sys.Stdio.write_out("${p.status}\n")?
 }
 
 priv fn submit_once(mut batch: EditorBatch, p: Page, mut route: TagRoute, clicked: bool, shift: bool) {

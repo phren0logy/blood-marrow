@@ -329,7 +329,7 @@ priv fn exercise_seat(trial: Trial) -> bool
             return true
         }
         if trial is .Picker {
-            for trace in [PickerTrace.Single, PickerTrace.Repeated] {
+            for trace in [PickerTrace.Single, PickerTrace.Repeated, PickerTrace.Edited, PickerTrace.Archived] {
                 if !test_picker(dir, display, ipc, binary, cli, trace)? { return false }
             }
             return true

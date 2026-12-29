@@ -32,7 +32,7 @@ priv fn query(cmd: std.sys.Command, input: str) -> str needs { std.sys.Process }
 priv enum Composition { Cancel, Commit, CancelThenDown }
 
 @derive(Copy)
-priv enum PickerTrace { Single, Repeated, Resume, Delayed, Compose { outcome: Composition, burst: bool } }
+priv enum PickerTrace { Single, Repeated, Edited, Archived, Resume, Delayed, Compose { outcome: Composition, burst: bool } }
 
 @target(os: "linux")
 @tag("desktop")
@@ -57,7 +57,9 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
     }
     let .Some(picker) = std.sys.Env.var("MARROW_PICKER") else { return false }
     let repeated = trace is .Repeated
-    let suffix = match trace { .Single => "single", .Repeated => "repeated", .Resume => "resume", .Delayed => "delayed", .Compose { .. } => "ime-$trial" }
+    let suffix = match trace { .Single => "single", .Repeated => "repeated", .Edited => "edited", .Archived => "archived",
+        .Resume => "resume", .Delayed => "delayed", .Compose { .. } => "ime-$trial" }
+    std.sys.Stdio.eprintln("picker trial $suffix")
     let store = "$dir/catalogue-$suffix"
     std.sys.Fs.make_dir_all(store)?
     let _ = std.sys.Process.run(isolated(tool, dir, display, ["--init", store.clone()]))?
@@ -94,6 +96,37 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
     if !mapped(dir, display, ipc, "fibrilpicker")? { return false }
     let saved = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "draft", "1"]))?
     if !saved.stdout.contains("tile samples") { return false }
+    if trace is .Edited || trace is .Archived {
+        // The picker has mapped. A different writer must still be able to commit.
+        if !expect_line(mut app, "\"id\":1}\n")? { return false }
+        let list = marrow.inbox(profile) ?? { return false }
+        let index = list.locate(1) ?? { return false }
+        if trace is .Edited {
+            let writer = list.open(index) ?? { return false }
+            if writer.sync("outside edit", .Flush) != .Current { return false }
+        } else if !list.change(index, .Archive) { return false }
+        let _ = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "backup", "$dir/$suffix-before.json"]))?
+        let field = std.json.Cursor.new(init.stdout).field("account") ?? { return false }
+        let account = field.as_str() ?? { return false }
+        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display,
+            ["-M", "ctrl", "k", "-m", "ctrl", "kitchen/b", "-k", "Down", "-M", "ctrl", "-k", "Return", "-m", "ctrl"]))?
+        let reply = ""
+        hotplug_line(mut app, mut reply)?
+        std.sys.Stdio.eprintln("after $suffix: $reply")
+        if reply != "Shared tag added. Check note in Notes.\n" { return false }
+        let result = std.json.decode<Response>(assignment(tool, dir, display, store, account)?) ?? { return false }
+        if result.code != "ok" || result.revision != 5 || result.objects.len() != 1 ||
+            result.objects[0].tags.len() != 1 || result.objects[0].tags[0].name != "kitchen/b" { return false }
+        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Escape"]))?
+        if app.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+        let _ = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "backup", "$dir/$suffix-after.json"]))?
+        let current = marrow.inbox(profile) ?? { return false }
+        let before = std.sys.Fs.read_text("$dir/$suffix-before.json") ?? { return false }
+        let after = std.sys.Fs.read_text("$dir/$suffix-after.json") ?? { return false }
+        if before != after { return false }
+        if trace is .Edited { return current.len() == 1 && current.excerpt(0) == .Some("outside edit") }
+        return current.len() == 0 && current.show(.Archive) && current.len() == 1 && current.locate(1) == .Some(0)
+    }
     if trace is .Resume || trace is .Delayed {
         let account = std.json.Cursor.new(init.stdout).field("account") ?? { std.sys.Stdio.eprintln("missing profile account"); return false }
         let api = isolated(tool, dir, display, ["--api", store.clone()])

@@ -88,12 +88,19 @@ test "picker success paints only fresh membership and survives a stalled lookup"
         let scene = ui.Scene.new<u8>(560.0, 340.0)
         let sh = ui.Window.headless(.Dark)
         defer sh.close()
-        let binding = Binding { account: "fixture", draft: 1, reference: .Some("draft1") }
+        let root = dir.join("profile")?
+        std.sys.Fs.make_dir_all(root)?
+        assert marrow.create_profile(root)
+        let session = marrow.open_session(root, false) ?? { fail NotFound {} }
+        let .Saved { account, id } = session.sync("tile samples", .Submit) else { assert false; return }
+        record_receipt(mut p, id)
         for mode in ["normal", "invalid", "empty", "slow"] {
             let config = Picker { api: binary.clone(), binary: binary.clone(), store: mode.clone() }
+            let route = TagRoute { required: .None, optional: .None, active: .Some(config),
+                binding: .Some(Binding { account: account.clone(), draft: id, reference: .Some("draft1") }), launch: true }
             let start = std.sys.Clock.now()
             provide { std.sys.Stdio.Capture } {
-                finish_tagging(config, mut binding, mut p)?
+                launch_tags(session, mut p, mut route)?
                 assert std.sys.Stdio.Capture.stdout_text()? == "Saved to Inbox. Shared tag added.\n"
             }
             assert std.sys.Clock.now() - start < 2500000000

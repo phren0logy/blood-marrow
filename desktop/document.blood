@@ -116,7 +116,7 @@ priv fn retry_tags(p: Page) -> bool {
 }
 
 priv fn confirmation(p: Page, mut v: ui.View<u8>) {
-    masthead(p.look, mut v, "INBOX", "")
+    masthead(p.look, mut v, "SUBMITTED", "")
     v.col("confirmation", ui.Box { h: .Fill, gap: 12.0, justify: .Center }) { mut v =>
         v.text("status", p.status, v.style(mono(p.look.accent, 13.0)))
         v.text("title", marrow.note_title(p.doc.text()), v.style(ui.Style { color: .Some(p.look.ink), font: ui.Font.sized(22.0, ui.FACE_SEMIBOLD) }))
