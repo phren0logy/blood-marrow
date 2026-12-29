@@ -230,8 +230,15 @@ view. Normal capture works without either Fibril binary.
 
 After keyboard focus loss, resume with Ctrl+K and select again.
 For the eight focused keyboard replacement cases use
-`-k "private replacement loss"`. With the [diagnostic build](https://github.com/phren0logy/blood-fibril/blob/9701c9fe6481f1327f9c7f66870e31e673ff29de/lab/README.md#picker-confirmation-probe)
-check for eight confirmation rows in the output. Use invented data only.
+`-k "private replacement loss"`. Set `MARROW_REQUIRE_TRACE=1` with the
+[diagnostic build](https://github.com/phren0logy/blood-fibril/blob/9701c9fe6481f1327f9c7f66870e31e673ff29de/lab/README.md#picker-confirmation-probe)
+to require one matching confirmation per profile. Use invented data only.
+The fixture counts a first press before keyboard focus separately and
+requires cancellation, unchanged membership and a successful tagging
+retry. It repeats that case with a new profile, up to three attempts in
+total. An intact, focused confirmation must attach immediately.
+Use `-k "private editor launches"` for the stale cases alone and
+`-k "private editor checks"` for the 100 unpaced replacements.
 The same shortened query can mean a dropped letter or an intentional
 choice. Check the displayed target before applying it. Live desktop
 rollout remains on hold.
@@ -249,6 +256,8 @@ outside the checkout. Without them the composition trial reports an
 inactive input method. Dead keys and the headless tests work independently.
 
 The picker tests run both a single typing burst and a paced query.
+After testing a disarmed confirmation, they append x and select a
+different target so a delayed write of the earlier choice fails readback.
 They check the private Sway server trace for delivery of marked text
 before testing Ctrl+Enter. This requires Wayland server debug logging in
 the standard text format. The temporary trace is deleted with the seat.

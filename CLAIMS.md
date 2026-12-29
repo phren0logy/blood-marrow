@@ -436,7 +436,36 @@ the API get at revision 5. The intended seat assertion failed. Desktop
 tree `0e3c687397e2060de202aed027c13313df8858e2` removes the forced
 failure. No new Strix run or production instrumentation.
 
-## Queued activation and Ctrl+Enter · sampled candidate
+## Focused delivery and distinct IME targets · sampled, rollout blocked
+
+Marrow desktop tree `9697ed9657ebc74cadcea0f7b3821daa64d031ce`,
+Fibril `9701c9f`, Blood 0.0.26, Linux x86-64, private Sway. The
+[replacement fixture](desktop/tagging_tests.blood) assumes the tested
+wtype keymap and Sway server log format. It checks outgoing key presses
+and Ctrl state after enter, plus pre-blur keys and leave for scratchpad
+cases. This establishes compositor forwarding, not application processing.
+The intact cases require immediate attachment and the tag ID resolved
+before launch. Cancellation after focused confirmation fails. A first
+press sent before enter must cancel safely and is inconclusive for
+delivery. Missing evidence cannot count as a focused pass.
+
+Eight focused cases passed on each build. The ordinary run had two
+additional pre-focus cancellations, the diagnostic run one. All three
+preserved revision 4 and retried only tagging. Each new focused attempt
+used a fresh profile. All nine required diagnostic confirmations matched
+the query and both IDs. Both ordinary stale traces passed. The revised
+100-replacement test has not been rerun. The coordinator separately
+reported wrong assignments after a margin click on this picker revision.
+Keyboard-only checks cannot clear that blocker.
+
+The [IME fixture](desktop/ime_tests.blood) now seeds four tags and
+requires revision 6 before reselection. After the disarmed chords it
+types x and requires only cafex or cafe仮名x at revision 7. A late
+attachment of cafe or cafe仮名 cannot satisfy that result. Twenty paced
+and twenty burst cases passed, half cancel and half commit in each.
+This does not test queued confirmation immediately on composition exit.
+
+## Queued activation and Ctrl+Enter · historical sample
 
 Marrow desktop tree `17912ea5b387e840fd8469f4a99ddef694adfc9a`,
 Fibril `9701c9fe6481f1327f9c7f66870e31e673ff29de`, Blood 0.0.26,
@@ -447,7 +476,7 @@ exercises mounting and focusing the field before routing queued text.
 
 With the same command, SDK and Marrow sources as the failure below,
 all five concurrent tests passed. The unmodified picker passed 100
-unrestricted replacements including both stale retries, eight focused
+unrestricted replacements, both stale retries, eight focused
 cases, 20 paced and 20 burst IME profiles and missing-tool recovery.
 No added waits before input. The focused [fixture](desktop/tagging_tests.blood)
 requires Ctrl+K, afé/Δ, Down, plain Return and Escape to leave the
@@ -457,7 +486,10 @@ Explicit Ctrl+Enter permits intentional afé/Δ. A second focused run
 with the probe matched all eight queries, object and tag IDs to
 revision 5 readback. Each retained one unchanged coffee draft and
 returned focus to Foot. The two-CLI workflow, 43 uncached headless
-tests, lint and CLI build passed.
+tests, lint and CLI build passed. Of 50 activated bursts, 48 attached
+immediately and two cancelled before retry (iterations 1 and 95).
+All 50 inactive bursts cancelled. The old fixture did not retain focus
+evidence for successes, so delivery on those two cancellations is unknown.
 
 The results cover these schedules. They do not establish physical
 keyboard behavior, the origin of the historical Strix mismatch or

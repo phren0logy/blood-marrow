@@ -54,6 +54,13 @@ test "100 private Wayland launches and scratchpad reveals retain Unicode and ret
 @target(os: "linux")
 @tag("desktop")
 @timeout(ms: 160000)
+test "private editor checks 100 unpaced keyboard replacements" {
+    provide { std.sys.Host } { assert exercise_seat(.Replacements)? }
+}
+
+@target(os: "linux")
+@tag("desktop")
+@timeout(ms: 120000)
 test "private editor launches Fibril and retries only tags after cancellation and stale selection" {
     provide { std.sys.Host } { assert exercise_seat(.Picker)? }
 }
@@ -89,12 +96,12 @@ test "missing Fibril preserves a native capture across restart and retries only 
 @target(os: "linux")
 @tag("desktop")
 @timeout(ms: 180000)
-test "picker burst keeps revision four until explicit IME reselection" {
+test "picker burst keeps the draft untagged until explicit IME reselection" {
     provide { std.sys.Host } { assert exercise_seat(.Burst)? }
 }
 
 @derive(Copy)
-priv enum Trial { Cold, Picker, Resident, Composition, PickerComposition, Inbox, Unavailable, Burst, Conflict, Loss }
+priv enum Trial { Cold, Picker, Replacements, Resident, Composition, PickerComposition, Inbox, Unavailable, Burst, Conflict, Loss }
 
 priv fn resident_trial(dir: str, display: str, ipc: str, binary: str, cli: str) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio }
@@ -147,7 +154,7 @@ priv fn exercise_seat(trial: Trial) -> bool
         let config = temp.join("config")?
         std.sys.write_text(config, "xwayland disable\nfocus_follows_mouse no\nfor_window [app_id=\"io.github.phren0logy.marrowlab\"] floating enable\n")?
         let composition = trial is .Burst || trial is .PickerComposition
-        let trace = composition || trial is .Picker || trial is .Loss
+        let trace = composition || trial is .Replacements || trial is .Loss
         let options = std.sys.SpawnOptions.piped()
         options.stderr = if trace { std.sys.Stream.File { path: "$dir/protocol.log" } } else { std.sys.Stream.Inherit }
         let sway = std.sys.spawn_io(isolated("/usr/bin/sway", dir, "", ["-c", config], trace), options)?
@@ -159,17 +166,28 @@ priv fn exercise_seat(trial: Trial) -> bool
         if trial is .Loss {
             let cases = [Loss.DroppedC, Loss.ActiveEmpty, Loss.Suffix, Loss.Empty, Loss.Blur, Loss.BlurSuffix, Loss.Intact, Loss.IntentionalSuffix]
             for i in 0..cases.len() {
-                if !hotplug_check(dir, display, ipc, binary, cli, i, cases[i]) { return false }
+                for attempt in 0..3 {
+                    let .Some(delivered) = hotplug_check(dir, display, ipc, binary, cli, i + attempt * cases.len(), cases[i]) else { return false }
+                    if delivered { break }
+                    if attempt == 2 { return false }
+                }
             }
             return true
         }
-        if trial is .Picker {
+        if trial is .Replacements {
+            let intact: u64 = 0
+            let inactive: u64 = 0
             for i in 0..100 {
-                if !hotplug_check(dir, display, ipc, binary, cli, i) {
+                let .Some(delivered) = hotplug_check(dir, display, ipc, binary, cli, i) else {
                     std.sys.Stdio.eprintln("hotplug failure $i")
                     return false
                 }
+                if delivered {
+                    if i % 2 == 1 { intact += 1 } else { inactive += 1 }
+                }
             }
+            std.sys.Stdio.eprintln("focused attachments $intact, inactive cancellations $inactive, before focus ${100 - intact - inactive}")
+            return intact > 0 && inactive > 0
         }
         // A headless seat initially lacks a keyboard. Attach one before
         // opening either window, without sending any priming keystroke.

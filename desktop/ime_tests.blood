@@ -180,14 +180,18 @@ test "burst cursor done before stale preedit is not a delivery acknowledgement" 
 }
 
 priv fn delivered(path: str, offset: u64, event: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    forwarded(protocol_since(path, offset)?, event)
+}
+
+priv fn protocol_since(path: str, offset: u64) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
     let fd = std.sys.Fs.open(path, .Read)?
     defer std.sys.Fs.close_quiet(move fd)
     let end = std.sys.Fs.stat_fd(fd)?.len
-    if end <= offset || end - offset > 1048576 { return false }
+    if end <= offset || end - offset > 1048576 { return "" }
     let bytes = std.sys.Fs.read_exact_at(fd, offset, end - offset)?
     let text = std.bytes.Bytes.new()
     text.push_bytes(bytes.view_of())
-    forwarded(text.to_str() ?? "", event)
+    text.to_str() ?? ""
 }
 
 priv fn compose_picker(dir: str, display: str, tool: str, store: str, commit: bool, burst: bool) -> bool
@@ -228,7 +232,7 @@ priv fn compose_picker(dir: str, display: str, tool: str, store: str, commit: bo
     }
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Return", "-k", "Down", "-M", "ctrl", "-k", "Return", "-k", "Return", "-m", "ctrl"]))?
     let pending = catalogue(tool, dir, display, store, "get 1\nquit\n")?
-    if !pending.ends_with(" 1 []\nrev 4\n") || !pending.contains("#1 draft marrow ") {
+    if !pending.ends_with(" 1 []\nrev 6\n") || !pending.contains("#1 draft marrow ") {
         std.sys.Stdio.eprintln("attachment during preedit: $pending")
         return false
     }
@@ -240,9 +244,14 @@ priv fn compose_picker(dir: str, display: str, tool: str, store: str, commit: bo
     if serial == 0 { return false }
     if !delivered(log, offset, if commit { ".commit_string(\"仮名\"" } else { ".preedit_string(\"\"" })? { return false }
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-M", "ctrl", "-k", "Return", "-k", "Return", "-m", "ctrl"]))?
+    // A late write of the old selection can race a catalogue read. Require
+    // a distinct final target reachable only after these rejected chords.
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["x"]))?
+    serial = ime_wait(fd, .Cursor, serial)?
+    if serial == 0 { return false }
     let cleared = catalogue(tool, dir, display, store, "get 1\nquit\n")?
     if cleared != pending { std.sys.Stdio.eprintln("attachment before reselection: $cleared"); return false }
-    std.sys.Stdio.eprintln("commit=$commit, untagged at revision 4 before reselection, IME serial $serial")
+    std.sys.Stdio.eprintln("commit=$commit, untagged at revision 6 before reselection, IME serial $serial")
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Down", "-M", "ctrl", "-k", "Return", "-m", "ctrl"]))?
     true
 }
