@@ -5,6 +5,36 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Patched keyboard loss with the real caller · observed privately
+
+The invariant is that losing the keyboard disarms the picker before
+another confirmation. Linux x86-64, Blood 0.0.26, Marrow eee7ad1 and
+Fibril ad04e85, default offline builds with Clang 23.1.5 (vectorization
+warning). Disposable locks used private host fe4cb85 with the
+[unreleased focus patch](https://github.com/anomalyco/blood/issues/11641#issuecomment-8184524988).
+The public pin is unchanged. A private Blood server drove two Wayland
+connections. [Marrow](desktop/tagging.blood) spawned the real picker.
+
+* Without loss, Ctrl+K, `afé/Δ`, Down and Ctrl+Enter saved only the
+  expected suffix ID at revision 5. Driver f09684c6 exited 101 after
+  Escape because it stopped answering display sync during teardown.
+  Clean control shutdown remains inconclusive.
+* Driver 085414f9 serviced teardown and ran only the remaining two cases.
+  After Ctrl+K it withdrew the keyboard once without leave and once
+  after leave, restored it, sent enter and deliberately omitted the
+  initial c. The same suffix and confirmation left catalogue bytes and
+  draft unchanged, no assignment at revision 4. The picker answered
+  pings 75 and 76. Fresh Ctrl+K, `café/Δ`, Down and Ctrl+Enter yielded
+  exactly the pre-resolved tag ID at revision 5 in each case. Each
+  profile retained one unchanged `caf` draft. Marrow received one leave
+  and one re-entry per case and exited cleanly on Escape. Driver exit 0.
+
+The private archive retains separate sources, logs, SHA-256 manifests
+and lock diffs. No stock two-client trial, physical hotplug, observed
+first-key loss, real compositor, internal focus counts or Mac coverage.
+Marrow's socket was idle during picker interaction. No claim of parent
+responsiveness or release readiness follows.
+
 ## Integrated disposable profiles · observed and sampled
 
 Linux x86-64, Blood 0.0.26, source af52b94. Assume stable private paths,
