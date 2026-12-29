@@ -1,0 +1,138 @@
+namespace marrow
+
+// A single sender offers two snapshots of one draft, in either order.
+// Each local copy may be edited once and moved to Trash. Redelivery
+// must preserve both the local edit and the decision to hide a copy.
+@derive(Copy, Eq, Hash)
+priv struct CopyState { source: u64, edited: bool = false, hidden: bool = false }
+
+@derive(Eq, Hash)
+priv struct Delivery { copies: Vec<CopyState> = [] }
+
+@derive(Copy, Eq, Show)
+priv enum DeliveryEvent { Receive(u64), Edit(u64), Trash(u64), Restart }
+
+@derive(Copy)
+priv struct DeliveryModel {}
+
+impl verify.Named<DeliveryEvent> for DeliveryModel {
+    fn action_name(_m: DeliveryModel, event: DeliveryEvent) -> str { std.text.show(event) }
+}
+
+impl verify.Model<Delivery, DeliveryEvent> for DeliveryModel {
+    fn init(_m: DeliveryModel, mut out: Vec<Delivery>) { out.push(Delivery {}) }
+
+    fn actions(_m: DeliveryModel, _s: Delivery, mut out: Vec<DeliveryEvent>) {
+        for i in 0..2 {
+            out.push(.Receive(i))
+            out.push(.Edit(i+1))
+            out.push(.Trash(i+1))
+        }
+        out.push(.Restart)
+    }
+
+    fn step(_m: DeliveryModel, s: Delivery, event: DeliveryEvent) -> Option<Delivery> {
+        let next = s.clone()
+        match event {
+            .Receive(source) => {
+                for item in s.copies { if item.source == source { return .Some(move next) } }
+                next.copies.push(CopyState { source })
+            },
+            .Edit(id) if id <= s.copies.len() && !s.copies[id-1].hidden => { next.copies[id-1].edited = true },
+            .Trash(id) if id <= s.copies.len() => { next.copies[id-1].hidden = true },
+            _ => {},
+        }
+        .Some(move next)
+    }
+}
+
+priv struct DeliveryTrial {
+    owner: Owner = Owner {},
+    log: Vec<str> = [],
+}
+
+priv const SENDER: str = "00000000000000000000000000000001"
+priv const RECEIVER: str = "00000000000000000000000000000002"
+
+impl verify.Sut<Delivery, DeliveryEvent> for DeliveryTrial {
+    fn reset(mut t: DeliveryTrial) { t = DeliveryTrial { owner: Owner { account: RECEIVER } } }
+
+    fn apply(mut t: DeliveryTrial, event: DeliveryEvent) fails { verify.Refused } {
+        let before = t.observe()
+        let count = before.copies.len()
+        let command: Command = match event {
+            .Restart => {
+                t.owner = Owner { account: RECEIVER }
+                for row in t.log { replay(mut t.owner, row) ?? { fail verify.Refused {} } }
+                return
+            },
+            .Receive(revision) => .Import(Selected {
+                account: SENDER, destination: RECEIVER, id: 7, revision, note: plain("source $revision"),
+            }),
+            .Edit(id) => .Edit { base: .Inbox { id, revision: 0 }, note: plain("local $id") },
+            .Trash(id) => .Arrange {
+                id, revision: if id <= count && before.copies[id-1].edited { 1 } else { 0 },
+                order: ordering(t.owner), action: .Remove,
+            },
+        }
+        let result = transition(mut t.owner, command) catch {
+            Rejection.ReusedRequest => {
+                if event is .Receive(source) {
+                    for item in before.copies { if item.source == source && item.hidden { return } }
+                }
+                fail verify.Refused {}
+            },
+            Rejection.Stale => {
+                match event {
+                    .Edit(id) if id > count || before.copies[id-1].hidden || before.copies[id-1].edited => { return },
+                    .Trash(id) if id > count || before.copies[id-1].hidden => { return },
+                    _ => { fail verify.Refused {} },
+                }
+            },
+            _ => { fail verify.Refused {} },
+        }
+        let (reply, changed) = result
+        if event is .Receive(source) {
+            for i in 0..count {
+                let item = before.copies[i]
+                if item.source != source { continue }
+                if item.hidden || changed || reply != .Saved(i+1) { fail verify.Refused {} }
+                return
+            }
+            if reply != .Saved(count+1) { fail verify.Refused {} }
+        }
+        if !changed { fail verify.Refused {} }
+        t.log.push(std.json.encode(command))
+    }
+
+    fn observe(t: DeliveryTrial) -> Delivery {
+        let state = Delivery {}
+        let expected = Owner { account: RECEIVER }
+        for i in 0..t.owner.imports.len() {
+            let id = i+1
+            let source = t.owner.imports[i].revision
+            let edited = !t.owner.drafts[i].history.is_empty()
+            let hidden = !t.owner.inbox.contains(id)
+            state.copies.push(CopyState { source, edited, hidden })
+            expected.imports.push(Imported { account: SENDER, source: 7, revision: source, local: id })
+            if hidden { expected.arrangements += 1 } else { expected.inbox.push(id) }
+            expected.drafts.push(if edited {
+                Draft { note: plain("local $id"), history: [plain("source $source")] }
+            } else { Draft { note: plain("source $source") } })
+        }
+        assert t.owner == expected
+        state
+    }
+}
+
+test "exhaust two source revisions across arrival orders local edits Trash and restart" {
+    let spec = verify.spec<DeliveryModel, Delivery, DeliveryEvent>(DeliveryModel {})
+    let found = spec.try_explore(verify.ExploreOptions {})
+    found.verdict.assert_proved()
+    assert found.space.is_exhausted()
+    // Empty, either single copy in four conditions, or either order of two.
+    assert found.space.states_len() == 1 + 2*4 + 2*4*4
+    assert found.space.generated_edges() == 287
+    let trial = DeliveryTrial {}
+    spec.try_conform(found.space, mut trial, verify.ConformOptions {}).assert_proved()
+}

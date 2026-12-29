@@ -16,9 +16,19 @@ and [how the Blood projects fit together](docs/blood-ecosystem.md).
 
 ## Try a disposable profile
 
-From a trusted checkout, use Blood 0.0.26 and Clang 16+. On the Clang 23
-line use 23.1.8 or newer, or select another compatible driver with
-`BLOOD_CC`. Blood warns about loop vectorization in 23.1.5.
+Marrow is written in Blood. Blood 0.0.26 uses Clang 16+ to build the
+native CLI and tests. Running the built CLI does not require Clang.
+The [desktop package](desktop/package.blood) also uses Blood's `ui`
+package, whose native C sources require Clang 19+ on Linux.
+On the Clang 23 line use 23.1.8 or newer, or select another compatible
+driver with `BLOOD_CC`. Blood warns that 23.1.5 can miscompile vectorized
+loops at `-O2` and `-O3`.
+
+For a quick check without Clang, run `blood check` and
+`blood test --engine vm marrow/owner_tests.blood` with the locked
+dependencies available. This runs eight owner tests. The larger Inbox
+proof exceeded the VM step budget here. Use native verification below
+for the complete headless suite and executable.
 
 On a cold cache, run `blood pkg fetch` first and stop if
 `git diff --exit-code HEAD -- package.lock` shows a change. Then verify the
