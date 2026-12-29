@@ -11,12 +11,12 @@ priv struct Badge {
 
 priv fn badge(profile: str) -> Badge needs { std.sys.Fs } {
     let .Some((count, unfinished)) = marrow.tray_state(profile) else {
-        return Badge { text: "M ?", tooltip: "Marrow unavailable", class: "unavailable" }
+        return Badge { text: "/// ?", tooltip: "Marrow unavailable", class: "unavailable" }
     }
     let mark = if unfinished { " ▪" } else { "" }
     let action = if unfinished { "Resume capture" } else { "Quick Capture" }
     Badge {
-        text: "M $count$mark",
+        text: "/// $count$mark",
         tooltip: "Left click   $action\nRight click   Inbox",
         class: if unfinished { "active" } else { "idle" },
     }

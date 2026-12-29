@@ -51,6 +51,12 @@ priv fn ios_steps(out: str, sdk: str, ui_path: str, device: bool) -> Vec<std.sys
     link.args.push("-o")
     link.args.push("$app/MarrowLab")
     steps.push(move link)
+    steps.push(tool("/usr/bin/xcrun", ["actool", "--platform", ios_sdk(device), "--target-device", "iphone",
+        "--minimum-deployment-target", "17.4", "--app-icon", "AppIcon", "--output-partial-info-plist",
+        "$out/icons.plist", "--compile", app.clone(), "icons/Assets.xcassets"]))
+    let merge = tool("/usr/libexec/PlistBuddy", ["-c", "Merge icons.plist", "MarrowLab.app/Info.plist"])
+    merge.cwd = out.clone()
+    steps.push(move merge)
     if device {
         steps.push(tool("/usr/bin/plutil", ["-replace", "CFBundleIdentifier", "-string",
             "io.github.phren0logy.MarrowLab.isolated", "$app/Info.plist"]))

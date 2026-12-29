@@ -10,9 +10,13 @@ drawer. The bar supplies its own font, colors and refresh timer. Left click
 reveals Quick Capture through the [resident launcher](../desktop/launcher.blood).
 Right click opens the Inbox.
 
-`M 3 ▪` means three Inbox drafts and unfinished Quick Capture text. The
+The text widget uses three slashes so it follows the bar font and color.
+Hosts that accept SVG can use the [symbolic mark](../icons/marrow-symbolic.svg).
+See [launcher icons](../icons/README.md) for Omarchy palette changes.
+
+`/// 3 ▪` means three Inbox drafts and unfinished Quick Capture text. The
 square disappears after submission. The count excludes the Scratchpad,
-Archive and Trash. `M ?` means the profile could not be read. The
+Archive and Trash. `/// ?` means the profile could not be read. The
 [profile query](../marrow/tray.blood) obtains both indicators in one replay.
 The [privacy test](../desktop/tray_tests.blood) compares the entire output
 before and after editing, submitting and archiving an invented note.

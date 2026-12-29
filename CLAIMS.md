@@ -5,6 +5,18 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Launcher artwork · sampled
+
+On the icon change after `f0687ed`, Blood 0.0.26, Omarchy rendered
+[five templates](icons/README.md) for 24 installed palettes. All 120
+outputs matched their substituted templates. The lowest foreground,
+accent and outline contrast ratios against the tile were 6.66, 3.14 and
+3.12 respectively, rounded to two decimals. These are color comparisons,
+excluding antialiasing and the surrounding launcher. The private
+[Waybar test](desktop/bar_tests.blood) passed once with the new badge and
+the installed test editor on beefmarchy. This does not establish cache
+refresh in a running launcher or appearance on an Apple home screen.
+
 ## Test installations · observed
 
 At `99f05f6`, Blood 0.0.26, both Linux hosts passed 128 uncached
