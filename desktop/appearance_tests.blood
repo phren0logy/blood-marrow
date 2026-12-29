@@ -1,0 +1,98 @@
+namespace desktop
+
+test "layout shortcuts persist per task and apply the displayed choice everywhere" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-look")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let a = Appearance { path: dir.join("layouts.json")?, palette: "" }
+        let look = Look {}
+        assert update_look(mut a, mut look, .Browse, 0)
+        assert look.mode == .Sonar
+        let cycle = ui.Input.Key { key: .Char('l'), mods: ui.Mods { cmd: true } }
+        assert layout_key(mut a, mut look, .Browse, cycle)
+        assert !update_look(mut a, mut look, .Browse, 1)
+        assert look.mode == .Press && !look.warning
+        assert layouts(a.path) == .Some(Layouts { browse: .Press })
+        let all = ui.Input.Key { key: .Char('l'), mods: ui.Mods { cmd: true, shift: true } }
+        assert layout_key(mut a, mut look, .Browse, all)
+        assert layouts(a.path) == .Some(Layouts { capture: .Press, browse: .Press })
+        assert choose(a, .Pad, .Press, false) == .Some(.Relay)
+        assert layouts(a.path) == .Some(Layouts { capture: .Press, browse: .Press, pad: .Relay })
+        std.sys.write_text(a.path, "broken")?
+        assert layout_key(mut a, mut look, .Edit, cycle)
+        assert look.warning && std.sys.Fs.read_text(a.path)? == "broken"
+    }
+}
+
+test "live palette keeps the selection and composition across incomplete theme replacements" {
+    provide { std.sys.MemFs, ui.WindowHost } {
+        let a = Appearance { path: "/layouts.json", palette: "/colors.toml" }
+        let p = page("café", .Saved(4))
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(560.0, 340.0)
+        p.selection = ui.doc.Selection { anchor: 1, caret: 5 }
+        p.preedit = "かな"
+        let rev = p.doc.rev()
+        let before = redraw(mut p, mut scene, mut sh)
+        let light = "background = \"#FFFCF0\"\nforeground = \"#100f0f\"\naccent = \"#205EA6\"\nselection = \"#CECDC3\"\n"
+        std.sys.write_text(a.palette, light)?
+        assert update_look(mut a, mut p.look, .Capture, 0)
+        assert p.look.bg == ui.Color.srgb(255, 252, 240, 1.0)
+        assert p.look.accent == ui.Color.srgb(32, 94, 166, 1.0)
+        assert redraw(mut p, mut scene, mut sh) == before
+        std.sys.write_text(a.palette, "accent = \"#ff0000\"")?
+        assert !update_look(mut a, mut p.look, .Capture, 500000000)
+        assert p.look.bg == ui.Color.srgb(255, 252, 240, 1.0)
+        assert palette(light.replace("#205EA6", "#ZZFFFF"), .Relay).is_none()
+        assert palette("$light$light", .Relay).is_none()
+        std.sys.write_text(a.palette, light.replace("#FFFCF0", "#080910").replace("#100f0f", "#ddf7ff"))?
+        assert update_look(mut a, mut p.look, .Capture, 1000000000)
+        for mode in [Layout.Relay, .Sonar, .Press] {
+            p.look.mode = mode
+            let cursor = redraw(mut p, mut scene, mut sh)
+            assert cursor.active == 1 && cursor.sel_start == 1 && cursor.sel_end == 4
+            assert p.focused && p.preedit == "かな" && p.doc.rev() == rev && p.doc.text() == "café"
+            assert scene.rect_of(ui.key("capture").child("composition")).is_some()
+            if mode == .Sonar {
+                let rail = ui.key("capture").child("position")
+                let ticks = ui.snapshot_rects(scene, [rail.child("tick0"), rail.child("tick31")])
+                assert ticks[0].rect.w > 0.0 && ticks[1].rect.x > ticks[0].rect.x
+                assert ticks[1].rect.right() <= 560.0 && ticks[1].rect.h == 12.0
+            }
+        }
+    }
+}
+
+@target(os: "linux")
+test "Omarchy follows a replaced theme directory and keeps the previous colors during the gap" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-colors")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let home = dir.path()
+        let current = "$home/omarchy/current"
+        std.sys.Fs.create_dir("$home/omarchy")?
+        std.sys.Fs.create_dir(current)?
+        let path = provide { std.sys.Env.Test } {
+            std.sys.Env.Test.set("HOME", home)
+            std.sys.Env.Test.set("XDG_STATE_HOME", home)
+            theme_path()
+        }
+        assert path == "$current/theme/colors.toml"
+        let a = Appearance { path: "$home/layouts.json", palette: path }
+        let look = Look {}
+        let source = "background = \"#1a1b26\"\nforeground = \"#c0caf5\"\naccent = \"#7aa2f7\"\nselection = \"#292e42\"\n"
+        std.sys.Fs.create_dir("$current/theme")?
+        std.sys.write_text(a.palette, source)?
+        assert update_look(mut a, mut look, .Browse, 0)
+        std.sys.Fs.rename("$current/theme", "$current/old")?
+        assert !update_look(mut a, mut look, .Browse, 500000000)
+        assert look.bg == ui.Color.srgb(26, 27, 38, 1.0)
+        std.sys.Fs.create_dir("$current/next")?
+        std.sys.write_text("$current/next/colors.toml", source.replace("#1a1b26", "#05182e"))?
+        std.sys.Fs.rename("$current/next", "$current/theme")?
+        assert !update_look(mut a, mut look, .Browse, 999999999)
+        assert update_look(mut a, mut look, .Browse, 1000000000)
+        assert look.mode == .Sonar && look.bg == ui.Color.srgb(5, 24, 46, 1.0)
+    }
+}

@@ -1,0 +1,125 @@
+namespace desktop
+
+@derive(Copy, Eq, std.Json)
+priv enum Layout { Relay, Sonar, Press }
+
+@derive(Copy, Eq)
+priv enum Task { Capture, Pad, Browse, Edit }
+
+@derive(Copy, Eq, std.Json)
+priv struct Layouts {
+    capture: Layout = .Relay,
+    pad: Layout = .Press,
+    browse: Layout = .Sonar,
+    edit: Layout = .Press,
+}
+
+priv fn Layouts.for_task(l: Layouts, task: Task) -> Layout {
+    match task { .Capture => l.capture, .Pad => l.pad, .Browse => l.browse, .Edit => l.edit }
+}
+
+priv fn task_for(surface: Surface) -> Task {
+    match surface { .Capture => .Capture, .Pad => .Pad, .Saved(_) => .Edit }
+}
+
+@derive(Eq)
+priv struct Look {
+    mode: Layout = .Relay,
+    bg: ui.Color = ui.Color.srgb(11, 12, 22, 1.0),
+    ink: ui.Color = ui.Color.srgb(221, 247, 255, 1.0),
+    accent: ui.Color = ui.Color.srgb(130, 251, 156, 1.0),
+    selection: ui.Color = ui.Color.srgb(31, 37, 58, 1.0),
+    warning: bool = false,
+}
+
+priv struct Appearance {
+    path: str,
+    palette: str,
+    next: u64 = 0,
+}
+
+priv fn theme_path() -> str needs { std.sys.Env, std.sys.Fs } {
+    if std.os.macos() { return "" }
+    let home = std.sys.Env.var("HOME") ?? { return "" }
+    let state = std.sys.Env.var("XDG_STATE_HOME") ?? "$home/.local/state"
+    let config = std.sys.Env.var("XDG_CONFIG_HOME") ?? "$home/.config"
+    if !state.starts_with("/") || !config.starts_with("/") { return "" }
+    let root = if std.sys.Fs.exists("$state/omarchy/current") ?? false { state } else { config }
+    "$root/omarchy/current/theme/colors.toml"
+}
+
+// Omarchy's flat, quoted #RRGGBB entries. A partial swap never mixes palettes.
+priv fn palette(text: str, mode: Layout) -> Option<Look> {
+    let look = Look { mode }
+    let seen = 0u8
+    for line in text.split("\n") {
+        let pair = line.split("=")
+        let slot = match pair[0].trim() {
+            "background" => 1u8, "foreground" => 2u8, "accent" => 4u8, "selection" => 8u8,
+            _ => { continue },
+        }
+        if pair.len() != 2 || seen & slot != 0 { return .None }
+        let value = pair[1].trim()
+        if value.len() != 9 || !value.starts_with("\"#") || !value.ends_with("\"") { return .None }
+        let rgb = std.text.from_hex(value[2..8]) ?? { return .None }
+        let color = ui.Color.srgb(rgb[0], rgb[1], rgb[2], 1.0)
+        match slot {
+            1 => look.bg = color, 2 => look.ink = color, 4 => look.accent = color, _ => look.selection = color,
+        }
+        seen = seen | slot
+    }
+    if seen != 15 || look.bg == look.ink { return .None }
+    .Some(move look)
+}
+
+priv fn layouts(path: str) -> Option<Layouts> needs { std.sys.Fs } {
+    if !(std.sys.Fs.exists(path) ?? { return .None }) { return .Some(Layouts {}) }
+    let bytes = std.sys.Fs.read_regular_bounded_nofollow(path, 1024) ?? { return .None }
+    .Some(std.json.decode<Layouts>(bytes.to_str() ?? { return .None }) ?? { return .None })
+}
+
+priv fn choose(a: Appearance, task: Task, current: Layout, all: bool) -> Option<Layout> needs { std.sys.Fs } {
+    let lock = (std.sys.Fs.try_lock_path("${a.path}.lock") ?? { return .None })?
+    defer std.sys.Fs.Lock.release(move lock)
+    let l = layouts(a.path)?
+    if all {
+        l = Layouts { capture: current, pad: current, browse: current, edit: current }
+    } else {
+        let next: Layout = match current { .Relay => .Sonar, .Sonar => .Press, .Press => .Relay }
+        match task { .Capture => l.capture = next, .Pad => l.pad = next, .Browse => l.browse = next, .Edit => l.edit = next }
+    }
+    std.sys.write_text(a.path, std.json.encode(l)) ?? { return .None }
+    if layouts(a.path) != .Some(l) { return .None }
+    .Some(l.for_task(task))
+}
+
+priv fn update_look(mut a: Appearance, mut look: Look, task: Task, now: u64) -> bool needs { std.sys.Fs } {
+    if now < a.next { return false }
+    a.next = now + 500000000
+    let mode = if layouts(a.path) is .Some(l) { l.for_task(task) } else { look.mode }
+    let changed = mode != look.mode
+    look.mode = mode
+    if a.palette.is_empty() { return changed }
+    let bytes = std.sys.Fs.read_regular_bounded(a.palette, 16384) ?? { return changed }
+    let next = palette(bytes.to_str() ?? { return changed }, mode) ?? { return changed }
+    next.warning = look.warning
+    if look == next { return changed }
+    look = move next
+    true
+}
+
+priv fn layout_hint(look: Look) -> str {
+    if look.warning { return "Layout not saved" }
+    let name = if look.mode == .Press { "Press   ·   " } else { "" }
+    "$name${modifier()}+L   Layout    +Shift   Use for all"
+}
+
+priv fn layout_key(mut a: Appearance, mut look: Look, task: Task, input: ui.Input) -> bool needs { std.sys.Fs } {
+    if input is .Key { key: .Char('l'), mods } && mods.cmd && !mods.opt {
+        let saved = choose(a, task, look.mode, mods.shift)
+        look.warning = saved.is_none()
+        if saved is .Some(mode) { look.mode = mode }
+        return true
+    }
+    false
+}

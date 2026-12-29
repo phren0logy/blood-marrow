@@ -5,6 +5,24 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Desktop layouts and Omarchy colors · observed on Linux
+
+Blood 0.0.26 on x86-64, based on db0ee5c. The
+[appearance tests](desktop/appearance_tests.blood) check per-task and
+shared choices, refusal to overwrite malformed settings, a directory
+swap with an absent intermediate path, and a 560 × 340 headless editor
+with a selected UTF-8 range and active preedit. The palette test uses
+synthetic timestamps and disposable files. It does not time a live
+Omarchy switch or establish contrast for arbitrary palettes.
+
+The [private Sway Inbox trial](desktop/inbox_tests.blood) passed five
+rounds with freshly built development binaries and privately mounted
+wgpu and Mesa. Each round cycled the browser and saved editor separately,
+checked exact draft history, applied Sonar to all tasks from Quick
+Capture and checked persisted choices and retained text. Sway reported
+missing swaybg. No live desktop, mobile host, tray integration, macOS
+shortcuts or external picker theme changes were tested here.
+
 ## Folder navigation and writing focus · observed at 3d97187
 
 Linux x86-64, stock Blood 0.0.26. The workflow passed 99 uncached

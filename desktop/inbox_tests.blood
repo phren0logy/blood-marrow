@@ -24,10 +24,18 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str, rou
     let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--inbox"]))?
     defer std.sys.IoChild.abort(move app)
     if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
-    let keys: Vec<str> = []
+    // Cycle Sonar to Press for browsing, then independently switch the
+    // saved editor to Relay. Neither shortcut may enter the draft.
+    let keys: Vec<str> = ["-M", "ctrl", "-k", "l", "-m", "ctrl"]
     for _ in 0..6 { keys.push("-k"); keys.push("Down") }
     keys.push("-k")
     keys.push("Return")
+    keys.push("-M")
+    keys.push("ctrl")
+    keys.push("-k")
+    keys.push("l")
+    keys.push("-m")
+    keys.push("ctrl")
     keys.push("Δ")
     keys.push("-M")
     keys.push("ctrl")
@@ -37,6 +45,7 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str, rou
     keys.push("ctrl")
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, move keys))?
     if app.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+    if layouts("$profile/layouts.json") != .Some(Layouts { browse: .Press, edit: .Relay }) { return false }
     let first = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "draft", "1"]))?
     if first.stdout.trim() != r#"{"version":{"Inbox":{"id":1,"revision":1}},"note":{"text":"note 1Δ","tags":[],"flagged":false},"history":[{"text":"note 1","tags":[],"flagged":false}]}"# {
         std.sys.Stdio.eprintln(first.stdout)
@@ -103,6 +112,7 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str, rou
     if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
     // wtype needs a Latin alphabet in its keymap for Ctrl+X and Ctrl+V.
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [
+        "-M", "ctrl", "-k", "l", "-M", "shift", "-k", "l", "-m", "shift", "-m", "ctrl",
         "-M", "ctrl", "j", "-m", "ctrl",
         "-k", "Return", "Δpack my box with five dozen liquor jugs", "-k", "Up", "-k", "Home", "-k", "Delete",
         "-k", "Down", "-M", "shift", "-k", "End", "-m", "shift",
@@ -110,6 +120,7 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str, rou
         "-M", "ctrl", "v", "-m", "ctrl", "-k", "Escape",
     ]))?
     if capture.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+    if layouts("$profile/layouts.json") != .Some(Layouts { capture: .Sonar, pad: .Sonar, edit: .Sonar }) { return false }
     let .Some(final) = marrow.open_session(profile, false) else { return false }
     if final.text() != "aterΔpack my box with five dozen liquor jugs\n" { std.sys.Stdio.eprintln(std.json.encode(final.text())); return false }
     // Delete the previous stash and submit whitespace, then continue

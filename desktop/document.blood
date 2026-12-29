@@ -7,6 +7,8 @@ priv enum Surface { Capture, Pad, Saved(u64) }
 priv enum SaveState { Current, TooLarge, Failed }
 
 priv struct Page {
+    look: Look = Look {},
+    opening_size: u64,
     doc: ui.doc.Document,
     surface: Surface,
     selection: ui.doc.Selection,
@@ -23,6 +25,7 @@ priv struct Page {
 priv fn page(text: str, surface: Surface) -> Page {
     Page {
         surface,
+        opening_size: text.len(),
         // Enter in the Inbox transfers the already focused window.
         focused: surface is .Saved(_),
         doc: ui.doc.Document.new(text.clone(), ui.doc.HistoryLimit {}),
@@ -32,34 +35,76 @@ priv fn page(text: str, surface: Surface) -> Page {
 
 priv fn modifier() -> str { if std.os.macos() { "Cmd" } else { "Ctrl" } }
 
-priv fn heading_style() -> ui.Style {
-    ui.Style { font: ui.Font { face: ui.FACE_SEMIBOLD, size_pt: 13.0 } }
+priv fn heading_style(look: Look) -> ui.Style {
+    ui.Style { color: .Some(look.ink), font: ui.Font { face: ui.FACE_SEMIBOLD, size_pt: 13.0 } }
 }
 
-priv fn hint_style() -> ui.Style {
-    ui.Style { color: .Some(ui.Theme.dark().muted), font: ui.Font { size_pt: 12.0 } }
+priv fn hint_style(look: Look) -> ui.Style {
+    ui.Style { color: .Some(ui.Color.mix_srgb(look.ink, look.bg, 0.22)), font: ui.Font { size_pt: 12.0 } }
+}
+
+// A relative location within this document, never an inferred link to another note.
+priv fn sonar_position(p: Page, mut v: ui.View<u8>) {
+    let mark = v.style(ui.Style { bg: .Some(p.look.accent) })
+    let tick = v.style(ui.Style { bg: .Some(ui.Color.mix_srgb(p.look.bg, p.look.ink, 0.32)) })
+    let size = std.num.max(1u64, p.doc.len())
+    let first = p.selection.start() * 31 / size
+    let last = p.selection.end() * 31 / size
+    v.row("position", ui.Box { gap: 3.0, align: .Center }) { mut v =>
+        for i in 0..32 {
+            let selected = first <= i && i <= last
+            let height = if selected { 12.0 } else if i % 4 == 0 { 7.0 } else { 3.0 }
+            v.rect("tick$i", ui.Box { h: .Fixed(height), style: if selected { mark } else { tick } })
+        }
+    }
 }
 
 priv fn paint(p: Page, mut v: ui.View<u8>) {
-    v.col("capture", ui.Box { h: .Fill, gap: 12.0 }.with_pad_all(16.0)) { mut v =>
+    let paper = v.style(ui.Style { bg: .Some(p.look.bg) })
+    v.col("capture", ui.Box { h: .Fill, gap: 12.0, style: paper }.with_pad_all(16.0)) { mut v =>
         let heading = match p.surface {
             .Capture => "Quick Capture",
             .Pad => "Scratchpad",
             .Saved(id) => "Inbox   /   Draft #$id",
         }
-        let strong = v.style(heading_style())
-        let muted = v.style(hint_style())
+        let strong = v.style(heading_style(p.look))
+        let muted = v.style(hint_style(p.look))
+        let accent = v.style(ui.Style { color: .Some(p.look.accent), font: ui.Font { face: ui.FACE_SEMIBOLD, size_pt: 13.0 } })
         let writing = p.writing && p.save == .Current && p.tagging.is_none()
-        if !writing { v.text("heading", "Marrow   /   $heading", strong) }
-        let font: Option<ui.Font> = if writing { .Some(ui.Font { size_pt: 15.0 }) } else { .None }
+        let press = p.look.mode == .Press
+        if !writing {
+            v.row("header", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+                match p.look.mode {
+                    .Relay => v.text("heading", "RELAY   /   $heading", accent),
+                    .Sonar => v.text("heading", "(( SONAR ))   $heading", accent),
+                    .Press => v.text("heading", heading, v.style(ui.Style { color: .Some(p.look.ink), font: ui.Font { face: ui.FACE_SEMIBOLD, size_pt: 20.0 } })),
+                }
+                if p.tagging.is_none() { v.text("layout", layout_hint(p.look), muted) }
+            }
+        }
+        let font: Option<ui.Font> = if writing { .Some(ui.Font { size_pt: 15.0 }) } else if press { .Some(ui.Font { size_pt: 14.0 }) } else { .None }
+        let field = v.style(ui.Style { color: .Some(p.look.ink), bg: .Some(if press { p.look.bg } else { ui.Color.mix_srgb(p.look.bg, p.look.ink, 0.045) }) })
+        if !writing && p.save == .Current && p.tagging.is_none() {
+            if p.look.mode == .Sonar { sonar_position(p, mut v) }
+            if press {
+                v.rect("rule", ui.Box { h: .Fixed(2.0), style: v.style(ui.Style { bg: .Some(p.look.ink) }) })
+            }
+        }
         v.platform_field_with_hint("body", "Draft text", "Write a note…", p.doc.text(), p.selection,
-            p.doc.rev(), true, ui.FieldSpec { h: .Fill, font })
+            p.doc.rev(), true, ui.FieldSpec { h: .Fill, font, style: field })
         let status = if writing { "$heading   /   ${p.status}      ${modifier()}+J   Exit focus" } else { p.status.clone() }
-        v.text("status", status, if p.save == .Current { muted } else { strong })
-        if !p.preedit.is_empty() { v.text("composition", p.preedit, ui.StyleId.none()) }
+        if !writing && press && p.save == .Current && p.tagging.is_none() {
+            v.row("proof", ui.Box { justify: .SpaceBetween }) { mut v =>
+                v.text("status", status, strong)
+                v.text("measure", "Opened  ${p.opening_size} B      Now  ${p.doc.len()} B", muted)
+            }
+        } else {
+            v.text("status", status, if p.save == .Current { muted } else { strong })
+        }
+        if !p.preedit.is_empty() { v.text("composition", p.preedit, strong) }
         if writing { return }
         if p.tagging is .Some(state) && tag_detail(state) is .Some(detail) {
-            v.text("membership", detail, ui.StyleId.none())
+            v.text("membership", detail, strong)
         }
         let submit = if std.os.macos() { "Cmd+Return" } else { "Ctrl+Enter" }
         let copy = "${modifier()}+A, ${modifier()}+C   Copy text"

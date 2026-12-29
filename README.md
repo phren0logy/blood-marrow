@@ -110,6 +110,8 @@ It returns to the top. A stale request exits 3. Recheck the library before
 retrying, including after lost output.
 
 The [isolated desktop trial](docs/trials.md) also supports filing.
+[Choose Relay, Sonar or Press](docs/trials.md#choose-a-desktop-layout)
+for each task with Ctrl+L, or use Ctrl+Shift+L to match all tasks.
 In `--inbox`, Tab switches folders. A archives, D moves to Trash and U
 restores a filed draft. Check the ID and press Y to confirm or Esc to cancel.
 

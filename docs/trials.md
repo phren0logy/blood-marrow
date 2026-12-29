@@ -117,6 +117,38 @@ commits and at four proposal write stages. Each reboot checks recovery
 before retry. The [guest results](../CLAIMS.md#paired-import-and-proposal-cut-points--observed)
 leave physical power loss untested.
 
+## Choose a desktop layout
+
+In a disposable profile, press **Ctrl+L** to cycle Relay, Sonar and
+Press for the current task. Press **Ctrl+Shift+L** to apply the displayed
+layout to all four tasks. Use Command in place of Ctrl on macOS.
+Leave text composition or a filing confirmation before switching.
+
+| Task | Initial layout |
+| --- | --- |
+| Quick Capture, including resident capture | Relay |
+| Scratchpad | Press |
+| Browsing Inbox, Archive and Trash | Sonar |
+| Editing a saved draft | Press |
+
+Relay keeps the compact editor and an aligned ID column. Sonar shows
+row distances from the selected draft and marks the caret or selection
+along a strip using relative UTF-8 byte offsets. Press highlights the
+selected headline and compares the opening and current byte counts.
+All three use the same save, recovery and filing commands.
+
+Marrow keeps choices in `layouts.json` beside the profile database.
+They stay out of draft exports and backups. If you see **Layout not saved**,
+the preference write failed. Check the separate draft save status.
+
+On Linux, the open editor and browser check Omarchy’s active
+`current/theme/colors.toml` every half second and on resident reopen.
+Marrow looks under the XDG state directory's `omarchy` folder first,
+then the XDG config directory if the state location is absent at startup.
+The four required keys are `background`, `foreground`, `accent` and
+`selection`, each a double-quoted `#RRGGBB` value on its own line.
+Missing or incomplete palettes leave the previous colors in place.
+
 ## Isolated Linux input trials
 
 General rollout remains on hold. [Blood #11641](https://github.com/anomalyco/blood/issues/11641)

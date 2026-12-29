@@ -2,14 +2,16 @@ namespace desktop
 
 priv fn ignore(mut _p: Page, move _msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> { cmds }
 
-priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface, picker: Option<Picker>, resident: bool) -> u8
-    needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Random, std.sys.Process } fails { std.sys.IoError } {
+priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface, picker: Option<Picker>, resident: bool, mut appearance: Appearance) -> u8
+    needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
     let scene = ui.Scene.new<u8>(560.0, 340.0)
     let p = page(session.text(), surface)
+    appearance.next = 0
     let binding: Option<Binding> = .None
     let launch = false
     let events = Vec.filled(128, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
     loop {
+        if update_look(mut appearance, mut p.look, task_for(p.surface), std.sys.Clock.now()) { scene.invalidate() }
         let kind = editor_frame(mut p, mut scene, mut sh)
         let active = scene.wants_frame()
         if !(kind is .Idle) || sh.has_pending_submit() { let _ = sh.present(mut scene, kind, active) }
@@ -40,6 +42,11 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
                 break
             }
             if sh.event_input(event, 0.0, 0.0) is .Some(input) {
+                if p.focused && p.preedit.is_empty() && p.tagging.is_none() &&
+                    layout_key(mut appearance, mut p.look, task_for(p.surface), input) {
+                    scene.invalidate()
+                    continue
+                }
                 if p.save == .Failed && p.surface is .Saved(_) && p.preedit.is_empty() &&
                     input is .Key { key: .Char('s'), mods } && mods.cmd && mods.shift {
                     if session.rescue() {
@@ -98,7 +105,10 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
                 if std.sys.Stdio.read_in(mut command)? == 0 { return 0 }
                 if (command.to_str() ?? "") != "s" { return 2 }
                 if !session.reopen() { return 4 }
-                p = page(session.text(), .Capture)
+                let reopened = page(session.text(), .Capture)
+                reopened.look = move p.look
+                p = move reopened
+                appearance.next = 0
                 sh.set_visible(true)
             },
             .Saved { account, id } => {
@@ -147,13 +157,14 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Rand
     } else {
         Start.Edit(marrow.open_session(args[1], pad) ?? { return 4 })
     }
+    let appearance = Appearance { path: "${args[1]}/layouts.json", palette: theme_path() }
     provide { ui.WindowHost } {
         let sh = ui.Window.open(560.0, 340.0, "io.github.phren0logy.MarrowLab", .Dark, .Standard {})
         defer sh.close()
         if !sh.is_open() { return 3 }
         match move start {
-            .Browse(list) => browse_inbox(mut sh, move list)?,
-            .Edit(session) => window(mut sh, mut session, if pad { Surface.Pad } else { Surface.Capture }, picker, resident)?,
+            .Browse(list) => browse_inbox(mut sh, move list, mut appearance)?,
+            .Edit(session) => window(mut sh, mut session, if pad { Surface.Pad } else { Surface.Capture }, picker, resident, mut appearance)?,
         }
     }
 }

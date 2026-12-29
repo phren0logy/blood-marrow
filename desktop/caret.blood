@@ -83,7 +83,7 @@ priv fn place_caret(mut p: Page, decl: ui.engine.Decl, mut shown: ui.engine.Show
             if right <= left { continue }
             let rect = ui.Rect.new(viewport.x - field.x + left, viewport.y - field.y + visible, right - left, bottom - visible)
             shown.field_paints.push(ui.engine.PaintAt {
-                node, mark: ui.PaintRect { at: rect, fill: ui.Color.srgb(88, 132, 255, 0.32) },
+                node, mark: ui.PaintRect { at: rect, fill: p.look.accent.with_alpha(0.32) },
             })
         }
     }
@@ -92,7 +92,7 @@ priv fn place_caret(mut p: Page, decl: ui.engine.Decl, mut shown: ui.engine.Show
     let caret = ui.Rect.new(viewport.x + std.num.min(x, viewport.w - 1.5), viewport.y + y - p.scroll, 1.5, height)
     shown.field_paints.push(ui.engine.PaintAt {
         node, caret_ink: true,
-        mark: ui.PaintRect { at: caret.offset(-field.x, -field.y), fill: ui.Color.srgb(255, 255, 255, 1.0) },
+        mark: ui.PaintRect { at: caret.offset(-field.x, -field.y), fill: p.look.ink },
     })
     if p.save != .Failed {
         let lo = ui.edit_utf16(decl.bytes.view_of(), base, length, p.selection.start())
