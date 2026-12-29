@@ -1,0 +1,30 @@
+# Search the local Inbox
+
+Use the [disposable profile](../README.md#try-a-disposable-profile) you selected.
+Keep queries, tags and results private. Shell history and process listings can
+expose command arguments.
+
+```sh
+./blood-marrow --profile "$profile" search 'café'
+./blood-marrow --profile "$profile" search '' roof
+./blood-marrow --profile "$profile" search '' '' flagged
+./blood-marrow --profile "$profile" search 'café' roof flagged
+```
+
+`search QUERY [TAG [flagged]]` requires all supplied filters to match.
+An empty string skips that filter. The query matches a literal, case-sensitive
+substring of current text, including Markdown. A tag must equal a complete
+native tag. Neither filter normalizes Unicode. The last argument accepts
+only `flagged` or an empty string.
+
+On success, stdout contains one JSON array in displayed Inbox order, for
+example `[{"id":3,"revision":0},{"id":1,"revision":2}]`. No matches gives
+`[]`. The scan excludes previous revisions, removed rows, Quick Capture
+and the active Scratchpad. It reads one local snapshot without calling
+Fibril or opening linked files. A hit can go stale and grants no access
+or approval. Check the profile and revision before acting. The separate
+`draft ID` command also discloses history.
+
+Invalid filters give exit 2, a missing profile gives 3 and a store or
+output failure gives 4. Discard partial output on failure and follow the
+[CLI recovery guidance](weftbook.md#cli-outcomes).

@@ -1,0 +1,27 @@
+namespace marrow
+
+@derive(Copy, std.Json)
+priv struct SearchHit { id: u64, revision: u64 }
+
+priv fn search(owner: Owner, query: str, tag: str, flagged: bool) -> Vec<SearchHit> {
+    let hits: Vec<SearchHit> = []
+    for i in 0..owner.inbox.len() {
+        let id = displayed_id(owner, i)
+        let draft = owner.drafts[id - 1]
+        if flagged && !draft.note.flagged { continue }
+        if !tag.is_empty() && !draft.note.tags.contains(tag) { continue }
+        if !query.is_empty() && !draft.note.text.contains(query) { continue }
+        hits.push(SearchHit { id, revision: draft.history.len() })
+    }
+    hits
+}
+
+priv fn search_cli(path: str, args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, bsqlite.Error } {
+    let flag = args.get_view(2) ?? ""
+    if args.is_empty() || args.len() > 3 || (!flag.is_empty() && flag != "flagged") {
+        return report(2, "usage", "Use search QUERY [TAG [flagged]]. Use empty strings to omit filters.")
+    }
+    let hits = search(inspect(path)?, args[0], args.get_view(1) ?? "", flag == "flagged")
+    std.sys.Stdio.write_out("${std.json.encode(hits)}\n")?
+    0
+}

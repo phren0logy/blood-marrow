@@ -1,0 +1,34 @@
+namespace marrow
+
+test "Markdown preview groups blocks and keeps malformed rows visible" {
+    let body = "# Pond\r\n\r\nSwifts\nand reeds\n- one\n* two\n1. first\n2. next\n## Data\n| Bird | Count |\n| --- | --- |\n| 青 | 3 |\n| odd |\n\n| a |\n| -- |\n####### pond"
+    let page = markdown_preview(body)
+    assert page.ends_with("<h1>Pond</h1>\n<p>Swifts\nand reeds</p>\n<ul><li>one</li><li>two</li></ul>\n<ol><li>first</li><li>next</li></ol>\n<h2>Data</h2>\n<table><thead><tr><th>Bird</th><th>Count</th></tr></thead><tbody>\n<tr><td>青</td><td>3</td></tr>\n</tbody></table>\n<p>| odd |</p>\n<p>| a |\n| -- |\n####### pond</p>\n")
+}
+
+test "Markdown CLI shows only the selected saved revision and leaves markup inert" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let path = "/lab/marrow-lab.db"
+        seed_transfer(path)?
+        let note = Note {
+            text: "# <script> & 🌾\n+ </li><img src=x>\n| <svg> |\n| --- |\n| &lt; |\n[go](javascript:x) ![image](https://example.invalid/x)\u{1b}",
+            tags: ["secret"], flagged: true,
+        }
+        let _ = transact(path, .Edit { base: .Inbox { id: 1, revision: 0 }, note })?
+        let initial = inspect(path)?
+        for (id, rev, code) in [("1","0","stale"), ("1","2","stale"), ("0","0","missing_draft"), ("4","1","missing_draft")] {
+            std.sys.Stdio.Capture.clear_stderr()
+            assert launch(["--profile", "/lab", "preview-markdown", id.clone(), rev.clone()])? == 3
+            assert std.sys.Stdio.Capture.stdout_text()? == ""
+            assert std.sys.Stdio.Capture.stderr_text()?.contains(code)
+            assert inspect(path)? == initial
+        }
+        assert launch(["--profile", "/lab", "preview-markdown", "1", "x"])? == 2
+        std.sys.Stdio.Capture.clear_stderr()
+        assert launch(["--profile", "/lab", "preview-markdown", "1", "1"])? == 0
+        assert std.sys.Stdio.Capture.stderr_text()? == ""
+        let page = std.sys.Stdio.Capture.stdout_text()?
+        assert page == "<!doctype html>\n<meta charset=\"utf-8\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; base-uri 'none'; form-action 'none'\">\n<title>Marrow preview</title>\n<h1>&lt;script&gt; &amp; 🌾</h1>\n<ul><li>&lt;/li&gt;&lt;img src=x&gt;</li></ul>\n<table><thead><tr><th>&lt;svg&gt;</th></tr></thead><tbody>\n<tr><td>&amp;lt;</td></tr>\n</tbody></table>\n<p>[go](javascript:x) ![image](https://example.invalid/x)␛</p>\n"
+        assert inspect(path)? == initial
+    }
+}

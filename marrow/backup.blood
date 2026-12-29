@@ -1,0 +1,59 @@
+namespace marrow
+
+priv const BACKUP_LIMIT: u64 = 67108864
+
+@derive(std.Json)
+priv struct Journal { account: str, rows: Vec<str> }
+
+@derive(std.Json)
+priv struct Backup { journal: Journal, checksum: str }
+
+priv fn journal_checksum(journal: Journal) -> str {
+    std.enc.hex_32(std.hash.blake3(std.json.encode(journal)))
+}
+
+priv fn read_backup(path: str) -> Backup needs { std.sys.Fs } fails { bsqlite.Error } {
+    let db = bsqlite.Database.open_rw(path)?
+    defer bsqlite.Database.close(move db)
+    let account = read_account(mut db)?
+    let rows: Vec<str> = []
+    let _ = load_log(mut db, mut rows, true)?
+    let journal = Journal { account, rows }
+    Backup { checksum: journal_checksum(journal), journal: move journal }
+}
+
+priv fn backup_profile(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Random }
+    fails { std.sys.IoError, bsqlite.Error, std.os.Errno } {
+    let dir = args[1]
+    let file = args[3]
+    if !transfer_file(file) { return report(2, "invalid_file", "Choose an absolute .json file in a private directory without symlinks.") }
+    if args[2] == "backup" {
+        let .Some(path) = profile_path(dir) else { return report(3, "missing_profile", "Choose an existing profile.") }
+        let bytes = std.json.encode(read_backup(path)?)
+        if bytes.len() > BACKUP_LIMIT { return report(3, "too_large", "Backup exceeds 64 MiB.") }
+        return publish_new(file, bytes)?
+    }
+    if !transfer_file(dir, "") { return report(2, "invalid_profile", "Choose a new directory under a private existing parent.") }
+    let raw = std.sys.Fs.read_regular_bounded_nofollow(file, BACKUP_LIMIT)?.to_str() ?? ""
+    let backup = std.json.decode<Backup>(raw) ?? { return report(2, "invalid_backup", "Choose an intact Marrow backup.") }
+    let journal = backup.journal
+    if journal.account.len() != 32 || !std.enc.is_lower_hex(journal.account) ||
+        journal_checksum(journal) != backup.checksum || std.json.encode(backup) != raw {
+        return report(2, "invalid_backup", "Backup identity, checksum or encoding invalid.")
+    }
+    let token = std.text.to_hex(std.sys.Random.bytes(16)?)
+    if token == journal.account { return report(3, "identity_conflict", "Could not generate a fresh account.") }
+    let expected = Owner { account: token.clone() }
+    for row in journal.rows {
+        replay(mut expected, row) ?? { return report(2, "invalid_backup", "Journal replay failed.") }
+    }
+    std.sys.Fs.create_dir_mode(dir, 448) catch {
+        std.sys.IoError { kind: .Exists, .. } => { return report(3, "occupied", "Restore requires a new directory.") },
+        _ => ?
+    }
+    let path = std.path.join(dir, "marrow-lab.db")
+    initialize_rows(path, token, journal.rows)?
+    if inspect(path)? != expected { return report(4, "unverified", "Restored profile differs. Keep both copies for review.") }
+    std.sys.Stdio.write_out("{\"account\":\"$token\"}\n")?
+    0
+}

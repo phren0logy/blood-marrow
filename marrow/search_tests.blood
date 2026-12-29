@@ -1,0 +1,63 @@
+namespace marrow
+
+test "search returns only current Inbox IDs and revisions in displayed order" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let path = "/lab/marrow-lab.db"
+        fixture_profile(path)?
+        let hidden = Note { text: "hidden", tags: ["private"], flagged: true }
+        let first = Note { text: "line\ncafé Δ", tags: ["north", "roof"], flagged: true }
+        let second = Note { text: "café", tags: ["roof"], flagged: false }
+        let third = Note { text: "café", tags: ["roofs"], flagged: true }
+        let notes = [hidden.clone(), second, third, hidden.clone()]
+        for i in 0..4 {
+            let _ = transact(path, .Edit { base: .Capture(i*2), note: notes[i].clone() })?
+            let displayed = Buffer { version: .Capture(i*2+1), note: notes[i].clone() }
+            assert transact(path, .Submit { request: i, displayed })? == .Saved(i+1)
+        }
+        let _ = transact(path, .Edit { base: .Inbox { id: 1, revision: 0 }, note: first })?
+        let _ = transact(path, .OpenPad)?
+        let _ = transact(path, .Edit { base: .Pad { id: 5, revision: 0 }, note: hidden.clone() })?
+        let _ = transact(path, .Edit { base: .Capture(8), note: hidden.clone() })?
+        let .Some(list) = inbox("/lab") else { assert false; return }
+        assert list.change(0, .Remove)
+        assert list.refresh(0).is_none()
+        assert list.change(2, .Up)
+        let before = inspect(path)?
+        let cases: Vec<(Vec<str>, str)> = [
+            ([""], r#"[{"id":3,"revision":0},{"id":1,"revision":1},{"id":2,"revision":0}]"#),
+            (["café", "roof", "flagged"], r#"[{"id":1,"revision":1}]"#),
+            (["hidden", "roof", "flagged"], "[]"),
+            (["", "roof"], r#"[{"id":1,"revision":1},{"id":2,"revision":0}]"#),
+            (["", "", "flagged"], r#"[{"id":3,"revision":0},{"id":1,"revision":1}]"#),
+            (["é Δ", "", ""], r#"[{"id":1,"revision":1}]"#),
+            (["CAFÉ"], "[]"),
+            (["hidden"], "[]"),
+            (["", "private"], "[]"),
+            (["roof"], "[]"),
+        ]
+        for (filters, expected) in cases {
+            let args: Vec<str> = ["--profile", "/lab", "search"]
+            for filter in filters { args.push(filter.clone()) }
+            assert launch(args)? == 0
+            assert std.sys.Stdio.Capture.stdout_text()? == "$expected\n"
+            std.sys.Stdio.Capture.clear_stdout()
+        }
+        assert std.sys.Stdio.Capture.stderr_text()? == ""
+        assert inspect(path)? == before
+    }
+}
+
+test "invalid search filters produce no results or writes" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let path = "/lab/marrow-lab.db"
+        fixture_profile(path)?
+        let before = std.sys.Fs.read(path)?
+        assert launch(["--profile", "/lab", "search"])? == 2
+        assert launch(["--profile", "/lab", "search", "sensitive", "", "yes"])? == 2
+        assert launch(["--profile", "/lab", "search", "", "", "flagged", "extra"])? == 2
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+        let errors = std.sys.Stdio.Capture.stderr_text()?
+        assert errors.contains("usage") && !errors.contains("sensitive")
+        assert std.sys.Fs.read(path)? == before
+    }
+}

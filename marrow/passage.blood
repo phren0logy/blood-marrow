@@ -1,0 +1,64 @@
+namespace marrow
+
+@derive(std.Json)
+priv struct Passage {
+    account: str,
+    action: str,
+    base: Version,
+    insert: str,
+    result: Note,
+}
+
+@derive(std.Json)
+priv struct PassageReview { change: Passage, digest: str }
+
+priv fn passage_cli(path: str, args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio }
+    fails { std.sys.IoError, bsqlite.Error } {
+    let preview = args.len() == 4 && args[0] == "preview-passage"
+    let commit = args.len() == 5 && args[0] == "apply-passage"
+    if (!preview && !commit) || (args[1] != "append" && args[1] != "prepend") {
+        return report(2, "usage", "Use preview-passage append|prepend ID REV or apply-passage append|prepend ID REV DIGEST.")
+    }
+    let id = std.num.parse_u64(args[2]) ?? { return report(2, "invalid_id", "Use a draft ID.") }
+    let revision = std.num.parse_u64(args[3]) ?? { return report(2, "invalid_revision", "Use the displayed revision.") }
+    if commit && (args[4].len() != 64 || !std.enc.is_lower_hex(args[4])) {
+        return report(2, "invalid_digest", "Use the digest from the reviewed preview.")
+    }
+    let input = std.sys.Stdio.read_all_bytes(INPUT_LIMIT) catch {
+        std.sys.IoError { kind: .Invalid, .. } => { return report(2, "too_large", "Passage exceeds the input limit.") },
+        _ => ?
+    }
+    let insert = input.to_str() ?? { return report(2, "invalid_utf8", "Use UTF-8 input.") }
+    if insert.is_empty() { return report(2, "empty", "Send the exact passage on stdin.") }
+    let owner = inspect(path)?
+    let .Some(buffer) = saved_buffer(owner, id) else {
+        return report(3, "missing_draft", "Select a saved Inbox draft.")
+    }
+    if buffer.version != (.Inbox { id, revision }) {
+        return report(3, "stale", "Review the current draft again.")
+    }
+    let result = buffer.note
+    if args[1] == "append" { result.text.push(insert) }
+    else { result.text = "$insert${result.text}" }
+    if std.json.encode(result).len() > NOTE_LIMIT {
+        return report(2, "too_large", "The resulting note exceeds the local size limit.")
+    }
+    let change = Passage { account: owner.account, action: args[1].clone(), base: buffer.version, insert, result }
+    let digest = std.enc.hex_32(std.hash.blake3(std.json.encode(change)))
+    if preview {
+        let review = PassageReview { change, digest }
+        std.sys.Stdio.write_out("${std.json.encode(review)}\n")?
+        return 0
+    }
+    if args[4] != digest { return report(3, "stale", "Review the draft and passage again.") }
+    // Recheck account, Inbox membership and revision under the writer lease.
+    let edit = Command.Edit { base: change.base, note: change.result }
+    let reply = transact(path, edit, .Some(change.account)) catch {
+        Rejection.Stale | Rejection.Empty | Rejection.ReusedRequest => {
+            return report(3, "stale", "Review the current draft again.")
+        },
+        _ => ?
+    }
+    std.sys.Stdio.write_out("${std.json.encode(reply)}\n")?
+    0
+}

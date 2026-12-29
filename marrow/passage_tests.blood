@@ -1,0 +1,69 @@
+namespace marrow
+
+test "passage review binds profile, direction, exact bytes and a single revision" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let path = "/lab/marrow-lab.db"
+        let branch = "/other/marrow-lab.db"
+        seed_transfer(path)?
+        initialize(branch, "00000000000000000000000000000002", .Some(path.clone()))?
+        let original = inspect(path)?
+        let other = inspect(branch)?
+        let insert = "  \r\n青\n"
+        std.sys.Stdio.Capture.feed_text(insert)
+        assert launch(["--profile", "/lab", "preview-passage", "append", "1", "0"])? == 0
+        let change = r#"{"account":"00000000000000000000000000000001","action":"append","base":{"Inbox":{"id":1,"revision":0}},"insert":"  \r\n青\n","result":{"text":"pond  \r\n青\n","tags":["lake"],"flagged":true}}"#
+        let digest = std.enc.hex_32(std.hash.blake3(change))
+        assert std.sys.Stdio.Capture.stdout_text()? == "{\"change\":$change,\"digest\":\"$digest\"}\n"
+        assert std.sys.Stdio.Capture.stderr_text()? == "" && inspect(path)? == original
+        std.sys.Stdio.Capture.clear_stdout()
+        for (profile, action, text) in [("/other", "append", insert.clone()), ("/lab", "prepend", insert.clone()), ("/lab", "append", "  \n青\n")] {
+            std.sys.Stdio.Capture.feed_text(text)
+            assert launch(["--profile", profile.clone(), "apply-passage", action.clone(), "1", "0", digest.clone()])? == 3
+            assert std.sys.Stdio.Capture.stdout_text()? == ""
+            assert inspect(path)? == original && inspect(branch)? == other
+        }
+        let args: Vec<str> = ["--profile", "/lab", "apply-passage", "append", "1", "0", digest.clone()]
+        std.sys.Stdio.Capture.feed_text(insert)
+        assert launch(args)? == 0
+        assert std.sys.Stdio.Capture.stdout_text()?.trim() == r#"{"Ready":{"version":{"Inbox":{"id":1,"revision":1}}}}"#
+        let saved = inspect(path)?
+        assert saved.drafts[0].history == [original.drafts[0].note.clone()]
+        assert saved.drafts[0].note == Note { text: "pond  \r\n青\n", tags: ["lake"], flagged: true }
+        std.sys.Stdio.Capture.clear_stdout()
+        std.sys.Stdio.Capture.feed_text(insert)
+        assert launch(args)? == 3
+        assert std.sys.Stdio.Capture.stdout_text()? == "" && inspect(path)? == saved
+        std.sys.Stdio.Capture.feed_text("\n")
+        assert launch(["--profile", "/lab", "preview-passage", "prepend", "1", "1"])? == 0
+        let output = std.sys.Stdio.Capture.stdout_text()?
+        let next = std.json.Cursor.new(output).field("digest")?.as_str()?
+        std.sys.Stdio.Capture.feed_text("\n")
+        assert launch(["--profile", "/lab", "apply-passage", "prepend", "1", "1", next.clone()])? == 0
+        let after = inspect(path)?
+        assert after.drafts[0].note == Note { text: "\npond  \r\n青\n", tags: ["lake"], flagged: true }
+        assert after.drafts[0].history == [original.drafts[0].note.clone(), saved.drafts[0].note.clone()]
+    }
+}
+
+test "passage CLI refuses invalid input and enforces the encoded note limit" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let path = "/lab/marrow-lab.db"
+        seed_transfer(path)?
+        let before = inspect(path)?
+        let preview: Vec<str> = ["preview-passage", "append", "1", "0"]
+        assert run(path, ["preview-passage"])? == 2
+        assert run(path, ["apply-passage", "append", "1", "0", "abc"])? == 2
+        assert run(path, preview)? == 2
+        std.sys.Stdio.Capture.feed([255])
+        assert run(path, preview)? == 2
+        std.sys.Stdio.Capture.feed_text("hidden")
+        assert run(path, ["preview-passage", "append", "4", "1"])? == 3
+        let available = 1048320 - std.json.encode(before.drafts[0].note).len()
+        std.sys.Stdio.Capture.feed_text("x".repeat(available + 1))
+        assert run(path, preview)? == 2
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+        std.sys.Stdio.Capture.feed_text("x".repeat(available))
+        assert run(path, preview)? == 0
+        assert inspect(path)? == before
+    }
+}

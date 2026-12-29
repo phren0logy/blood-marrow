@@ -66,6 +66,7 @@ priv struct Owner {
     // IDs are one-based positions. Promotion only changes membership.
     drafts: Vec<Draft> = [],
     inbox: Vec<u64> = [],
+    archived: Vec<u64> = [],
     arrangements: u64 = 0,
     receipts: Vec<Receipt> = [],
     imports: Vec<Imported> = [],

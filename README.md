@@ -62,6 +62,35 @@ text, tags and flag. Repeating the identical submission returns ID 1 again.
 See the [CLI tests](marrow/main_tests.blood) and
 [bounded replay proof](CLAIMS.md#proved-within-the-model).
 
+## Work with the local library
+
+Use the CLI built above and a fresh profile. The installed test builds
+predate these commands. Do not point them at a new journal.
+
+```sh
+./blood-marrow --profile "$profile" library
+./blood-marrow --profile "$profile" search 'Swifts' roof flagged
+./blood-marrow --profile "$profile" quick-open 1 0
+```
+
+The [search](docs/search.md) should return `[{"id":1,"revision":0}]`.
+Quick Open returns the selected current body as a JSON string, here
+`"Swifts"`. It excludes tags, flags and history. Use the same ID and
+revision for [Markdown preview](docs/markdown.md) or to
+[review an append or prepend](docs/passage.md).
+
+To file a draft, read the account and order from `library`, then choose
+an Inbox ID and revision from that response. Supply those four arguments
+in order to `archive` or `trash`. Both hide the draft from search and
+retain its history. Desktop removal also moves a row to Trash. Neither
+operation erases data. To bring a row back, read `library` again and use
+`return-to-inbox ACCOUNT ORDER ID REV` with the Archive or Trash entry.
+It returns to the top. A stale request exits 3. Recheck the library before
+retrying, including after lost output.
+
+[Back up and restore](docs/backup.md) only when the entire private
+journal may be copied, including hidden drafts and unfinished text.
+
 ## Recover a local save
 
 * After exit 4 or a lost reply, reopen the same absolute profile with

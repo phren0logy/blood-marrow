@@ -57,8 +57,8 @@ priv fn append_snapshots(mut db: bsqlite.Database, mut owner: Owner, bundle: Bun
     ids
 }
 
-priv fn transfer_file(file: str) -> bool needs { std.sys.Fs } {
-    if !file.starts_with("/") || !file.ends_with(".json") || file.len() >= 4096 || file.contains("\\") { return false }
+priv fn transfer_file(file: str, extension: str = ".json") -> bool needs { std.sys.Fs } {
+    if !file.starts_with("/") || !file.ends_with(extension) || file.ends_with("/") || file.len() >= 4096 || file.contains("\\") { return false }
     for c in file.chars() { if c < 32 || c == 127 { return false } }
     let parts = file[1..].clone().split("/")
     if parts.len() < 2 || parts[parts.len()-1].starts_with(".") { return false }

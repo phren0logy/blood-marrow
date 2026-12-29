@@ -1,0 +1,45 @@
+namespace marrow
+
+test "Quick Open reads only the selected current body after an Inbox reorder" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let path = "/lab/marrow-lab.db"
+        seed_transfer(path)?
+        let note = Note { text: "# Δ  \r\n\u{1b}[31m\"river\"", tags: ["private"], flagged: true }
+        let _ = transact(path, .Edit { base: .Inbox { id: 1, revision: 0 }, note: note.clone() })?
+        let .Some(list) = inbox("/lab") else { assert false; return }
+        assert list.change(2, .Up)
+        let before = std.sys.Fs.read(path)?
+        assert launch(["--profile", "/lab", "quick-open", "1", "1"])? == 0
+        let output = std.sys.Stdio.Capture.stdout_text()?
+        assert output.ends_with("\n") && !output.contains("\u{1b}")
+        assert std.json.decode<str>(output)? == note.text
+        assert std.sys.Stdio.Capture.stderr_text()? == ""
+        assert std.sys.Fs.read(path)? == before
+    }
+}
+
+test "Quick Open refuses stale, missing, archived, trashed and active drafts without disclosure" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Fixed } {
+        let path = "/lab/marrow-lab.db"
+        seed_transfer(path)?
+        let _ = transact(path, .Edit { base: .Inbox { id: 1, revision: 0 }, note: plain("pond") })?
+        let .Some(list) = inbox("/lab") else { assert false; return }
+        assert list.change(0, .Archive)
+        assert list.refresh(0).is_none()
+        assert list.change(0, .Remove)
+        let before = std.sys.Fs.read(path)?
+        for (id, rev, code) in [
+            ("1","0","stale"), ("1","2","stale"), ("0","0","missing_draft"),
+            ("2","0","missing_draft"), ("3","0","missing_draft"), ("4","1","missing_draft"),
+        ] {
+            std.sys.Stdio.Capture.clear_stderr()
+            assert launch(["--profile", "/lab", "quick-open", id.clone(), rev.clone()])? == 3
+            assert std.sys.Stdio.Capture.stderr_text()?.contains(code)
+        }
+        assert launch(["--profile", "/lab", "quick-open", "1", "bad"])? == 2
+        assert launch(["--profile", "/lab", "quick-open", "bad", "1"])? == 2
+        assert launch(["--profile", "/lab", "quick-open", "1"])? == 2
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+        assert std.sys.Fs.read(path)? == before
+    }
+}

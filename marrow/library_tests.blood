@@ -1,0 +1,54 @@
+namespace marrow
+
+test "library filing preserves hidden drafts through retry backup and return" {
+    provide { std.sys.MemFs, std.sys.Random.Fixed, std.sys.Stdio.Capture } {
+        let path = "/lab/marrow-lab.db"
+        fixture_profile(path)?
+        let account = "00000000000000000000000000000001"
+        let _ = transact(path, .Edit { base: .Capture(0), note: plain("nest") })?
+        let submit = Command.Submit { request: 5, displayed: capture(inspect(path)?) }
+        assert transact(path, submit)? == .Saved(1)
+        let _ = transact(path, .Edit { base: .Inbox { id: 1, revision: 0 }, note: fixture() })?
+        let _ = transact(path, .Edit { base: .Capture(2), note: plain("wing") })?
+        let _ = transact(path, .Submit { request: 6, displayed: capture(inspect(path)?) })?
+        let _ = transact(path, .OpenPad)?
+        let _ = transact(path, .Edit { base: .Capture(4), note: plain("unfinished") })?
+        let before = inspect(path)?
+        let rejected: Vec<Vec<str>> = [
+            ["archive", "other", "2", "1", "1"],
+            ["archive", account.clone(), "1", "1", "1"],
+            ["trash", account.clone(), "2", "1", "0"],
+            ["return-to-inbox", account.clone(), "2", "3", "0"],
+            ["return-to-inbox", account.clone(), "2", "1", "1"],
+            ["return-to-inbox", account.clone(), "2", "0", "0"],
+            ["return-to-inbox", account.clone(), "2", "4", "0"],
+        ]
+        for args in rejected {
+            assert run(path, args)? == 3
+            assert inspect(path)? == before
+        }
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+        assert run(path, ["archive", account.clone(), "2", "1", "1"])? == 0
+        assert run(path, ["trash", account.clone(), "3", "2", "0"])? == 0
+        assert transact(path, submit)? == .Saved(1)
+        std.sys.Stdio.Capture.clear_stdout()
+        assert run(path, ["library"])? == 0
+        let listing = r#"{"account":"00000000000000000000000000000001","order":4,"inbox":[],"archive":[{"id":1,"revision":1}],"trash":[{"id":2,"revision":0}]}"#
+        assert std.sys.Stdio.Capture.stdout_text()? == "$listing\n"
+        assert search(inspect(path)?, "", "", false).is_empty()
+        assert launch(["--profile", "/lab", "backup", "/lab/file.json"])? == 0
+        assert launch(["--profile", "/lab/copy", "restore", "/lab/file.json"])? == 0
+        let copy = "/lab/copy/marrow-lab.db"
+        let token = inspect(copy)?.account
+        assert token != account
+        assert run(copy, ["return-to-inbox", account, "4", "1", "1"])? == 3
+        assert run(copy, ["return-to-inbox", token.clone(), "4", "1", "1"])? == 0
+        assert run(copy, ["return-to-inbox", token.clone(), "4", "2", "0"])? == 3
+        assert run(copy, ["return-to-inbox", token.clone(), "5", "2", "0"])? == 0
+        let expected = before.clone()
+        expected.account = token
+        expected.arrangements = 4
+        assert inspect(copy)? == expected
+        assert inspect(path)?.inbox.is_empty()
+    }
+}

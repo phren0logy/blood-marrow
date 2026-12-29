@@ -1,0 +1,79 @@
+namespace marrow
+
+priv fn pipe_cells(line: str) -> Vec<str> {
+    if line.len() < 3 || !line.starts_with("|") || !line.ends_with("|") { return [] }
+    let cells = line[1..line.len()-1].clone().split("|")
+    [cell.trim() for cell in cells]
+}
+
+priv fn table_header(lines: Vec<str>, i: u64) -> Vec<str> {
+    if i + 1 >= lines.len() || !lines[i].starts_with("|") { return [] }
+    let header = pipe_cells(lines[i])
+    let rule = pipe_cells(lines[i+1])
+    if header.len() != rule.len() { return [] }
+    for cell in rule {
+        if cell.len() < 3 || !cell.replace("-", "").is_empty() { return [] }
+    }
+    header
+}
+
+priv fn list_marker(line: str) -> (str, u64) {
+    if line.starts_with("- ") || line.starts_with("* ") || line.starts_with("+ ") {
+        return ("ul", 2)
+    }
+    let n: u64 = 0
+    while n < line.len() && n < 9 && line.byte(n) >= '0' && line.byte(n) <= '9' { n += 1 }
+    if n > 0 && line[n..line.len()].starts_with(". ") { return ("ol", n + 2) }
+    ("p", 0)
+}
+
+// Escape once before recognizing blocks. Only fixed tag names and heading
+// levels enter markup. All note fragments stay in HTML text positions.
+priv fn markdown_preview(text: str) -> str {
+    let out = "<!doctype html>\n<meta charset=\"utf-8\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; base-uri 'none'; form-action 'none'\">\n<title>Marrow preview</title>\n"
+    let escaped = html.escape_text(text).replace("\u{1b}", "␛")
+    let lines = [line.trim() for line in escaped.lines()]
+    let open = ""
+    let i: u64 = 0
+    while i < lines.len() {
+        let line = lines[i]
+        let header = table_header(lines, i)
+        let level: u64 = 0
+        while level < 6 && level < line.len() && line.byte(level) == '#' { level += 1 }
+        let heading = level > 0 && level < line.len() && line.byte(level) == ' '
+        let (tag, start) = list_marker(line)
+        let single = heading || line.is_empty() || !header.is_empty()
+        if !open.is_empty() && (single || tag != open) {
+            out.push("</$open>\n")
+            open = ""
+        }
+        i += 1
+        if line.is_empty() { continue }
+        if heading {
+            out.push("<h$level>${line[level+1..line.len()]}</h$level>\n")
+        } else if !header.is_empty() {
+            out.push("<table><thead><tr>")
+            for cell in header { out.push("<th>$cell</th>") }
+            out.push("</tr></thead><tbody>\n")
+            i += 1
+            while i < lines.len() {
+                let row = pipe_cells(lines[i])
+                if row.len() != header.len() { break }
+                out.push("<tr>")
+                for cell in row { out.push("<td>$cell</td>") }
+                out.push("</tr>\n")
+                i += 1
+            }
+            out.push("</tbody></table>\n")
+        } else {
+            if open.is_empty() {
+                open = tag.clone()
+                out.push("<$tag>")
+            } else if tag == "p" { out.push("\n") }
+            if tag == "p" { out.push(line) }
+            else { out.push("<li>${line[start..line.len()]}</li>") }
+        }
+    }
+    if !open.is_empty() { out.push("</$open>\n") }
+    out
+}

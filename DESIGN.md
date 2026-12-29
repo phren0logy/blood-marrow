@@ -132,11 +132,14 @@ compiler compatibility before claiming coverage.
 
 ## After the capture trial
 
-- **Local library** · Add search, tags, flags, Archive, Trash, history,
-  backup and tested restore. Then evaluate Quick Open, workspaces, pins,
-  Process Inbox, batch undo, merge, append/prepend and Today's Note.
-- **Writing and review** · Add Markdown lists, tables, preview, focus modes
-  and reviewed actions. Keep proposed changes separate until accepted.
+- **Local library** · The CLI scans current Inbox text, tags and flags.
+  Quick Open reads a specific revision. Archive and Trash preserve history
+  and receipts. A private backup restores the whole journal under a new
+  account. Evaluate workspaces, pins, Process Inbox, batch undo, merge
+  and Today's Note against real use before adding more persistent state.
+- **Writing and review** · The CLI previews headings, lists and tables
+  and supports reviewed append and prepend. Evaluate editor focus modes
+  and further actions. Keep proposed changes separate until accepted.
   Test long comparisons with reachable decision controls.
 - **Fibril and Avidity** · Save locally first. Offer a stable draft reference
   to [Fibril](https://github.com/phren0logy/blood-fibril) for shared tags.

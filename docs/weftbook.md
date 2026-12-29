@@ -26,6 +26,12 @@ out of shared notes, logs and error reports.
   `./blood-marrow --profile "$lab/branch" fork "$profile"` with a fresh
   destination. The new account inherits no shared tag bindings. Never
   use a raw database copy as a second writable profile.
+* `backup` includes the entire private journal, even Trash. Restore to a
+  fresh account only. Never share a backup as a selected-note export.
+* `library` lists IDs and revisions by location. Filing changes visibility,
+  never permission. Search covers the current Inbox. Quick Open and
+  Markdown preview disclose the selected body. Passage review includes
+  the resulting note and native metadata. Keep all previews private.
 * `status` exposes the account, stash, active pad and Inbox IDs. `draft ID`
   includes prior versions. Keep both outputs private. Neither is a
   selected-note export. The desktop Inbox also shows other drafts.

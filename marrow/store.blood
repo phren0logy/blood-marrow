@@ -26,7 +26,6 @@ priv fn append_command(mut db: bsqlite.Database, body: str) needs { std.sys.Fs }
 // A fork takes one ordered snapshot of the source. Validate every row
 // before committing a new profile and never overwrite an existing schema.
 priv fn initialize(path: str, token: str, source: Option<str> = .None) needs { std.sys.Fs } fails { bsqlite.Error } {
-    if token.len() != 32 || !std.enc.is_lower_hex(token) { fail .Corrupt }
     let rows: Vec<str> = []
     if source is .Some(original) {
         let db = bsqlite.Database.open_rw(original)?
@@ -34,6 +33,11 @@ priv fn initialize(path: str, token: str, source: Option<str> = .None) needs { s
         if read_account(mut db)? == token { fail .Corrupt }
         let _ = load_log(mut db, mut rows, true)?
     }
+    initialize_rows(path, token, rows)?
+}
+
+priv fn initialize_rows(path: str, token: str, rows: Vec<str>) needs { std.sys.Fs } fails { bsqlite.Error } {
+    if token.len() != 32 || !std.enc.is_lower_hex(token) { fail .Corrupt }
     let db = bsqlite.Database.open_rw(path)?
     defer bsqlite.Database.close(move db)
     let _ = db.exec("BEGIN IMMEDIATE")?

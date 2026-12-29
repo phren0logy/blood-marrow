@@ -8,20 +8,34 @@ pub struct Inbox {
     priv order: u64,
 }
 
-@derive(Copy, Eq, std.Json)
-pub enum InboxAction { Up, Down, Remove }
+@derive(Copy, Eq, Show, std.Json)
+pub enum InboxAction { Up, Down, Remove, Archive, Restore }
+
+priv fn displayed_id(owner: Owner, index: u64) -> u64 {
+    owner.inbox[owner.inbox.len() - 1 - index]
+}
 
 // Submissions and explicit list edits both invalidate a displayed order.
 priv fn ordering(owner: Owner) -> u64 { owner.receipts.len() + owner.imports.len() + owner.arrangements }
 
 priv fn arrange(mut owner: Owner, id: u64, revision: u64, order: u64, action: InboxAction) -> Reply fails { Rejection } {
-    if order != ordering(owner) || !current(owner, .Inbox { id, revision }) { fail .Stale }
+    if order != ordering(owner) || id == 0 || id > owner.drafts.len() ||
+        owner.drafts[id-1].history.len() != revision { fail .Stale }
+    if action == .Restore {
+        if owner.active == .Some(id) || owner.inbox.contains(id) { fail .Stale }
+        owner.archived = [row for row in owner.archived if row != id]
+        owner.inbox.push(id)
+        owner.arrangements += 1
+        return .Arranged
+    }
     let count = owner.inbox.len()
     for i in 0..count {
         if owner.inbox[i] != id { continue }
         // Storage order is the reverse of the displayed list.
         match action {
-            .Remove => {
+            .Restore => { fail .Stale },
+            .Remove | .Archive => {
+                if action == .Archive { owner.archived.push(id) }
                 for j in i+1..count { owner.inbox[j-1] = owner.inbox[j] }
                 let _ = owner.inbox.pop() ?? { fail .Stale }
             },
@@ -64,7 +78,7 @@ priv fn snapshot(path: str) -> Option<Inbox> needs { std.sys.Fs } {
     let owner = inspect(path) ?? { return .None }
     let rows: Vec<Row> = []
     for i in 0..owner.inbox.len() {
-        let id = owner.inbox[owner.inbox.len() - 1 - i]
+        let id = displayed_id(owner, i)
         let draft = owner.drafts[id - 1]
         rows.push(Row { id, revision: draft.history.len(), label: preview(draft.note.text) })
     }

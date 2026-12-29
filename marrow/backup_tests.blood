@@ -1,0 +1,86 @@
+namespace marrow
+
+test "backup restores a fresh account with history, pad, stash and retry intact" {
+    provide { std.sys.Host } {
+        let base = if std.sys.Fs.exists("/private/tmp")? { "/private/tmp" } else { "/tmp" }
+        let lab = std.r#test.TempDir.new_in(base, "marrow-backup")?
+        defer std.r#test.TempDir.close_quiet(move lab)
+        let src = lab.join("source")?
+        let dst = lab.join("restored")?
+        let file = lab.join("private.json")?
+        let path = std.path.join(src, "marrow-lab.db")
+        fixture_profile(path)?
+        let _ = transact(path, .Edit { base: .Capture(0), note: fixture() })?
+        let submit = Command.Submit { request: 79, displayed: Buffer { version: .Capture(1), note: fixture() } }
+        assert transact(path, submit)? == .Saved(1)
+        let _ = transact(path, .Edit { base: .Inbox { id: 1, revision: 0 }, note: plain("nest") })?
+        let _ = transact(path, .OpenPad)?
+        let _ = transact(path, .Edit { base: .Pad { id: 2, revision: 0 }, note: plain("pad") })?
+        let _ = transact(path, .Edit { base: .Capture(2), note: plain("unfinished") })?
+        let before = inspect(path)?
+        let backup: Vec<str> = ["--profile", src.clone(), "backup", file.clone()]
+        let restore: Vec<str> = ["--profile", dst.clone(), "restore", file.clone()]
+        provide { std.sys.Stdio.Capture } {
+            assert launch(backup)? == 0
+            assert std.sys.Stdio.Capture.stdout_text()? == "{\"result\":\"created\"}\n"
+            assert inspect(path)? == before
+            let bytes = std.sys.Fs.read_text(file)?
+            assert std.sys.Fs.lstat(file)?.mode & 63 == 0
+            let _ = transact(path, .Edit { base: .Capture(3), note: plain("later") })?
+            assert launch(backup)? == 3
+            assert std.sys.Fs.read_text(file)? == bytes
+            std.sys.Stdio.Capture.clear_stdout()
+            assert launch(restore)? == 0
+            let other = std.path.join(dst, "marrow-lab.db")
+            let after = inspect(other)?
+            let token = after.account
+            assert token != before.account
+            assert std.sys.Stdio.Capture.stdout_text()? == "{\"account\":\"$token\"}\n"
+            assert capture(after) == Buffer { version: .Capture(3), note: plain("unfinished") }
+            assert active_pad(after) == .Some(Buffer { version: .Pad { id: 2, revision: 1 }, note: plain("pad") })
+            assert after.drafts[0] == Draft { note: plain("nest"), history: [fixture()] }
+            assert after.inbox == [1] && transact(other, submit)? == .Saved(1)
+            assert launch(restore)? == 3
+            assert inspect(other)? == after && inspect(path)?.stash == plain("later")
+            assert std.sys.Fs.read_text(file)? == bytes
+        }
+    }
+}
+
+test "restore refuses damaged bytes and impossible transitions before creating a profile" {
+    provide { std.sys.MemFs, std.sys.Random.Fixed, std.sys.Stdio.Capture } {
+        let path = "/lab/marrow-lab.db"
+        fixture_profile(path)?
+        let _ = transact(path, .OpenPad)?
+        let _ = transact(path, .Edit { base: .Capture(0), note: plain("lark") })?
+        let bad = read_backup(path)?
+        let raw = std.json.encode(bad)
+        bad.journal.rows.push(r#""OpenPad""#)
+        bad.checksum = journal_checksum(bad.journal)
+        let restore: Vec<str> = ["--profile", "/lab/new", "restore", "/lab/private.json"]
+        for damaged in ["{", raw.replace("lark", "wren"), "$raw\n", std.json.encode(bad)] {
+            std.sys.write_text("/lab/private.json", damaged)?
+            assert launch(restore)? == 2
+            assert !std.sys.Fs.exists("/lab/new")?
+            assert std.sys.Fs.read_text("/lab/private.json")? == damaged
+        }
+        std.sys.write_text("/lab/private.json", raw)?
+        assert launch(["--profile", "/lab/new/", "restore", "/lab/private.json"])? == 2
+        assert launch(["--profile", "/lab", "backup", "private.json"])? == 2
+        assert launch(["--profile", "/absent", "backup", "/lab/other.json"])? == 3
+        assert !std.sys.Fs.exists("/lab/other.json")?
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+    }
+}
+
+test "restore refuses a repeated account draw and leaves the destination unused" {
+    provide { std.sys.MemFs, std.sys.Random.Fixed, std.sys.Stdio.Capture } {
+        assert launch(["--profile", "/lab", "init"])? == 0
+        assert launch(["--profile", "/lab", "backup", "/lab/full.json"])? == 0
+        std.sys.Stdio.Capture.clear_stdout()
+        assert launch(["--profile", "/lab/new", "restore", "/lab/full.json"])? == 3
+        assert !std.sys.Fs.exists("/lab/new")?
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("identity_conflict")
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+    }
+}

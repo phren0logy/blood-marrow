@@ -28,6 +28,27 @@ priv struct Status {
 }
 
 priv fn run(path: str, args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, bsqlite.Error } {
+    if args.get_view(0) == .Some("search") { return search_cli(path, args.slice(1, args.len()))? }
+    if args == ["library"] {
+        std.sys.Stdio.write_out("${std.json.encode(library(inspect(path)?))}\n")?
+        return 0
+    }
+    if args.len() == 5 {
+        match args[0] {
+            "archive" => { return organize(path, args, .Archive)? },
+            "trash" => { return organize(path, args, .Remove)? },
+            "return-to-inbox" => { return organize(path, args, .Restore)? },
+            _ => (),
+        }
+    }
+    if args.get_view(0) == .Some("preview-passage") || args.get_view(0) == .Some("apply-passage") {
+        return passage_cli(path, args)?
+    }
+    if args.len() == 3 && (args[0] == "preview-markdown" || args[0] == "quick-open") {
+        let id = std.num.parse_u64(args[1]) ?? { return report(2, "invalid_id", "Use a draft ID.") }
+        let revision = std.num.parse_u64(args[2]) ?? { return report(2, "invalid_revision", "Use the displayed revision.") }
+        return quick_open(path, id, revision, args[0] == "preview-markdown")?
+    }
     if args == ["apply"] {
         let body = std.sys.Stdio.read_all_bytes(INPUT_LIMIT)?.to_str() ?? { return report(2, "invalid_utf8", "Use UTF-8 input.") }
         let command = std.json.decode<Command>(body) ?? {
@@ -77,7 +98,7 @@ priv fn run(path: str, args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs }
         let id = std.num.parse_u64(args[1]) ?? { return report(2, "invalid_id", "Use a numeric draft ID.") }
         return proposal_edit(path, id, args[2], args[0] == "publish-edit")?
     }
-    report(2, "usage", "Use --profile /absolute/lab-dir with init, fork SOURCE, status, apply, draft ID, preview ID DEST, publish ID DEST, preview-edit ID DEST or publish-edit ID DEST.")
+    report(2, "usage", "Use --profile /absolute/lab-dir with init, fork, backup, restore, status, apply, draft, library, archive, trash, return-to-inbox, search, quick-open, preview-markdown, preview-passage, apply-passage, preview, publish, preview-edit or publish-edit.")
 }
 
 priv fn launch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Random } fails { std.sys.IoError, bsqlite.Error, std.os.Errno } {
@@ -85,6 +106,7 @@ priv fn launch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.
         return report(2, "invalid_profile", "Choose a disposable profile with --profile /absolute/lab-dir before the command.")
     }
     let path = std.path.join(args[1], "marrow-lab.db")
+    if args.len() == 4 && (args[2] == "backup" || args[2] == "restore") { return backup_profile(args)? }
     if (args.len() == 3 && args[2] == "init") || (args.len() == 4 && args[2] == "fork") {
         if std.sys.Fs.exists(path)? {
             return report(3, "occupied", "Profile already exists. Use status to reopen it.")

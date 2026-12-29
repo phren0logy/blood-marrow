@@ -55,6 +55,16 @@ test "profile transfer CLI binds exact reviews and replays across real store reo
         let draft = invoke(["--profile", b.clone(), "draft", "1"], "", 0, false)?
         assert draft.contains("\"text\":\"local\"") && draft.contains("\"history\":[$note]")
         assert invoke(["--profile", a.clone(), "draft", "1"], "", 0, false)?.contains("\"text\":\"remote\"")
+        // Delayed delivery cannot implicitly bring back a filed copy.
+        let _ = invoke(["--profile", b.clone(), "archive", token.clone(), "1", "1", "1"], "", 0, false)?
+        let _ = invoke(receive, incoming, 3)?
+        assert invoke(["--profile", b.clone(), "search", "local"], "", 0, false)? == "[]\n"
+        let _ = invoke(["--profile", b.clone(), "return-to-inbox", token.clone(), "2", "1", "1"], "", 0, false)?
+        assert invoke(receive, incoming, 0)? == "{\"ids\":[1]}\n"
+        assert invoke(["--profile", b.clone(), "quick-open", "1", "1"], "", 0, false)? == "\"local\"\n"
+        let _ = invoke(["--profile", b.clone(), "trash", token.clone(), "3", "1", "1"], "", 0, false)?
+        let _ = invoke(receive, incoming, 3)?
+        assert invoke(["--profile", b.clone(), "library"], "", 0, false)?.contains("\"trash\":[{\"id\":1,\"revision\":1}]")
         assert std.sys.Fs.read_text(file)? == packet
     }
 }

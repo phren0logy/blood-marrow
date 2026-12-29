@@ -1,0 +1,44 @@
+namespace marrow
+
+@derive(std.Json)
+priv struct Library {
+    account: str,
+    order: u64,
+    inbox: Vec<SearchHit>,
+    archive: Vec<SearchHit>,
+    trash: Vec<SearchHit>,
+}
+
+// Trash contains every allocated ID outside the pad, Inbox and Archive.
+priv fn library(owner: Owner) -> Library {
+    let listed = Vec.filled(owner.drafts.len(), false)
+    for id in owner.inbox { listed[id-1] = true }
+    if owner.active is .Some(id) { listed[id-1] = true }
+    let archive: Vec<SearchHit> = []
+    for id in owner.archived {
+        listed[id-1] = true
+        archive.push(SearchHit { id, revision: owner.drafts[id-1].history.len() })
+    }
+    let trash: Vec<SearchHit> = []
+    for i in 0..listed.len() {
+        if !listed[i] { trash.push(SearchHit { id: i+1, revision: owner.drafts[i].history.len() }) }
+    }
+    Library { account: owner.account.clone(), order: ordering(owner),
+        inbox: search(owner, "", "", false), archive, trash }
+}
+
+priv fn organize(path: str, args: Vec<str>, action: InboxAction) -> u8 needs { std.sys.Fs, std.sys.Stdio }
+    fails { std.sys.IoError, bsqlite.Error } {
+    let order = std.num.parse_u64(args[2]) ?? { return report(2, "invalid_order", "Use the order from library.") }
+    let id = std.num.parse_u64(args[3]) ?? { return report(2, "invalid_id", "Use a draft ID.") }
+    let revision = std.num.parse_u64(args[4]) ?? { return report(2, "invalid_revision", "Use the displayed revision.") }
+    let command = Command.Arrange { id, revision, order, action }
+    let reply = transact(path, command, .Some(args[1].clone())) catch {
+        Rejection.Stale | Rejection.Empty | Rejection.ReusedRequest => {
+            return report(3, "stale", "Check the current library before retrying.")
+        },
+        _ => ?
+    }
+    std.sys.Stdio.write_out("${std.json.encode(reply)}\n")?
+    0
+}
