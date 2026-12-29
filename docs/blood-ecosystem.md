@@ -1,33 +1,48 @@
 # How the phren0logy Blood projects fit together
 
-Each project has its own [Blood](https://github.com/anomalyco/blood) workspace
-and verification workflow. Start with the one that solves your problem.
+Start with the repository for the job. Each has its own [Blood](https://github.com/anomalyco/blood)
+workspace and checks. The five public projects build without access to the
+private experiments repository. Use invented data and disposable profiles.
 
-| Project | Owns | Works independently |
-| --- | --- | --- |
-| [Marrow](https://github.com/phren0logy/blood-marrow) | Draft text, edit history, local saves and recovery | Capture a thought, reopen it and send it to the Inbox without a tag service. |
-| [Fibril](https://github.com/phren0logy/blood-fibril) | References, shared tags, search permissions and presentation | Organize links and files without copying them into a new editor. |
-| [Avidity](https://github.com/phren0logy/blood-avidity) | Lexical retrieval, similarity, reranking and relevance evaluation | Rank supplied passages without a model, or rerank candidates with supplied token vectors. |
-| [Affinity](https://github.com/phren0logy/blood-affinity) | Tokenization, model execution and numerical validation | Produce token embeddings without a search index. Independent validation of the experimental CPU model is still open. |
-| [Circulation](https://github.com/phren0logy/blood-circulation) | Replication, reconciliation and retry of selected records | Reconcile offline histories. The application chooses what may travel and resolves conflicts. |
+| Project | What you can do on its own |
+| --- | --- |
+| [Marrow](https://github.com/phren0logy/blood-marrow) | Capture text, reopen an Inbox draft and recover earlier edits offline. |
+| [Fibril](https://github.com/phren0logy/blood-fibril) | Tag references and search Markdown files you explicitly allow, without an editor or model. |
+| [Avidity](https://github.com/phren0logy/blood-avidity) | Rank supplied passages by words or rerank candidates with supplied token vectors. |
+| [Affinity](https://github.com/phren0logy/blood-affinity) | Run CPU inference on supplied text with local model files, without a search index. |
+| [Circulation](https://github.com/phren0logy/blood-circulation) | Reconcile offline histories and retry selected records in memory without a server. |
+| Blood experiments (`blood-language-experiments`, private) | Run the starter and review cross-project trials. This repository maintains the shared guide. Its nested **Perfusion** lab checks synthetic WebGPU projections against Affinity’s CPU reference. |
 
-## From a draft to a search result
+## Save once, then tag
 
-Save a renovation note in Marrow. If you choose to tag it, Marrow passes
-Fibril a stable reference. A failed tag edit can be retried without saving
-the draft twice. The tag grants no permission to read the note.
+Marrow saves the draft locally. Its optional Fibril integration passes a
+stable reference to a separate process. The body and Marrow’s own tags stay
+local. If the attachment reply is lost, check membership before retrying
+the tag edit. Leave the saved draft alone.
+A shared tag grants no access to the draft.
 
-For a search such as “Who pays to move the sink?”, Fibril supplies only
-authorized passages to Avidity. Avidity orders candidates before pagination.
-Fibril rechecks access and source revisions before showing evidence.
-Revoking access leaves the tags intact.
+## Search a selected collection
 
-Ordinary search is lexical. The reranking demo uses supplied vectors.
-Affinity can supply model outputs for ranking experiments. If a future
-cross-encoder scores a query and a passage together, Affinity computes the
-score and Avidity decides how it affects the order.
+Fibril’s [catalogue package](https://github.com/phren0logy/blood-fibril/blob/cc1ebce/fibril/package.blood)
+pins **Avidity** for ranking and **Circulation** for its operation journal.
+Fibril chooses eligible passages, gives Avidity request-local IDs and checks
+access and source revisions again before display. Revoking access leaves
+the tags intact. A searchable note still needs a separate decision to count
+as approved.
 
-Replication is optional. A Fibril replica can receive a tag assignment
-without receiving a local file path, a grant or a search index. A delivery
-receipt records past delivery. The application still decides whether to
-accept a proposed change.
+Word search runs in process. The [optional local worker](https://github.com/phren0logy/blood-fibril/blob/cc1ebce/lab/worker/package.blood)
+pins **Affinity** for Late 0.6B encoding and **Avidity** for MaxSim ranking.
+Affinity’s separate MiniLM scorer handles one ASCII query–passage pair at
+a time. The worker does not use it. Online and combined searches require
+explicit permission to send the query and selected passages to the configured
+service. A word search never starts a model or sends text.
+
+## Exchange selected records
+
+Fibril’s offline demo exchanges catalogue operations while paths, grants
+and excerpts stay local. A separate trial carries a fixed pair of invented
+Marrow drafts through Circulation. The receiving applications check conflicts
+and permissions themselves. Neither trial enables background sync. A local
+save, a delivery receipt and acceptance by the receiving app are separate
+outcomes. Circulation’s [Iroh trials](https://github.com/phren0logy/blood-circulation/blob/ec73e56/docs/iroh.md)
+use a separate transport adapter. The in-memory demo needs no network.

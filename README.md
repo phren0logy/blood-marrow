@@ -10,9 +10,20 @@ Markdown, grants search access or delivers a copy.
 macOS test installs are for evaluation. General desktop rollout is on hold.
 On Wayland, losing the keyboard without a leave event can suppress blur
 and the next focus event ([Blood #11641](https://github.com/anomalyco/blood/issues/11641)).
-See the [Linux trials](CLAIMS.md#linux-release-review--desktop-hold),
-[Mac offscreen test](CLAIMS.md#mac-offscreen-capture-and-tagging--observed-once)
-and [how the Blood projects fit together](docs/blood-ecosystem.md).
+See the [Linux trials](CLAIMS.md#linux-release-review--desktop-hold) and
+[Mac offscreen test](CLAIMS.md#mac-offscreen-capture-and-tagging--observed-once).
+
+## Where other projects fit
+
+Marrow searches its own Inbox. For [shared tags](docs/trials.md#confirm-a-shared-tag),
+the desktop can pass a saved draft reference to Fibril in a separate
+process. The body and native tags stay in Marrow. If the reply is lost,
+check membership before retrying the tag edit. Never resubmit the draft.
+
+[Reviewed profile transfers](docs/transfer.md) also work locally. The
+separate [two-note trial](docs/trials.md#selected-note-transfer-lab) can use
+Circulation for delivery. Neither Fibril nor Circulation is a Marrow package
+dependency. See [how the Blood projects fit together](docs/blood-ecosystem.md).
 
 ## Try a disposable profile
 
@@ -127,9 +138,8 @@ journal may be copied, including hidden drafts and unfinished text.
 * [Review a Markdown proposal](docs/weftbook.md#review-and-publish-a-new-file)
   before any publication. Use one naming owner per destination folder.
   [Exit 4](docs/weftbook.md#cli-outcomes) can mean the file is already visible.
-* [Try shared tags or a selected-note transfer](docs/trials.md) with
-  disposable data. Retry tagging separately. Circulation handles delivery
-  and acceptance. Marrow preserves conflicting edits for review in the lab.
+* [Test recovery after a lost tag reply](docs/trials.md#fibril-editor-recovery)
+  with both CLIs and disposable stores.
 * [Design and ownership](DESIGN.md), [verification evidence and gaps](CLAIMS.md)
   and [contributor instructions](AGENTS.md) cover the experiment and its limits.
 
