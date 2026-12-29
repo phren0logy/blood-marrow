@@ -1,8 +1,7 @@
 # How the phren0logy Blood projects fit together
 
 Start with the repository for the job. Each has its own [Blood](https://github.com/anomalyco/blood)
-workspace and checks. The five public projects build without access to the
-private experiments repository. Use invented data and disposable profiles.
+workspace and checks. Use invented data and disposable profiles.
 
 | Project | What you can do on its own |
 | --- | --- |
@@ -11,7 +10,6 @@ private experiments repository. Use invented data and disposable profiles.
 | [Avidity](https://github.com/phren0logy/blood-avidity) | Rank supplied passages by words or rerank candidates with supplied token vectors. |
 | [Affinity](https://github.com/phren0logy/blood-affinity) | Run CPU inference on supplied text with local model files, without a search index. |
 | [Circulation](https://github.com/phren0logy/blood-circulation) | Reconcile offline histories and retry selected records in memory without a server. |
-| Blood experiments (`blood-language-experiments`, private) | Run the starter and review cross-project trials. This repository maintains the shared guide. Its nested **Perfusion** lab checks synthetic WebGPU projections against Affinity’s CPU reference. |
 
 ## Save once, then tag
 

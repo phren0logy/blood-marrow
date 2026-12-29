@@ -5,9 +5,7 @@ release. See [design](../DESIGN.md#after-the-capture-trial) for ownership,
 [commands](../README.md#try-a-disposable-profile) for worked examples and
 [evidence](../CLAIMS.md) for the limits of the checks.
 
-Reviewed on 2026-12-29 against
-`blood-language-experiments/docs/weftbook.md` on `experiment/next`.
-Weftbook main matched the reviewed revision
+On 2026-12-29 Weftbook main matched the reviewed revision
 [`b0c6064c14b4818dc93c0b4a5410d8f5e20a59bb`](https://github.com/phren0logy/weftbook/tree/b0c6064c14b4818dc93c0b4a5410d8f5e20a59bb).
 
 ## Choose the material
@@ -171,8 +169,10 @@ Document usage and refusal codes separately in command help.
 
 Before changing a note interface, at shared milestones and before release,
 compare the pinned tree with Weftbook main for `EDITING.md`, `FOLDERS.md`
-and the context, interchange and okf-discovery skills. Compare the shared
-Blood guide above against actual callers. If a source is unavailable,
+and the context, interchange and okf-discovery skills. Check these local
+rules against actual callers. Compare the [shared overview](blood-ecosystem.md)
+with public peer copies and coordinate verbatim updates with their owners.
+If a source is unavailable,
 record the gap and retain the last reviewed pin. Update the link, date,
 local rules and affected tests together. Recheck package behavior after
 compiler upgrades. Check the README and AGENTS links, run
