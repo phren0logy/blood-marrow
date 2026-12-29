@@ -7,6 +7,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Clock, std.sys.F
     std.sys.Stdio.eprintln("private fixture diagnostic")
     if args[0] != "--api" {
         if args[1] != "draft1" { return 2 }
+        if args[0].ends_with("/picker-called") { std.sys.write_text(args[0], args[1])? }
         std.sys.Stdio.write_out("ok\n")?
         return 0
     }

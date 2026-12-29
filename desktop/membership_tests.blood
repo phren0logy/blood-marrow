@@ -68,16 +68,22 @@ test "large memberships preserve the draft and close hint at 560 by 340" {
     }
 }
 
+priv fn build_picker(dir: std.r#test.TempDir) -> str
+    needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    let binary = dir.join("fixture")?
+    let build = std.sys.command("blood")
+    build.args = ["--db", dir.join("build")?, "build", "--dev", "cli.tag_fixture.main", "-o", binary.clone()]
+    build.stderr = .Inherit
+    let _ = std.sys.Process.run(build)?
+    binary
+}
+
 @timeout(ms: 120000)
 test "picker success paints only fresh membership and survives a stalled lookup" {
     provide { std.sys.Host, ui.WindowHost } {
         let dir = std.r#test.TempDir.with_prefix("marrow-tag")?
         defer std.r#test.TempDir.close_quiet(move dir)
-        let binary = dir.join("fixture")?
-        let build = std.sys.command("blood")
-        build.args = ["--db", dir.join("build")?, "build", "--dev", "cli.tag_fixture.main", "-o", binary.clone()]
-        build.stderr = .Inherit
-        let _ = std.sys.Process.run(build)?
+        let binary = build_picker(dir)?
         let p = page("tile samples", .Capture)
         let scene = ui.Scene.new<u8>(560.0, 340.0)
         let sh = ui.Window.headless(.Dark)
@@ -100,6 +106,61 @@ test "picker success paints only fresh membership and survives a stalled lookup"
         for state in [TagState.Cancelled, TagState.Unknown, TagState.Stale, TagState.Failed] {
             assert painted_tags(mut scene, mut sh, mut p, .Review("Current tags: prior")) == "Current tags: prior, text"
             assert painted_tags(mut scene, mut sh, mut p, state.clone()) == ""
+        }
+    }
+}
+
+@timeout(ms: 120000)
+test "tag retry refuses moved or revised receipts before launching and open reads the latest ID" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-receipt")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let binary = build_picker(dir)?
+        for change in ["edit", "restore text", "trash", "archive", "unchanged"] {
+            let root = dir.join(change)?
+            std.sys.Fs.make_dir_all(root)?
+            assert marrow.create_profile(root)
+            let session = marrow.open_session(root, false) ?? { fail NotFound {} }
+            let .Saved { account, id } = session.sync("Birch", .Submit) else { assert false; return }
+            let p = page("Birch", .Capture)
+            p.focused = true
+            record_receipt(mut p, id)
+            p.tagging = .Some(.Review("Current tags: old"))
+            let marker = "$root/picker-called"
+            let config = Picker { api: binary.clone(), binary: binary.clone(), store: marker.clone() }
+            let route = TagRoute { required: .None, optional: .None, active: .Some(config),
+                binding: .Some(Binding { account, draft: id, reference: .Some("draft1") }), launch: true }
+            let other = marrow.open_session(root, false) ?? { fail NotFound {} }
+            assert other.sync("Alder", .Submit) is .Saved { id: 2, .. }
+            let list = other.inbox() ?? { fail NotFound {} }
+            let index = list.locate(id) ?? { fail NotFound {} }
+            if change == "edit" || change == "restore text" {
+                let writer = list.open(index) ?? { fail NotFound {} }
+                assert writer.sync("Maple", .Flush) == .Current
+                if change == "restore text" { assert writer.sync("Birch", .Flush) == .Current }
+            } else if change == "trash" { assert list.change(index, .Remove) }
+            else if change == "archive" { assert list.change(index, .Archive) }
+            provide { std.sys.Stdio.Capture } { launch_tags(session, mut p, mut route)? }
+            assert !route.launch
+            if change == "unchanged" {
+                assert std.sys.Fs.read_text(marker)? == "draft1"
+                assert p.tagging is .Some(.Attached(_))
+            } else {
+                assert !std.sys.Fs.exists(marker)?
+                assert p.tagging.is_none() && p.receipt == .Some(id) && !retry_tags(p)
+                assert p.status == "Tagging stopped   ·   Check the note in Notes"
+            }
+            if change == "trash" || change == "archive" {
+                let appearance = Appearance { path: "/layout", palette: "" }
+                assert !leave_receipt(mut session, mut p, mut appearance, true)
+                assert p.receipt == .Some(id) && p.status == "Note unavailable   ·   Check Notes"
+                assert !retry_tags(p) && appearance.destination.is_none()
+            } else {
+                assert open_receipt(mut session, mut p) && p.surface is .Saved(1)
+                assert p.doc.text() == (if change == "edit" { "Maple" } else { "Birch" })
+            }
+            let after = other.inbox() ?? { fail NotFound {} }
+            assert after.excerpt(after.locate(2) ?? 99) == .Some("Alder")
         }
     }
 }

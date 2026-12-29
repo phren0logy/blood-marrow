@@ -33,6 +33,9 @@ test "desktop pad flush and submit preserve native fields and expose only the sa
         assert s.text() == fixture().text
         assert s.sync("changed", .Flush) == .Current
         assert s.sync("changed!", .Submit) == .Saved { account: "00000000000000000000000000000001", id: 1 }
+        assert s.submission_current("00000000000000000000000000000001", 1)
+        assert !s.submission_current("00000000000000000000000000000002", 1)
+        assert !s.submission_current("00000000000000000000000000000001", 2)
         assert s.sync("changed!", .Submit) == .Failed
         let o = inspect(path)?
         assert o.inbox == [1]

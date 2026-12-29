@@ -20,6 +20,21 @@ priv struct TagRoute {
     launch: bool = false,
 }
 
+priv fn launch_tags(session: marrow.Session, mut p: Page, mut route: TagRoute)
+    needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    route.launch = false
+    let .Some(config) = route.active else { return }
+    let .Some(target) = route.binding else { return }
+    if p.receipt != .Some(target.draft) || !session.submission_current(target.account, target.draft) {
+        p.tagging = .None
+        p.status = "Tagging stopped   ·   Check the note in Notes"
+        return
+    }
+    let frozen = target.clone()
+    finish_tagging(config, mut frozen, mut p)?
+    route.binding = .Some(move frozen)
+}
+
 priv fn submit_once(mut batch: EditorBatch, p: Page, mut route: TagRoute, clicked: bool, shift: bool) {
     if batch.intent.is_some() { return }
     batch.intent = .Some(.Submit)

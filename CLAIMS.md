@@ -5,6 +5,29 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Changed notes before picker launch · sampled
+
+On the desktop change based on `1064b84`, [dispatch](desktop/editor_batch.blood)
+requires the [original submission](marrow/session.blood) in the same
+account and Inbox at its submitted revision. Before the guard, editing
+the note from another session produced the [test picker's](cli/tag_fixture.blood)
+launch marker and failed the intended no-launch assertion.
+
+With the guard, [five disposable profiles](desktop/membership_tests.blood)
+covered another edit, an edit back to the same text, Trash, Archive and
+an unchanged note. Only the unchanged target launched the fixture.
+Open loaded the latest text for the edited ID and refused both moved
+notes. The newer note stayed unchanged in every case. The
+[pad check](marrow/session_tests.blood) includes existing history and
+rejects a mismatched account or ID.
+
+Blood 0.0.26 passed 145 uncached headless tests. On beefmarchy the
+optimized build `b661ccd4b091` passed four private Sway tests covering
+picker retry and reopen, missing Fibril, delayed membership and
+composition with CLI `49c45748a9ce` and picker `756ede98130c` (SHA-256
+prefixes). The stale-note cases used a process fixture. The local
+snapshot does not exclude edits after the check or during picker use.
+
 ## Open the note after tagging · observed
 
 On the desktop change based on `29b7039`, a tag retry must keep the

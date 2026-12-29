@@ -31,11 +31,8 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
     let events = Vec.filled(128, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
     loop {
         present_editor(mut p,mut scene,mut sh,mut appearance)
-        if route.launch && route.active is .Some(config) && route.binding is .Some(target) {
-            route.launch = false
-            let frozen = target.clone()
-            finish_tagging(config, mut frozen, mut p)?
-            route.binding = .Some(move frozen)
+        if route.launch {
+            launch_tags(session, mut p, mut route)?
             scene.invalidate()
             continue
         }
@@ -69,7 +66,10 @@ priv fn leave_receipt(mut session: marrow.Session, mut p: Page, mut appearance: 
     -> bool needs { std.sys.Fs, std.sys.Clock } {
     if open_note && p.focused {
         if open_receipt(mut session, mut p) { appearance.next = 0 }
-        else { p.status = "Note unavailable   ·   Check Inbox" }
+        else {
+            p.tagging = .None
+            p.status = "Note unavailable   ·   Check Notes"
+        }
         return false
     }
     let .Some(task) = requested(appearance.request) else { return false }

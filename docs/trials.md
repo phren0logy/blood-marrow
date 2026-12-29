@@ -97,7 +97,11 @@ After cancellation or failure, **Review tags** (R) retries
 tagging on the original draft. After a missing reply, Marrow checks
 membership first. If the outcome stays unknown, R retries that check.
 Review current tags before launching the picker again. A stale choice
-needs fresh review. Never resubmit the local draft to repair a tag.
+needs fresh review. Before launching the picker, Marrow checks the
+original submission against the current Inbox revision. If the note
+changed or left Inbox, review it in Notes. **Open note** reads the
+latest version if it is still in Inbox. Marrow does not lock the note
+while the picker is open. Never resubmit the local draft to repair a tag.
 
 After a confirmed attachment the [optional lookup](../desktop/tagging.blood)
 has 500 ms. **Current tags unavailable** leaves the attachment confirmed.

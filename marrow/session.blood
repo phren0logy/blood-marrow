@@ -80,6 +80,26 @@ pub fn Session.keep_later(mut s: Session, text: str) -> Outcome needs { std.sys.
 
 pub fn Session.text(s: Session) -> str { s.state.visible.text.clone() }
 
+// Check the original submission immediately before handing its reference
+// to another process. A capture starts a history, a pad retains its own.
+pub fn Session.submission_current(s: Session, account: str, id: u64) -> bool needs { std.sys.Fs } {
+    if !s.state.closed || account != s.account { return false }
+    let .Some(.Save { request, .. }) = s.state.intent else { return false }
+    let owner = inspect(s.path) ?? { return false }
+    if owner.account != account { return false }
+    for receipt in owner.receipts {
+        if receipt.request != request { continue }
+        if receipt.id != id || receipt.original != s.state.acknowledged { return false }
+        let revision = match receipt.original.version {
+            .Capture(_) => 0u64,
+            .Pad { revision, .. } => revision,
+            .Inbox { .. } => { return false },
+        }
+        return current(owner, .Inbox { id, revision })
+    }
+    false
+}
+
 // A losing Inbox editor can put its version in a fresh Scratchpad without
 // overwriting the winner or an existing pad. Never infer a conflict from
 // a storage error alone. Recheck under the same lease as both writes.
