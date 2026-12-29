@@ -7,10 +7,12 @@ test "private Inbox crosses a page and edits only the selected saved draft" {
     provide { std.sys.Host } { assert exercise_seat(.Inbox)? }
 }
 
-priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str) -> bool
+priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str, round: u64) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Random, std.sys.Stdio }
     fails { std.sys.IoError, std.sys.Nonzero } {
-    let profile = "$dir/inbox"
+    let profile = "$dir/inbox-$round"
+    let phase = "seed"
+    defer { if !phase.is_empty() { std.sys.Stdio.eprintln("Inbox round $round failed during $phase") } }
     let _ = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "init"]))?
     for i in 1..8 {
         let .Some(s) = marrow.open_session(profile, false) else { return false }
@@ -18,6 +20,7 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str) -> 
     }
     let .Some(stash) = marrow.open_session(profile, false) else { return false }
     if stash.sync("later", .Escape) != .Hidden { return false }
+    phase = "edit oldest row"
     let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--inbox"]))?
     defer std.sys.IoChild.abort(move app)
     if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
@@ -50,12 +53,14 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str) -> 
     // While the list is open, add a newer row. Refresh must retain #7.
     // Move it below #6, cancel one removal, then remove #5 and reopen.
     {
+        phase = "concurrent arrival"
         let browser = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--inbox"]))?
         defer std.sys.IoChild.abort(move browser)
         if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
         let .Some(other) = marrow.open_session(profile, true) else { return false }
         if !(other.sync("new pad", .Submit) is .Saved { id: 8, .. }) { return false }
         std.sys.Clock.sleep(std.time.millis(1500))
+        phase = "move and remove"
         let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [
             "-M", "shift", "-k", "Down", "-m", "shift", "d", "-k", "Escape",
             "-k", "Down", "dy", "-k", "Escape",
@@ -63,13 +68,17 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str) -> 
         if browser.wait_within(5000000000)? != .Some(.Code(0)) { return false }
         let .Some(changed) = marrow.inbox(profile) else { return false }
         let order: Vec<u64> = [8, 6, 7, 4, 3, 2, 1]
-        if changed.len() != order.len() { return false }
+        if changed.len() != order.len() { std.sys.Stdio.eprintln("unexpected row count ${changed.len()}"); return false }
         for i in 0..order.len() {
-            if !(changed.row(i) is .Some((id, _)) && id == order[i]) { return false }
+            if !(changed.row(i) is .Some((id, _)) && id == order[i]) {
+                std.sys.Stdio.eprintln("unexpected row at $i, expected #${order[i]}")
+                return false
+            }
         }
     }
     // Use a second window on the same isolated seat. Exercise the actual
     // mapped keys and read back the stash after a fresh reopen.
+    phase = "clipboard and caret"
     let capture = launch_child(isolated(binary, dir, display, ["--profile", profile.clone()]))?
     defer std.sys.IoChild.abort(move capture)
     if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
@@ -85,6 +94,7 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str) -> 
     if final.text() != "aterΔpack my box with five dozen liquor jugs\n" { std.sys.Stdio.eprintln(std.json.encode(final.text())); return false }
     // Delete the previous stash and submit whitespace, then continue
     // typing immediately. The rejected submission must leave no new row.
+    phase = "whitespace refusal"
     let again = launch_child(isolated(binary, dir, display, ["--profile", profile.clone()]))?
     defer std.sys.IoChild.abort(move again)
     if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
@@ -95,7 +105,9 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str) -> 
     let retained = " pack my box with five dozen liquor jugs"
     for _ in 0..100 {
         if marrow.open_session(profile, false) is .Some(current) && current.text() == retained {
-            return marrow.inbox(profile) is .Some(updated) && updated.len() == 7
+            if !(marrow.inbox(profile) is .Some(updated) && updated.len() == 7) { return false }
+            phase = ""
+            return true
         }
         std.sys.Clock.sleep(std.time.millis(10))
     }

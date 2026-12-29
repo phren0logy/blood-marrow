@@ -286,7 +286,12 @@ priv fn exercise_seat(trial: Trial) -> bool
         // opening either window, without sending any priming keystroke.
         let seat = launch_child(isolated("/usr/bin/wtype", dir, display, ["-s", "240000"]))?
         defer std.sys.IoChild.abort(move seat)
-        if trial is .Inbox { return inbox_trial(dir, display, ipc, binary, cli)? }
+        if trial is .Inbox {
+            for i in 0..5 {
+                if !inbox_trial(dir, display, ipc, binary, cli, i)? { return false }
+            }
+            return true
+        }
         if trial is .Launcher { return shortcut_trial(dir, display, ipc, cli)? }
         if trial is .Resume || trial is .Delayed {
             let mode: PickerTrace = if trial is .Resume { .Resume } else { .Delayed }
