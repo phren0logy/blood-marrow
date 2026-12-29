@@ -2,12 +2,14 @@
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/marrow.png">
-  <img src="docs/media/marrow.webp" width="960" alt="Marrow captures a note, switches layouts and themes, adds a shared tag and illustrates a two-note transfer.">
+  <img src="docs/media/marrow.webp" width="960" alt="A midnight radio broadcast in Marrow. Capture a battery reminder, follow a Sonar link to the antenna checklist, see what links back, search the Inbox, preview and apply the edit, then tag the original reminder with Fibril.">
 </picture>
 
-Relay, Sonar and Press with live Omarchy themes, shared tags with Fibril and a two-note transfer trial with Circulation.
+Watch “Bring spare batteries” go from Quick Capture to the antenna checklist.
+The tour shows links and backlinks, Inbox search, a reviewed edit and shared
+tags with Fibril. It ends with an illustration of Circulation’s two-note transfer trial.
 
-[Download the intro with sound (MP4, 13 seconds, 2.9 MB)](docs/media/marrow.mp4?raw=true)
+[Download the tour with sound (MP4, 24 seconds, 3.7 MB)](docs/media/marrow.mp4?raw=true)
 
 Marrow is a local notebook with two places to write and one library.
 It saves as you type and keeps earlier versions of your notes.
