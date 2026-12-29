@@ -22,6 +22,8 @@ priv fn page(text: str, surface: Surface) -> Page {
     }
 }
 
+priv fn modifier() -> str { if std.os.macos() { "Cmd" } else { "Ctrl" } }
+
 priv fn paint(p: Page, mut v: ui.View<u8>) {
     v.col("capture", ui.Box { h: .Fill, gap: 12.0 }.with_pad_all(16.0)) { mut v =>
         let heading = match p.surface {
@@ -37,9 +39,11 @@ priv fn paint(p: Page, mut v: ui.View<u8>) {
         if p.tagging is .Some(state) && tag_detail(state) is .Some(detail) {
             v.text("membership", detail, ui.StyleId.none())
         }
+        let submit = if std.os.macos() { "Cmd+Return" } else { "Ctrl+Enter" }
         let help = match p.tagging {
-            .None if p.surface is .Saved(_) => "Esc or Ctrl+Enter   Save and close",
-            .None => "Ctrl+Enter   Send to Inbox      Esc   Keep for later",
+            .None if p.failed => "${modifier()}+A then ${modifier()}+C   Copy text",
+            .None if p.surface is .Saved(_) => "Esc or $submit   Save and close",
+            .None => "$submit   Send to Inbox      Esc   Keep for later",
             .Some(.Attached(_)) => "Esc   Close",
             .Some(.Unknown) => "R   Check tags      Esc   Close",
             .Some(_) => "R   Review tags      Esc   Close",
@@ -114,6 +118,36 @@ priv fn handle(mut p: Page, sh: ui.Window, input: ui.Input) -> Option<marrow.Ges
         _ => (),
     }
     .None
+}
+
+test "editor hints match accepted shortcuts before and after a failed save" {
+    provide { ui.WindowHost } {
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(560.0, 340.0)
+        let keys = ui.key("capture").child("keys")
+        let chord = if std.os.macos() { "Cmd+Return" } else { "Ctrl+Enter" }
+        let recovery = if std.os.macos() { "Cmd+A then Cmd+C   Copy text" }
+            else { "Ctrl+A then Ctrl+C   Copy text" }
+        let send = ui.Input.Key { key: .Enter, mods: ui.Mods { cmd: true } }
+        let retry = ui.Input.Key { key: .Char('r'), mods: ui.Mods { cmd: true } }
+        for surface in [Surface.Capture, Surface.Pad, Surface.Saved(1)] {
+            let p = page("tile samples", surface)
+            scene.invalidate()
+            let _ = scene.step_host_with(p, mut sh, paint)
+            assert scene.a11y.speak(keys).contains(chord)
+            if surface is .Saved(_) { assert handle(mut p, sh, send) is .Some(.Escape) }
+            else { assert handle(mut p, sh, send) is .Some(.Submit) }
+            p.failed = true
+            scene.invalidate()
+            let _ = scene.step_host_with(p, mut sh, paint)
+            assert scene.a11y.speak(keys) == "$recovery, text"
+            assert handle(mut p, sh, send).is_none()
+            assert handle(mut p, sh, .Key { key: .Escape, mods: ui.Mods {} }).is_none()
+            assert handle(mut p, sh, retry) is .Some(.Retry)
+            assert p.doc.text() == "tile samples"
+        }
+    }
 }
 
 test "preedit leaves selection and history intact until one committed replacement" {

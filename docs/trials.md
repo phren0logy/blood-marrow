@@ -19,6 +19,15 @@ under a new account with no inherited shared tags. An idle catalogue
 session stays open during removal, lookup and reassignment of an unused tag.
 See the [editor contract](https://github.com/phren0logy/blood-fibril/blob/0d8de63fd2d0fcbcaa41994810af4426c14b024e/docs/editor-api.md).
 
+## Recover unsaved text
+
+If Marrow shows **Save unresolved**, keep the editor open. Use Ctrl+R
+on Linux or Command+R on macOS to retry the local save. To preserve the
+visible text separately, select all and copy with Ctrl+A then Ctrl+C
+or Command+A then Command+C. Only do this if the clipboard is private.
+If the Inbox save succeeded but later text could not be saved, copy
+that text before closing. Check the Inbox before submitting anything again.
+
 ## Confirm a shared tag
 
 In Quick Capture, Ctrl+Enter on Linux or Command+Return on macOS saves

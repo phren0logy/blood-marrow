@@ -5,6 +5,25 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Editor shortcuts during recovery · observed
+
+When a save fails, the editor must keep the visible text and stop
+advertising disabled send and close actions. On Blood 0.0.26 the
+[shortcut test](desktop/document.blood) passed on Linux x86-64 and
+macOS arm64 with document blob `02a1d3b`, main `60374f2` and Inbox
+`18883bd`. In a headless scene it read the normal and copy hints for
+Quick Capture, Scratchpad and a saved draft. It checked that failed
+saves ignore submit and Escape, accept the retry gesture and retain
+the text. Before the change the Linux assertion saw the send hint
+instead of the copy hint.
+
+The [private Sway conflict trial](desktop/recovery_tests.blood) also
+preserved the winning stash and copied the other text into a fresh pad.
+The [Inbox trial](desktop/inbox_tests.blood) crossed a page boundary
+and edited only the selected draft. Both ran once on private Linux seats.
+The Mac check did not exercise a real clipboard, inspect status lines
+or open an Inbox window.
+
 ## Mac offscreen capture and tagging · observed once
 
 Cancelling a selection or submitting it against a stale catalogue must

@@ -19,6 +19,7 @@ priv fn draw_inbox(b: Browser, mut v: ui.View<u8>) {
         }
         let help = if b.stale { "Draft changed or unavailable. Reopen Inbox to refresh." }
             else if count == 0 { "Esc   Close" }
+            else if std.os.macos() { "↑ ↓   Select      Return   Edit draft      Esc   Close" }
             else { "↑ ↓   Select      Enter   Edit draft      Esc   Close" }
         v.text("help", help, ui.StyleId.none())
     }

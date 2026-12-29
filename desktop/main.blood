@@ -85,7 +85,7 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
             .TooLarge => { p.status = "Not saved   ·   Shorten the note or copy the text" },
             .Failed => {
                 p.failed = true
-                p.status = "Save unresolved   ·   Ctrl+R retry   ·   Ctrl+A then Ctrl+C copy"
+                p.status = "Save unresolved   ·   ${modifier()}+R retry"
                 if resident { std.sys.Stdio.write_out("unresolved\n")? }
             },
             .Hidden => {
@@ -114,7 +114,7 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
                 p.surface = .Capture
                 let next = session.keep_later(p.doc.to_str())
                 p.failed = next != .Current
-                p.status = if p.failed { "Inbox saved   ·   Copy later text with Ctrl+A then Ctrl+C" } else { "Inbox saved   ·   Later text kept in Quick Capture" }
+                p.status = if p.failed { "Inbox saved   ·   Later text not saved" } else { "Inbox saved   ·   Later text kept in Quick Capture" }
             },
         }
         scene.invalidate()
