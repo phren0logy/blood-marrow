@@ -116,9 +116,48 @@ test "picker status requires matching complete output and exit code" {
     assert classify(std.sys.Output { status: .Code(3), stdout: "", stderr: "" }) == .Failed
 }
 
+priv struct HotplugTrace {
+    stage: str = "seed",
+    initial: str = "",
+    retry: str = "",
+}
+
+priv fn hotplug_line(mut app: std.sys.IoChild, mut line: str) fails { std.sys.IoError } {
+    let bytes = std.bytes.Bytes.new()
+    while bytes.len() < 256 {
+        if app.read_stdout_within(mut bytes, 5000000000)? == 0 { break }
+        line = bytes.to_str() ?? "<invalid UTF-8>"
+        if line.ends_with("\n") { break }
+    }
+}
+
+// Capture evidence before the disposable seat is removed. The success
+// path performs no extra process launches before the immediate keys.
+priv fn hotplug_check(dir: str, display: str, ipc: str, binary: str, cli: str, i: u64) -> bool
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } {
+    let trace = HotplugTrace {}
+    let ok = hotplug_picker(dir, display, ipc, binary, cli, i, mut trace) catch {
+        std.sys.IoError { path, kind } => { std.sys.Stdio.eprintln("I/O $path ${std.text.show(kind)}"); false },
+        std.sys.Nonzero { output } => { std.sys.Stdio.eprintln("child error ${output.stderr} ${output.stdout}"); false },
+    }
+    if ok { return true }
+    std.sys.Stdio.eprintln("hotplug $i stage=${trace.stage} ctrlK=${i % 2 == 1} initial=${std.json.encode(trace.initial)} retry=${std.json.encode(trace.retry)}")
+    if std.sys.Env.var("MARROW_FIBRIL") is .Some(tool) {
+        let report = catalogue(tool, dir, display, "$dir/tags-$i", "get 1\nfind café/Δ\nfind afé/Δ\nquit\n") ?? ""
+        std.sys.Stdio.eprintln("catalogue get 1, intended, suffix\n$report")
+    }
+    for op in ["status", "draft"] {
+        let cmd = isolated(cli, dir, display, ["--profile", "$dir/notes-$i", op.clone()])
+        if op == "draft" { cmd.args.push("1") }
+        let result: Option<std.sys.Output> = try std.sys.Process.run_status(cmd)
+        if result is .Some(output) { std.sys.Stdio.eprintln("${output.stdout}${output.stderr}") }
+    }
+    false
+}
+
 // Remove every keyboard while the chooser is open. The very first
 // command on the reattached device must never tag the suffix match.
-priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, i: u64) -> bool
+priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, i: u64, mut trace: HotplugTrace) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio }
     fails { std.sys.IoError, std.sys.Nonzero } {
     let .Some(tool) = std.sys.Env.var("MARROW_FIBRIL") else { return false }
@@ -129,6 +168,7 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
     let _ = std.sys.Process.run(isolated(tool, dir, display, ["--init", store.clone()]))?
     let seed = catalogue(tool, dir, display, store, "create 0 file fs - seed\ncreate-tag 1 0 afé/Δ\ncreate-tag 2 0 café/Δ\nquit\n")?
     if !seed.ends_with("rev 3\n") { std.sys.Stdio.eprintln(seed); return false }
+    trace.stage = "start editor"
     let _ = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "init"]))?
     let prior = launch_child(isolated("/usr/bin/foot", dir, display, ["-d", "error", "-a", "marrowlabprior", binary.clone(), "control"]))?
     defer std.sys.IoChild.abort(move prior)
@@ -140,7 +180,9 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
     if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["coffee", "-M", "ctrl", "-k", "Return", "-m", "ctrl"]))?
     if !mapped(dir, display, ipc, "fibrilpicker")? { std.sys.Stdio.eprintln("initial picker missing"); return false }
+    trace.stage = "save acknowledgement"
     if !expect_line(mut app, "\"id\":1}\n")? { return false }
+    trace.stage = "detach keyboard"
     std.sys.Process.kill(seat.pid().to_u64(), std.sys.SIGKILL) ?? { return false }
     if seat.wait_within(5000000000)? != .Some(.Signal(9)) { return false }
     let inputs = std.sys.Process.run(isolated("/usr/bin/swaymsg", dir, display, ["-s", "$dir/$ipc", "-r", "-t", "get_inputs"]))?
@@ -154,32 +196,39 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
     // The hold follows all the immediate hotplug keys, including Escape.
     keys.push("-s")
     keys.push("30000")
+    trace.stage = "replacement keys"
     let replacement = launch_child(isolated("/usr/bin/wtype", dir, display, move keys))?
     defer std.sys.IoChild.abort(move replacement)
-    let result = std.bytes.Bytes.new()
-    while result.len() < 256 {
-        if app.read_stdout_within(mut result, 5000000000)? == 0 { std.sys.Stdio.eprintln("no picker response"); return false }
-        if (result.to_str() ?? "").ends_with("\n") { break }
-    }
-    let status = result.to_str() ?? ""
+    trace.stage = "initial picker reply"
+    hotplug_line(mut app, mut trace.initial)?
+    let status = trace.initial.clone()
     let cancelled = "Saved to Inbox. Tagging cancelled.\n"
     let attached = "Saved to Inbox. Shared tag added.\n"
     if replacement.try_wait()?.is_some() { std.sys.Stdio.eprintln("replacement disconnected"); return false }
     if status == cancelled {
+        trace.stage = "cancel readback"
         let unchanged = catalogue(tool, dir, display, store, "find afé/Δ\nquit\n")?
         if !unchanged.ends_with("rev 4\n") || unchanged.contains("#1 draft") { std.sys.Stdio.eprintln(unchanged); return false }
+        trace.stage = "retry map"
         let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["r"]))?
         if !mapped(dir, display, ipc, "fibrilpicker")? { std.sys.Stdio.eprintln("no picker after R"); return false }
+        trace.stage = "retry keys"
         let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, move start))?
-        if !expect_line(mut app, attached)? { std.sys.Stdio.eprintln("no ready attachment"); return false }
+        trace.stage = "retry picker reply"
+        hotplug_line(mut app, mut trace.retry)?
+        if trace.retry != attached { return false }
     } else if i % 2 == 0 || status != attached { std.sys.Stdio.eprintln(status); return false }
     std.sys.Stdio.eprintln("hotplug $i $status")
+    trace.stage = "assignment readback"
     let found = catalogue(tool, dir, display, store, "find café/Δ\nquit\n")?
     if !found.contains("#1 draft") || !found.ends_with("[café/Δ]\nrev 5\n") { std.sys.Stdio.eprintln(found); return false }
+    trace.stage = "local Inbox"
     let saved = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "status"]))?
     if !saved.stdout.ends_with("\"inbox\":[1]}\n") { return false }
+    trace.stage = "editor close"
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Escape"]))?
     if app.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+    trace.stage = "Foot return"
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["back", "-k", "Return"]))?
     prior.wait_within(5000000000)? == .Some(.Code(0))
 }

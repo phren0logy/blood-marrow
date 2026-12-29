@@ -372,3 +372,23 @@ untagged draft at revision 4 before deliberate reselection. The same
 run passed 100 cold profiles, 100 resident reveals, 100 keyboard
 replacements and the editor composition trial. The earlier burst
 schedule remains inconclusive.
+
+## Strix follow-up · inconclusive
+
+The Strix recheck of e3d8c3e passed 100 replacements on CPU 3. Under
+normal scheduling iteration 8 reached revision 5 without finding the
+draft under café/Δ. The actual tag was not recorded. A separate run
+timed out on iteration 84 with the draft untagged at revision 4.
+The earlier local successes do not establish safe attachment on Strix.
+
+The [diagnostic trial](desktop/tagging_tests.blood) now records the stage,
+both picker responses, I/O error and path when available. On failure it
+queries the actual draft binding, both candidate tags and the local Inbox
+and draft before disposing of the profile. The immediate key sequence
+and checks are unchanged. This is diagnostic only. Desktop rollout remains
+on hold pending investigation of the assignment mismatch.
+
+Desktop tree `ef4c28c0767307155ba455f10f1adff2adbc5c5c`, Linux x86-64,
+Blood 0.0.26, Fibril 90baa57. The focused local run passed 100 replacements
+and both stale retries. All 32 uncached headless tests, lint and CLI build
+passed. The failing Strix path has not yet been recaptured on this tree.
