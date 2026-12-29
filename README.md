@@ -1,13 +1,13 @@
 # Marrow
 
-<a href="docs/media/marrow.mp4?raw=true">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/marrow.png">
-    <img src="docs/media/marrow.webp" width="960" alt="Marrow captures a note, switches layouts and themes, adds a shared tag and illustrates a two-note transfer.">
-  </picture>
-</a>
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/marrow.png">
+  <img src="docs/media/marrow.webp" width="960" alt="Marrow captures a note, switches layouts and themes, adds a shared tag and illustrates a two-note transfer.">
+</picture>
 
-[Watch with sound · 13 seconds](docs/media/marrow.mp4?raw=true) · Relay, Sonar and Press with live Omarchy themes, shared tags with Fibril and a two-note transfer trial with Circulation.
+Relay, Sonar and Press with live Omarchy themes, shared tags with Fibril and a two-note transfer trial with Circulation.
+
+[Download the intro with sound (MP4, 13 seconds, 2.9 MB)](docs/media/marrow.mp4?raw=true)
 
 Marrow is a local notebook with two places to write and one library.
 It saves as you type and keeps earlier versions of your notes.
