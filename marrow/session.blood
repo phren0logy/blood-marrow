@@ -60,6 +60,7 @@ pub fn Session.sync(mut s: Session, text: str, gesture: Gesture) -> Outcome need
     if s.state.closed { return .Failed }
     if !(gesture is .Retry) { s.state.visible.text = text.clone() }
     if std.json.encode(s.state.visible).len() > NOTE_LIMIT { return .TooLarge }
+    let blank = gesture is .Submit && !(s.state.acknowledged.version is .Inbox { .. }) && empty_submission(text)
     let action = match gesture {
         .Retry => {
             if !s.state.failed { return .Failed }
@@ -68,8 +69,8 @@ pub fn Session.sync(mut s: Session, text: str, gesture: Gesture) -> Outcome need
             retry(mut s.state, owner)
         },
         .Submit if s.state.acknowledged.version is .Inbox { .. } => press(mut s.state, .Escape),
+        .Submit if blank => advance(mut s.state),
         .Submit => {
-            if empty_submission(text) { return .Empty }
             let bytes = std.sys.Random.bytes(8) ?? { return .Failed }
             let reader = std.bytes.Reader.new(bytes.view_of())
             let request = reader.u64_le() ?? { return .Failed }
@@ -80,7 +81,7 @@ pub fn Session.sync(mut s: Session, text: str, gesture: Gesture) -> Outcome need
     }
     loop {
         match action {
-            .Stay => { return if s.state.failed { Outcome.Failed } else { Outcome.Current } },
+            .Stay => { return if s.state.failed { Outcome.Failed } else if blank { Outcome.Empty } else { Outcome.Current } },
             .Hide => { return .Hidden },
             .Saved { id, later } => {
                 if later.is_some() { return .Failed }

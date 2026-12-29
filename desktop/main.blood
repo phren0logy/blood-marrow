@@ -80,6 +80,11 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
         if intent.is_none() && p.doc.rev() == before { continue }
         let snapshot = if intent is .Some(.Retry) { session.text() } else { frozen ?? p.doc.to_str() }
         let result = session.sync(snapshot, intent ?? .Flush)
+        // A refused blank submit leaves this capture open. Persist any
+        // input behind that chord in the same batch before waiting again.
+        if result == .Empty && snapshot != p.doc.text() {
+            result = session.sync(p.doc.to_str(), .Flush)
+        }
         match result {
             .Current => { p.failed = false; p.status = "Saved locally" },
             .Empty => { p.status = "Enter text before sending" },

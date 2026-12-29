@@ -1,0 +1,41 @@
+namespace desktop
+
+test "vertical movement restores grapheme column across short lines and CRLF" {
+    let p = page("á👍🏽z\r\nx\n123", .Capture)
+    motion(mut p, .Left, false)
+    motion(mut p, .Up, false)
+    assert p.selection.caret == "á👍🏽z\r\nx".len()
+    motion(mut p, .Up, true)
+    assert span(p) == "z\r\nx"
+    motion(mut p, .Right, false)
+    assert p.selection.is_empty() && p.selection.caret == "á👍🏽z\r\nx".len()
+    motion(mut p, .Home, false)
+    motion(mut p, .Up, false)
+    assert p.selection.caret == 0
+    motion(mut p, .End, true)
+    assert span(p) == "á👍🏽z"
+    motion(mut p, .Down, false)
+    motion(mut p, .Down, false)
+    assert p.selection.caret == p.doc.len()
+}
+
+test "forward deletion and undo preserve a whole grapheme, CRLF and failed edits" {
+    provide { ui.WindowHost } {
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let p = page("👍🏽\r\nβ", .Pad)
+        motion(mut p, .Home, false, true)
+        let del = ui.Input.Key { key: .Delete, mods: ui.Mods {} }
+        let _ = handle(mut p, sh, del)
+        assert p.doc.text() == "\r\nβ"
+        let _ = handle(mut p, sh, del)
+        assert p.doc.text() == "β"
+        edit(mut p, .Undo)
+        assert p.doc.text() == "\r\nβ"
+        p.failed = true
+        let _ = handle(mut p, sh, .Key { key: .End, mods: ui.Mods { cmd: true, shift: true } })
+        assert span(p) == "β"
+        let _ = handle(mut p, sh, del)
+        assert p.doc.text() == "\r\nβ"
+    }
+}

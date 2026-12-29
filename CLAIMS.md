@@ -458,6 +458,27 @@ two drafts, one edit and one prior version on replay, then refused a
 stale competing edit. The receiver assumes a fresh exclusive disposable
 profile. No batch atomicity, general import or transport claim.
 
+On the Strix to beefmarchy run `selected-two-01`, Circulation 79f2896
+delivered the 296-byte pair. Marrow f01d4bd ran receive once on the
+original recovered hub output. Byte comparison with the sender fixture
+passed before and after receive. Replay and stale refusal passed locally.
+
+## Multiline editing and blank submission · observed
+
+Desktop tree `76a4f2933b4d02ce652fd401ea39aac1f54d80c1`, marrow tree
+`6a6e466a6878fcf9ec24b941979ccd2206338e1d`. Linux x86-64, Blood 0.0.26.
+The [movement checks](desktop/movement_tests.blood) cover logical
+columns across short lines, combining characters, a modified emoji,
+CRLF, selection collapse, deletion and undo. [Both capture surfaces](marrow/session_tests.blood)
+reopened whitespace after replacing earlier text and rejecting submission.
+One [isolated Sway run](desktop/inbox_tests.blood) changed only the
+selected draft of seven, then moved a Unicode line via Shift+End, cut
+and paste. A blank submit followed immediately by typing persisted the
+new stash while the window remained open with seven Inbox rows.
+The initial small wtype keymap delivered minus and equals for the two
+control chords. The fixture now supplies a Latin pangram. No visual
+column claim for wrapped lines, tabs, bidirectional or wide glyphs.
+
 ## Earlier single-note transfer lab · observed locally
 
 Only the exact reviewed Inbox version and destination may be exported.

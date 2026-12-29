@@ -46,5 +46,37 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str) -> 
         if list.row(i) != .Some((id, "note $id")) { return false }
     }
     let .Some(restored) = marrow.open_session(profile, false) else { return false }
-    restored.text() == "later"
+    if restored.text() != "later" { return false }
+    // Use a second window on the same isolated seat. Exercise the actual
+    // mapped keys and read back the stash after a fresh reopen.
+    let capture = launch_child(isolated(binary, dir, display, ["--profile", profile.clone()]))?
+    defer std.sys.IoChild.abort(move capture)
+    if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
+    // wtype needs a Latin alphabet in its keymap for Ctrl+X and Ctrl+V.
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [
+        "-k", "Return", "Δpack my box with five dozen liquor jugs", "-k", "Up", "-k", "Home", "-k", "Delete",
+        "-k", "Down", "-M", "shift", "-k", "End", "-m", "shift",
+        "-M", "ctrl", "x", "-m", "ctrl", "-k", "Up", "-k", "End",
+        "-M", "ctrl", "v", "-m", "ctrl", "-k", "Escape",
+    ]))?
+    if capture.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+    let .Some(final) = marrow.open_session(profile, false) else { return false }
+    if final.text() != "aterΔpack my box with five dozen liquor jugs\n" { std.sys.Stdio.eprintln(std.json.encode(final.text())); return false }
+    // Delete the previous stash and submit whitespace, then continue
+    // typing immediately. The rejected submission must leave no new row.
+    let again = launch_child(isolated(binary, dir, display, ["--profile", profile.clone()]))?
+    defer std.sys.IoChild.abort(move again)
+    if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [
+        "-M", "ctrl", "a", "-m", "ctrl", "-k", "space", "-M", "ctrl", "-k", "Return", "-m", "ctrl",
+        "pack my box with five dozen liquor jugs",
+    ]))?
+    let retained = " pack my box with five dozen liquor jugs"
+    for _ in 0..100 {
+        if marrow.open_session(profile, false) is .Some(current) && current.text() == retained {
+            return marrow.inbox(profile) is .Some(updated) && updated.len() == 7
+        }
+        std.sys.Clock.sleep(std.time.millis(10))
+    }
+    false
 }

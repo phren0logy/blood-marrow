@@ -1,0 +1,50 @@
+namespace desktop
+
+// Logical Markdown lines. Byte offsets stay at grapheme boundaries,
+// including before a CRLF pair. A short line need not lose the goal column.
+priv fn line_start(text: str, at: u64) -> u64 {
+    let newline = text[..at].rfind("\n") ?? { return 0 }
+    newline + 1
+}
+
+priv fn line_end(text: str, at: u64) -> u64 {
+    let newline = text.find_from("\n", at) ?? { return text.len() }
+    if newline > at && text.byte(newline-1) == 13 { newline-1 } else { newline }
+}
+
+priv fn motion(mut p: Page, key: ui.KeyIn, extend: bool, document: bool = false) {
+    let text = p.doc.text()
+    let at = p.selection.caret
+    let goal: Option<u64> = .None
+    let next = match key {
+        .Home => if document { 0u64 } else { line_start(text, at) },
+        .End => if document { text.len() } else { line_end(text, at) },
+        .Left if !extend && !p.selection.is_empty() => p.selection.start(),
+        .Right if !extend && !p.selection.is_empty() => p.selection.end(),
+        .Left => if at == 0 { 0u64 } else { std.text.prev_grapheme(text, at) },
+        .Right => if at == text.len() { at } else { std.text.next_grapheme(text, at) },
+        .Up | .Down => {
+            let start = line_start(text, at)
+            let column = p.column ?? std.text.grapheme_count(text[start..at])
+            goal = .Some(column)
+            let target = start
+            if key == .Up {
+                if start == 0 { return }
+                target = line_start(text, start-1)
+            } else {
+                let nl = text.find_from("\n", at) ?? { return }
+                target = nl+1
+            }
+            let end = line_end(text, target)
+            for _ in 0..column {
+                if target == end { break }
+                target = std.text.next_grapheme(text, target)
+            }
+            target
+        },
+        _ => { return },
+    }
+    p.column = goal
+    p.selection.caret = next
+    if !extend { p.selection.anchor = next }
+}

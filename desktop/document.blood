@@ -7,6 +7,7 @@ priv struct Page {
     doc: ui.doc.Document,
     surface: Surface,
     selection: ui.doc.Selection,
+    column: Option<u64> = .None,
     status: str = "Saved locally",
     preedit: str = "",
     failed: bool = false,
@@ -49,6 +50,7 @@ priv fn paint(p: Page, mut v: ui.View<u8>) {
 priv fn edit(mut p: Page, move change: ui.doc.Edit) {
     let rev = p.doc.rev()
     let .Some(delta) = p.doc.apply(rev, change) else { return }
+    p.column = .None
     let at = ui.doc.boundary(p.doc.text(), delta.at + delta.inserted_len, .After)
     p.selection = ui.doc.Selection { anchor: at, caret: at }
 }
@@ -59,9 +61,7 @@ priv fn insert(mut p: Page, text: str) {
 }
 
 priv fn span(p: Page) -> str {
-    let a = std.num.min(p.selection.anchor, p.selection.caret)
-    let b = std.num.max(p.selection.anchor, p.selection.caret)
-    p.doc.text()[a..b].clone()
+    p.doc.text()[p.selection.start()..p.selection.end()].clone()
 }
 
 priv fn handle(mut p: Page, sh: ui.Window, input: ui.Input) -> Option<marrow.Gesture> needs { ui.WindowHost } {
@@ -75,8 +75,12 @@ priv fn handle(mut p: Page, sh: ui.Window, input: ui.Input) -> Option<marrow.Ges
             if !p.preedit.is_empty() { return .None }
             if mods.cmd {
                 match key {
-                    .Char('a') => { p.selection = ui.doc.Selection { caret: p.doc.len() } },
-                    .Char('c') => { let _ = sh.clipboard_write(span(p)) },
+                    .Char('a') => { p.column = .None; p.selection = ui.doc.Selection { caret: p.doc.len() } },
+                    .Char('c') if !p.selection.is_empty() => { let _ = sh.clipboard_write(span(p)) },
+                    .Char('x') if !p.failed && !p.selection.is_empty() => {
+                        if sh.clipboard_write(span(p)) { insert(mut p, "") }
+                    },
+                    .Home | .End => motion(mut p, key, mods.shift, true),
                     .Char('r') if p.failed => { return .Some(.Retry) },
                     .Char('v') if !p.failed => {
                         if sh.clipboard_read() is .Some(text) { insert(mut p, text) }
@@ -90,26 +94,18 @@ priv fn handle(mut p: Page, sh: ui.Window, input: ui.Input) -> Option<marrow.Ges
                 }
                 return .None
             }
-            if p.failed { return .None }
-            let at = p.selection.caret
-            let left = ui.doc.boundary(p.doc.text(), if at > 0 { at - 1 } else { 0 }, .Before)
-            let right = ui.doc.boundary(p.doc.text(), std.num.min(at + 1, p.doc.len()), .After)
             match key {
+                .Home | .End | .Left | .Right | .Up | .Down => motion(mut p, key, mods.shift),
+                _ if p.failed => { return .None },
                 .Escape => { return .Some(.Escape) },
                 .Enter => insert(mut p, "\n"),
                 .Space => insert(mut p, " "),
                 .Char(ch) if !mods.ctrl && !mods.opt => insert(mut p, std.text.from_scalar(ch)),
-                .Left => {
-                    p.selection.caret = left
-                    if !mods.shift { p.selection.anchor = left }
-                },
-                .Right => {
-                    p.selection.caret = right
-                    if !mods.shift { p.selection.anchor = right }
-                },
-                .Backspace => {
-                    if p.selection.anchor == at { p.selection.anchor = left }
-                    insert(mut p, "")
+                .Backspace | .Delete => {
+                    if p.selection.is_empty() {
+                        motion(mut p, if key == .Backspace { .Left } else { .Right }, true)
+                    }
+                    if !p.selection.is_empty() { insert(mut p, "") }
                 },
                 _ => (),
             }

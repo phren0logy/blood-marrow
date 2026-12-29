@@ -83,3 +83,19 @@ test "later input uses the actual submitted successor and refuses a competing ed
         assert inspect(other)?.stash == plain("elsewhere")
     }
 }
+
+test "blank submission persists deletion before refusing capture or promotion" {
+    provide { std.sys.MemFs, std.sys.Random.Fixed } {
+        let path = "/profile/marrow-lab.db"
+        fixture_profile(path)?
+        for pad in [false, true] {
+            let .Some(s) = open_session("/profile", pad) else { assert false; return }
+            assert s.sync("discarded", .Flush) == .Current
+            assert s.sync("　\n", .Submit) == .Empty
+            let .Some(reopened) = open_session("/profile", pad) else { assert false; return }
+            assert reopened.text() == "　\n"
+            let owner = inspect(path)?
+            assert owner.inbox.is_empty() && owner.receipts.is_empty()
+        }
+    }
+}

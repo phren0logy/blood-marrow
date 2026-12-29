@@ -302,8 +302,10 @@ general peer identity, import mapping or automatic conflict merge exists.
   could erase an outside edit. Only the draft marker and exact body leave
   Marrow. Fibril owns Review exclusion. Check the exported file there.
 * **Capture and editing.** Keep one Inbox row per submit across restart.
-  Existing private-seat tests cover focus, retry and IME. Next cover
-  line movement, selection and forward deletion on multiline Unicode.
+  Existing private-seat tests cover focus, retry, IME and multiline cuts.
+  Arrow keys follow logical lines by grapheme column across short lines.
+  A rejected blank submission still persists the visible deletion.
+  Next check competing edits during recovery and longer pasted documents.
   Failed saves must leave copyable text and the prior saved revision.
 * **Recovery.** Keep local receipts distinct from delivery acknowledgements.
   Existing interruption drills cover the journal. A partially written
