@@ -1,0 +1,86 @@
+namespace desktop
+
+priv fn sample_list(count: u64) -> Option<marrow.Inbox> needs { std.sys.Fs, std.sys.Random } {
+    for i in 0..count {
+        let session = marrow.open_session("/lab", false)?
+        assert session.sync("wing $i", .Submit) is .Saved { .. }
+    }
+    marrow.inbox("/lab")
+}
+
+priv fn press_list(mut b: Browser, key: ui.KeyIn) needs { std.sys.Fs } {
+    assert navigate(mut b, key, ui.Mods {}) == .Stay
+}
+
+test "filing the last Inbox page preserves the selection and restores an edited draft" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test } {
+        for arg in ["--profile", "/lab", "init"] { std.sys.Env.Test.push_arg(arg) }
+        assert marrow.run_cli() == 0
+        let .Some(list) = sample_list(7) else { assert false; return }
+        let b = Browser { list }
+        press_list(mut b, .PageDown)
+        assert b.cursor == 6
+        let .Some(s) = b.list.open(6) else { assert false; return }
+        assert s.sync("revised", .Escape) == .Hidden
+        press_list(mut b, .Char('a'))
+        press_list(mut b, .Char('y'))
+        assert b.stale && b.list.len() == 7
+        press_list(mut b, .Char('r'))
+        assert b.list.row(6) == .Some((1, "revised"))
+        press_list(mut b, .Char('d'))
+        press_list(mut b, .Escape)
+        assert b.pending.is_none() && b.list.len() == 7
+        press_list(mut b, .Char('a'))
+        let _ = navigate(mut b, .Char('y'), ui.Mods { ctrl: true })
+        assert b.pending.is_none() && b.list.len() == 7
+        press_list(mut b, .Char('a'))
+        press_list(mut b, .Char('y'))
+        assert !b.stale && b.cursor == 5 && b.list.len() == 6
+        press_list(mut b, .Tab)
+        assert b.list.folder() == .Archive && b.list.row(0) == .Some((1, "revised"))
+        assert b.list.open(0).is_none() && !b.list.change(0, .Remove)
+        press_list(mut b, .Enter)
+        press_list(mut b, .Char('u'))
+        press_list(mut b, .Char('y'))
+        assert !b.stale && b.cursor == 0 && b.list.len() == 0
+        press_list(mut b, .Tab)
+        assert b.list.folder() == .Trash && b.list.len() == 0
+        press_list(mut b, .Tab)
+        assert b.list.row(0) == .Some((1, "revised"))
+    }
+}
+
+test "Inbox shows aligned selection range confirmation and reachable controls on every page" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test, ui.WindowHost } {
+        for arg in ["--profile", "/lab", "init"] { std.sys.Env.Test.push_arg(arg) }
+        assert marrow.run_cli() == 0
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(560.0, 340.0)
+        let root = ui.key("inbox")
+        for (extra, index, expected) in [(0u64,0u64,"Empty"), (1,0,"1 of 1"), (5,5,"1 to 6 of 6"), (1,6,"7 of 7"), (6,12,"13 of 13")] {
+            let .Some(list) = sample_list(extra) else { assert false; return }
+            let b = Browser { list, cursor: index }
+            scene.invalidate()
+            let _ = scene.step_host_with(b, mut sh, draw_inbox)
+            let spoken = scene.a11y.speak(root.child("header").child("range"))
+            assert spoken.contains(expected)
+            let help = ui.snapshot_rects(scene, [root.child("help")])[0].rect
+            assert help.h > 0.0 && help.bottom() <= 340.0
+            if b.list.len() == 0 { continue }
+            let rows = root.child("rows")
+            let row = rows.child("row$index")
+            assert scene.a11y.speak(row.child("id").child("number")).contains(">  #1")
+            let rect = ui.snapshot_rects(scene, [row])[0].rect
+            assert rect.h == 32.0 && rect.bottom() < help.y
+            if index == 5 {
+                let pair = ui.snapshot_rects(scene, [rows.child("row0").child("preview"), row.child("preview")])
+                assert pair[0].rect.x == pair[1].rect.x && pair[0].rect.x > 0.0
+            }
+            press_list(mut b, .Char('d'))
+            scene.invalidate()
+            let _ = scene.step_host_with(b, mut sh, draw_inbox)
+            assert scene.a11y.speak(root.child("actions")).contains("Move draft #1 to Trash?")
+        }
+    }
+}

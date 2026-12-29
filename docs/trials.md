@@ -137,9 +137,26 @@ BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "private Inbox" --show-outp
 ```
 
 In the isolated session `--profile /absolute/disposable/profile --inbox`
-shows six rows per page, newest first. Up and Down move one row. Enter
-opens the highlighted draft. Edits autosave. Escape or Ctrl+Enter closes
-the editor. Reopen the Inbox to refresh a stale list.
+shows six rows per page. New submissions appear at the top. Use Up and
+Down to select, Page Up and Page Down to skip six rows, and Home and End
+to jump to either end. Tab cycles through Inbox, Archive and Trash, even
+when a folder is empty. The highlight and `>` mark the selected ID.
+
+In Inbox, Enter opens the draft and Shift+Up or Shift+Down moves it.
+A proposes Archive and D proposes Trash. In Archive or Trash, U proposes
+returning the draft to the top of Inbox. Check the ID and destination,
+then press Y. Escape cancels a pending move. A focus loss reported to
+Marrow also cancels it. If the list changes unexpectedly, press R to
+refresh and check the selected ID before continuing.
+
+Edits autosave. Ctrl+J toggles writing focus. The larger text area keeps
+the draft identity and save status visible. Recovery prompts and tagging
+automatically restore the full controls. On macOS use Cmd in place of Ctrl.
+Escape or Ctrl+Enter closes a saved editor after a
+successful save. Shorten an oversized note before leaving. If saving
+fails, keep the window open. Ctrl+R retries. Ctrl+A then Ctrl+C copies
+the text. For a conflicting Inbox edit, Ctrl+Shift+S can save the visible
+version to an empty Scratchpad. Check both versions before proceeding.
 
 For the full suite, build Fibril's `cli.main` as `blood-fibril` and
 `desktop.main` as `fibril-picker` in the sibling checkout. To reproduce

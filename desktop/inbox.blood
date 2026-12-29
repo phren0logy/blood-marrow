@@ -4,11 +4,12 @@ priv struct Browser {
     list: marrow.Inbox,
     cursor: u64 = 0,
     stale: bool = false,
-    removing: bool = false,
+    pending: Option<marrow.InboxAction> = .None,
+    notice: str = "",
 }
 
 priv fn refresh(mut b: Browser, automatic: bool = false) needs { std.sys.Fs } {
-    b.removing = false
+    b.pending = .None
     if b.list.refresh(b.cursor, automatic) is .Some(index) {
         b.cursor = index
         b.stale = false
@@ -19,31 +20,112 @@ priv fn refresh(mut b: Browser, automatic: bool = false) needs { std.sys.Fs } {
 }
 
 priv fn change(mut b: Browser, action: marrow.InboxAction) needs { std.sys.Fs } {
-    b.removing = false
+    b.pending = .None
+    let .Some((id, _)) = b.list.row(b.cursor) else { return }
     if !b.list.change(b.cursor, action) { b.stale = true; return }
-    refresh(mut b)
+    if action == .Up || action == .Down { refresh(mut b); return }
+    let folder = b.list.folder()
+    if !b.list.show(folder) { b.stale = true; return }
+    if b.cursor >= b.list.len() { b.cursor = b.list.len().saturating_sub(1) }
+    b.notice = "#$id moved to ${destination(action)}"
+}
+
+priv fn destination(action: marrow.InboxAction) -> str {
+    match action { .Archive => "Archive", .Remove => "Trash", _ => "Inbox" }
+}
+
+@derive(Copy, Eq)
+priv enum BrowserIntent { Stay, Close, Edit }
+
+priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent needs { std.sys.Fs } {
+    let plain = !mods.cmd && !mods.ctrl && !mods.opt && !mods.shift
+    b.notice = ""
+    if b.pending is .Some(action) {
+        b.pending = .None
+        if plain && key == .Char('y') && !b.stale { change(mut b, action) }
+        return .Stay
+    }
+    let folder = b.list.folder()
+    if !plain {
+        if mods.shift && !mods.ctrl && !mods.cmd && !mods.opt && !b.stale && folder == .Inbox {
+            if key == .Up && b.cursor > 0 { change(mut b, .Up) }
+            if key == .Down && b.cursor + 1 < b.list.len() { change(mut b, .Down) }
+        }
+        return .Stay
+    }
+    match key {
+        .Escape => { return .Close },
+        .Char('r') => refresh(mut b),
+        _ if b.stale => (),
+        .Tab => {
+            let next: marrow.Folder = match folder { .Inbox => .Archive, .Archive => .Trash, .Trash => .Inbox }
+            if b.list.show(next) { b.cursor = 0 } else { b.stale = true }
+        },
+        _ if b.list.len() == 0 => (),
+        .Char('a') if folder == .Inbox => { b.pending = .Some(.Archive) },
+        .Char('d') if folder == .Inbox => { b.pending = .Some(.Remove) },
+        .Char('u') if folder != .Inbox => { b.pending = .Some(.Restore) },
+        .Up if b.cursor > 0 => { b.cursor -= 1 },
+        .Down if b.cursor + 1 < b.list.len() => { b.cursor += 1 },
+        .Home => { b.cursor = 0 },
+        .End => { b.cursor = b.list.len()-1 },
+        .PageUp => { b.cursor = b.cursor.saturating_sub(6) },
+        .PageDown => { b.cursor = std.num.min(b.cursor+6, b.list.len()-1) },
+        .Enter if folder == .Inbox => { return .Edit },
+        _ => (),
+    }
+    .Stay
 }
 
 priv fn draw_inbox(b: Browser, mut v: ui.View<u8>) {
-    v.col("inbox", ui.Box { h: .Fill, gap: 12.0 }.with_pad_all(16.0)) { mut v =>
+    v.col("inbox", ui.Box { h: .Fill, gap: 8.0 }.with_pad_all(16.0)) { mut v =>
         let count = b.list.len()
-        v.text("heading", "Marrow   /   Inbox   ·   $count", ui.StyleId.none())
-        if count == 0 { v.text("empty", "No saved drafts", ui.StyleId.none()) }
+        let folder = b.list.folder()
+        let title = match folder { .Inbox => "Inbox", .Archive => "Archive", .Trash => "Trash" }
         let start = b.cursor / 6 * 6
-        for i in start..start+6 {
-            let .Some((id, label)) = b.list.row(i) else { break }
-            let marker = if b.cursor == i { "▶" } else { "   " }
-            v.text("row$i", "$marker   #$id   $label", ui.StyleId.none())
+        let end = std.num.min(start+6, count)
+        let range = if count == 0 { "Empty" } else if start+1 == end { "$end of $count" }
+            else { "${start+1} to $end of $count" }
+        let strong = v.style(heading_style())
+        let muted = v.style(hint_style())
+        let selected = v.style(ui.Style { bg: .Some(ui.Color.srgb(35, 72, 78, 1.0)), radius: 6.0, clip_children: true })
+        let normal = v.style(ui.Style { clip_children: true })
+        v.row("header", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+            v.text("heading", "Marrow   /   $title", strong)
+            v.text("range", range, muted)
+        }
+        v.col("rows", ui.Box { h: .Fill, gap: 3.0 }) { mut v =>
+            if count == 0 { v.text("empty", "No drafts in $title", muted) }
+            for i in start..end {
+                let .Some((id, label)) = b.list.row(i) else { break }
+                let active = b.cursor == i
+                let style = if active { selected } else { normal }
+                v.row("row$i", ui.Box { h: .Fixed(32.0), style, align: .Center, gap: 8.0 }.with_pad_xy(8.0, 0.0)) { mut v =>
+                    v.col("id", ui.Box { w: .Fixed(76.0) }) { mut v =>
+                        v.text("number", if active { ">  #$id" } else { "#$id" }, if active { strong } else { muted })
+                    }
+                    v.text("preview", label, if active { strong } else { ui.StyleId.none() })
+                }
+            }
         }
         let enter = if std.os.macos() { "Return" } else { "Enter" }
-        let help = if b.stale { "List changed or unavailable. R   Refresh      Esc   Close" }
-            else if count == 0 { "R   Refresh      Esc   Close" }
-            else if b.removing { "Remove from Inbox?   Y   Confirm      Esc   Cancel" }
-            else { "↑ ↓   Select     $enter   Edit     R   Refresh     Esc   Close" }
-        if count > 0 && !b.stale && !b.removing {
-            v.text("actions", "Shift+↑ ↓   Move      D   Remove from Inbox", ui.StyleId.none())
+        if b.stale {
+            v.text("actions", "List changed or unavailable", strong)
+            v.text("help", "R   Refresh      Esc   Close", muted)
+        } else if b.pending is .Some(action) && b.list.row(b.cursor) is .Some((id, _)) {
+            v.text("actions", "Move draft #$id to ${destination(action)}?", strong)
+            v.text("help", "Y   Confirm      Esc   Cancel", muted)
+        } else {
+            let actions = if !b.notice.is_empty() { b.notice.clone() }
+                else if count == 0 { "Tab   Switch folder" }
+                else if folder == .Inbox { "$enter   Edit      A   Archive      D   Trash      Shift+↑ ↓   Move" }
+                else { "U   Restore to Inbox" }
+            v.text("actions", actions, strong)
+            let keys = if count == 0 && b.notice.is_empty() { "R   Refresh      Esc   Close" }
+                else if count == 0 { "Tab   Switch folder      R   Refresh      Esc   Close" }
+                else { "↑ ↓   Select      Tab   Switch folder      R   Refresh      Esc   Close" }
+            v.text("help", keys, muted)
         }
-        v.text("help", help, ui.StyleId.none())
     }
 }
 
@@ -58,7 +140,7 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox) -> u8
     // Leave input following Enter in the host queue for the editor.
     let events: [ui.engine.HostEvent; 1] = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }]
     loop {
-        if focused && !b.stale && !b.removing && std.sys.Clock.now() >= next_refresh {
+        if focused && !b.stale && b.pending.is_none() && std.sys.Clock.now() >= next_refresh {
             refresh(mut b, true)
             next_refresh = std.sys.Clock.now() + 1000000000
             scene.invalidate()
@@ -69,7 +151,7 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox) -> u8
         if sh.poll_window(16, mut events, mut scene, ui.OutlineText {}) == 0 { continue }
         let event = events[0]
         if event.kind == ui.engine.EV_QUIT { return 0 }
-        if event.kind == ui.engine.EV_BLUR { focused = false; b.removing = false; scene.invalidate() }
+        if event.kind == ui.engine.EV_BLUR { focused = false; b.pending = .None; scene.invalidate() }
         if event.kind == ui.engine.EV_FOCUS {
             focused = true
             next_refresh = 0
@@ -77,25 +159,16 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox) -> u8
         let .Some(input) = sh.event_input(event, 0.0, 0.0) else { continue }
         if input is .Resize { .. } {
             scene.input_with(mut b, input, draw_inbox, ignore_list)
-        } else if input is .Key { key, mods } {
-            match key {
-                .Char('y') if b.removing && !mods.cmd && !mods.ctrl && !mods.opt => change(mut b, .Remove),
-                _ if b.removing => { b.removing = false },
-                .Escape => { return 0 },
-                .Char('r') => refresh(mut b),
-                _ if b.stale => (),
-                .Char('d') if b.list.len() > 0 && !mods.cmd && !mods.ctrl && !mods.opt => { b.removing = true },
-                .Up if b.cursor > 0 && mods.shift => change(mut b, .Up),
-                .Down if b.cursor + 1 < b.list.len() && mods.shift => change(mut b, .Down),
-                .Up if b.cursor > 0 => { b.cursor -= 1 },
-                .Down if b.cursor + 1 < b.list.len() => { b.cursor += 1 },
-                .Enter if b.list.len() > 0 => {
+        } else if focused && input is .Key { key, mods } {
+            match navigate(mut b, key, mods) {
+                .Close => { return 0 },
+                .Edit => {
                     if b.list.open(b.cursor) is .Some(session) && b.list.row(b.cursor) is .Some((id, _)) {
                         return window(mut sh, mut session, .Saved(id), .None, false)?
                     }
                     b.stale = true
                 },
-                _ => (),
+                .Stay => (),
             }
         }
         scene.invalidate()

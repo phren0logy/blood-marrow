@@ -3,16 +3,20 @@ namespace desktop
 @derive(Copy)
 priv enum Surface { Capture, Pad, Saved(u64) }
 
+@derive(Copy, Eq)
+priv enum SaveState { Current, TooLarge, Failed }
+
 priv struct Page {
     doc: ui.doc.Document,
     surface: Surface,
     selection: ui.doc.Selection,
     column: Option<u64> = .None,
     focused: bool = false,
+    writing: bool = false,
     scroll: f32 = 0.0,
     status: str = "Saved locally",
     preedit: str = "",
-    failed: bool = false,
+    save: SaveState = .Current,
     tagging: Option<TagState> = .None,
 }
 
@@ -28,6 +32,14 @@ priv fn page(text: str, surface: Surface) -> Page {
 
 priv fn modifier() -> str { if std.os.macos() { "Cmd" } else { "Ctrl" } }
 
+priv fn heading_style() -> ui.Style {
+    ui.Style { font: ui.Font { face: ui.FACE_SEMIBOLD, size_pt: 13.0 } }
+}
+
+priv fn hint_style() -> ui.Style {
+    ui.Style { color: .Some(ui.Theme.dark().muted), font: ui.Font { size_pt: 12.0 } }
+}
+
 priv fn paint(p: Page, mut v: ui.View<u8>) {
     v.col("capture", ui.Box { h: .Fill, gap: 12.0 }.with_pad_all(16.0)) { mut v =>
         let heading = match p.surface {
@@ -35,24 +47,35 @@ priv fn paint(p: Page, mut v: ui.View<u8>) {
             .Pad => "Scratchpad",
             .Saved(id) => "Inbox   /   Draft #$id",
         }
-        v.text("heading", "Marrow   /   $heading", ui.StyleId.none())
+        let strong = v.style(heading_style())
+        let muted = v.style(hint_style())
+        let writing = p.writing && p.save == .Current && p.tagging.is_none()
+        if !writing { v.text("heading", "Marrow   /   $heading", strong) }
+        let font: Option<ui.Font> = if writing { .Some(ui.Font { size_pt: 15.0 }) } else { .None }
         v.platform_field_with_hint("body", "Draft text", "Write a note…", p.doc.text(), p.selection,
-            p.doc.rev(), true, ui.FieldSpec { h: .Fill })
-        v.text("status", p.status, ui.StyleId.none())
+            p.doc.rev(), true, ui.FieldSpec { h: .Fill, font })
+        let status = if writing { "$heading   /   ${p.status}      ${modifier()}+J   Exit focus" } else { p.status.clone() }
+        v.text("status", status, if p.save == .Current { muted } else { strong })
         if !p.preedit.is_empty() { v.text("composition", p.preedit, ui.StyleId.none()) }
+        if writing { return }
         if p.tagging is .Some(state) && tag_detail(state) is .Some(detail) {
             v.text("membership", detail, ui.StyleId.none())
         }
         let submit = if std.os.macos() { "Cmd+Return" } else { "Ctrl+Enter" }
+        let copy = "${modifier()}+A, ${modifier()}+C   Copy text"
         let help = match p.tagging {
-            .None if p.failed => "${modifier()}+A then ${modifier()}+C   Copy text",
-            .None if p.surface is .Saved(_) => "Esc or $submit   Save and close",
-            .None => "$submit   Send to Inbox      Esc   Keep for later",
+            .None if p.save == .Failed => "${modifier()}+R   Retry      $copy",
+            .None if p.save == .TooLarge => "Shorten the note or ${modifier()}+A, ${modifier()}+C   Copy text",
+            .None if p.surface is .Saved(_) => "Esc or $submit   Save and close      ${modifier()}+J   Focus",
+            .None => "$submit   Send to Inbox      Esc   Keep for later      ${modifier()}+J   Focus",
             .Some(.Attached(_)) => "Esc   Close",
             .Some(.Unknown) => "R   Check tags      Esc   Close",
             .Some(_) => "R   Review tags      Esc   Close",
         }
-        v.text("keys", help, ui.StyleId.none())
+        if p.save == .Failed && p.surface is .Saved(_) {
+            v.text("rescue", "${modifier()}+Shift+S   Save conflict to empty Scratchpad", muted)
+        }
+        v.text("keys", help, muted)
     }
 }
 
@@ -75,38 +98,39 @@ priv fn span(p: Page) -> str {
 
 priv fn handle(mut p: Page, sh: ui.Window, input: ui.Input) -> Option<marrow.Gesture> needs { ui.WindowHost } {
     match input {
-        .Preedit { text, .. } if !p.failed => { p.preedit = text.clone() },
+        .Preedit { text, .. } if p.save != .Failed => { p.preedit = text.clone() },
         .Commit { text, .. } => {
             p.preedit = ""
-            if !p.failed && !text.is_empty() { insert(mut p, text) }
+            if p.save != .Failed && !text.is_empty() { insert(mut p, text) }
         },
         .Key { key, mods } => {
             if !p.preedit.is_empty() { return .None }
             if mods.cmd {
                 match key {
+                    .Char('j') if p.save == .Current && !mods.shift && !mods.opt => { p.writing = !p.writing },
                     .Char('a') => { p.column = .None; p.selection = ui.doc.Selection { caret: p.doc.len() } },
                     .Char('c') if !p.selection.is_empty() => { let _ = sh.clipboard_write(span(p)) },
-                    .Char('x') if !p.failed && !p.selection.is_empty() => {
+                    .Char('x') if p.save != .Failed && !p.selection.is_empty() => {
                         if sh.clipboard_write(span(p)) { insert(mut p, "") }
                     },
                     .Home | .End => motion(mut p, key, mods.shift, true),
-                    .Char('r') if p.failed => { return .Some(.Retry) },
-                    .Char('v') if !p.failed => {
+                    .Char('r') if p.save == .Failed => { return .Some(.Retry) },
+                    .Char('v') if p.save != .Failed => {
                         if sh.clipboard_read() is .Some(text) { insert(mut p, text) }
                     },
-                    .Char('z') if !p.failed => {
+                    .Char('z') if p.save != .Failed => {
                         if mods.shift { edit(mut p, .Redo) } else { edit(mut p, .Undo) }
                     },
-                    .Enter if !p.failed && p.surface is .Saved(_) => { return .Some(.Escape) },
-                    .Enter if !p.failed => { return .Some(.Submit) },
+                    .Enter if p.save == .Current && p.surface is .Saved(_) => { return .Some(.Escape) },
+                    .Enter if p.save == .Current => { return .Some(.Submit) },
                     _ => (),
                 }
                 return .None
             }
             match key {
                 .Home | .End | .Left | .Right | .Up | .Down => motion(mut p, key, mods.shift),
-                _ if p.failed => { return .None },
-                .Escape => { return .Some(.Escape) },
+                _ if p.save == .Failed => { return .None },
+                .Escape if p.save == .Current => { return .Some(.Escape) },
                 .Enter => insert(mut p, "\n"),
                 .Space => insert(mut p, " "),
                 .Char(ch) if !mods.ctrl && !mods.opt => insert(mut p, std.text.from_scalar(ch)),
@@ -131,8 +155,8 @@ test "editor hints match accepted shortcuts before and after a failed save" {
         let scene = ui.Scene.new<u8>(560.0, 340.0)
         let keys = ui.key("capture").child("keys")
         let chord = if std.os.macos() { "Cmd+Return" } else { "Ctrl+Enter" }
-        let recovery = if std.os.macos() { "Cmd+A then Cmd+C   Copy text" }
-            else { "Ctrl+A then Ctrl+C   Copy text" }
+        let recovery = if std.os.macos() { "Cmd+R   Retry      Cmd+A, Cmd+C   Copy text" }
+            else { "Ctrl+R   Retry      Ctrl+A, Ctrl+C   Copy text" }
         let send = ui.Input.Key { key: .Enter, mods: ui.Mods { cmd: true } }
         let retry = ui.Input.Key { key: .Char('r'), mods: ui.Mods { cmd: true } }
         for surface in [Surface.Capture, Surface.Pad, Surface.Saved(1)] {
@@ -142,14 +166,26 @@ test "editor hints match accepted shortcuts before and after a failed save" {
             assert scene.a11y.speak(keys).contains(chord)
             if surface is .Saved(_) { assert handle(mut p, sh, send) is .Some(.Escape) }
             else { assert handle(mut p, sh, send) is .Some(.Submit) }
-            p.failed = true
+            p.save = .Failed
+            p.status = "Not saved   ·   Check Scratchpad"
             scene.invalidate()
             let _ = scene.step_host_with(p, mut sh, paint)
             assert scene.a11y.speak(keys) == "$recovery, text"
+            if surface is .Saved(_) {
+                assert scene.a11y.speak(ui.key("capture").child("rescue")).contains("Shift+S")
+            }
             assert handle(mut p, sh, send).is_none()
             assert handle(mut p, sh, .Key { key: .Escape, mods: ui.Mods {} }).is_none()
             assert handle(mut p, sh, retry) is .Some(.Retry)
             assert p.doc.text() == "tile samples"
+            p.save = .TooLarge
+            p.status = "Not saved   ·   Note too large"
+            scene.invalidate()
+            let _ = scene.step_host_with(p, mut sh, paint)
+            assert scene.a11y.speak(keys).contains("Shorten") && !scene.a11y.speak(keys).contains(chord)
+            assert handle(mut p, sh, send).is_none() && handle(mut p, sh, retry).is_none()
+            assert handle(mut p, sh, .Key { key: .Backspace, mods: ui.Mods {} }).is_none()
+            assert p.doc.text() == "tile sample"
         }
     }
 }

@@ -76,14 +76,34 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str, rou
             }
         }
     }
+    {
+        phase = "archive and restore both folders"
+        let browser = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--inbox"]))?
+        defer std.sys.IoChild.abort(move browser)
+        if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
+        // File #1, restore it from Archive, restore #5 from Trash, then return.
+        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [
+            "-k", "End", "ay", "-k", "Tab", "uy", "-k", "Tab", "uy", "-k", "Tab", "-k", "Escape",
+        ]))?
+        if browser.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+        let .Some(filed) = marrow.inbox(profile) else { return false }
+        let ids: Vec<u64> = [5, 1, 8, 6, 7, 4, 3, 2]
+        if filed.len() != ids.len() { return false }
+        for i in 0..ids.len() {
+            if !(filed.row(i) is .Some((id, _)) && id == ids[i]) { return false }
+        }
+        let again = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "draft", "1"]))?
+        if again.stdout != first.stdout { return false }
+    }
     // Use a second window on the same isolated seat. Exercise the actual
     // mapped keys and read back the stash after a fresh reopen.
-    phase = "clipboard and caret"
+    phase = "writing focus, clipboard and caret"
     let capture = launch_child(isolated(binary, dir, display, ["--profile", profile.clone()]))?
     defer std.sys.IoChild.abort(move capture)
     if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
     // wtype needs a Latin alphabet in its keymap for Ctrl+X and Ctrl+V.
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [
+        "-M", "ctrl", "j", "-m", "ctrl",
         "-k", "Return", "Δpack my box with five dozen liquor jugs", "-k", "Up", "-k", "Home", "-k", "Delete",
         "-k", "Down", "-M", "shift", "-k", "End", "-m", "shift",
         "-M", "ctrl", "x", "-m", "ctrl", "-k", "Up", "-k", "End",
@@ -109,7 +129,7 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str, rou
     for _ in 0..10 {
         std.sys.Clock.sleep(std.time.millis(100))
         if marrow.open_session(profile, false) is .Some(current) && current.text() == retained {
-            if !(marrow.inbox(profile) is .Some(updated) && updated.len() == 7) { return false }
+            if !(marrow.inbox(profile) is .Some(updated) && updated.len() == 8) { return false }
             phase = ""
             return true
         }

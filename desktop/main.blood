@@ -40,13 +40,13 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
                 break
             }
             if sh.event_input(event, 0.0, 0.0) is .Some(input) {
-                if p.failed && p.surface is .Saved(_) && p.preedit.is_empty() &&
+                if p.save == .Failed && p.surface is .Saved(_) && p.preedit.is_empty() &&
                     input is .Key { key: .Char('s'), mods } && mods.cmd && mods.shift {
                     if session.rescue() {
                         std.sys.Stdio.write_out("Conflict copy saved to Scratchpad.\n")?
                         return 0
                     }
-                    p.status = "Check Scratchpad before retrying or copy the text"
+                    p.status = "Not saved   ·   Check Scratchpad before trying again"
                     scene.invalidate()
                     continue
                 }
@@ -81,13 +81,12 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
             result = session.sync(p.doc.to_str(), .Flush)
         }
         match result {
-            .Current => { p.failed = false; p.status = "Saved locally" },
-            .Empty => { p.status = "Enter text before sending" },
-            .TooLarge => { p.status = "Not saved   ·   Shorten the note or copy the text" },
+            .Current => { p.save = .Current; p.status = "Saved locally" },
+            .Empty => { p.save = .Current; p.status = "Enter text before sending" },
+            .TooLarge => { p.save = .TooLarge; p.status = "Not saved   ·   Note too large" },
             .Failed => {
-                p.failed = true
-                p.status = if p.surface is .Saved(_) { "${modifier()}+R retry   ·   ${modifier()}+Shift+S save conflict to empty pad" }
-                    else { "Save unresolved   ·   ${modifier()}+R retry" }
+                p.save = .Failed
+                p.status = "Save unresolved   ·   Keep this window open"
                 if resident { std.sys.Stdio.write_out("unresolved\n")? }
             },
             .Hidden => {
@@ -115,11 +114,11 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
                 }
                 p.surface = .Capture
                 let next = session.keep_later(p.doc.to_str())
-                p.failed = next != .Current
-                p.status = if p.failed { "Inbox saved   ·   Later text not saved" } else { "Inbox saved   ·   Later text kept in Quick Capture" }
+                p.save = if next == .Current { .Current } else if next == .TooLarge { .TooLarge } else { .Failed }
+                p.status = if p.save != .Current { "Inbox saved   ·   Later text not saved" } else { "Inbox saved   ·   Later text kept in Quick Capture" }
             },
         }
-        if p.failed { p.preedit = "" }
+        if p.save == .Failed { p.preedit = "" }
         scene.invalidate()
     }
 }

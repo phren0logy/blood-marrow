@@ -138,8 +138,9 @@ compiler compatibility before claiming coverage.
   account. Evaluate workspaces, pins, Process Inbox, batch undo, merge
   and Today's Note against real use before adding more persistent state.
 - **Writing and review** · The CLI previews headings, lists and tables
-  and supports reviewed append and prepend. Evaluate editor focus modes
-  and further actions. Keep proposed changes separate until accepted.
+  and supports reviewed append and prepend. The editor's writing focus
+  enlarges text and keeps recovery controls available. Keep proposed
+  changes separate until accepted.
   Test long comparisons with reachable decision controls.
 - **Fibril and Avidity** · Save locally first. Offer a stable draft reference
   to [Fibril](https://github.com/phren0logy/blood-fibril) for shared tags.
@@ -354,9 +355,13 @@ revision checks, history and failure handling as capture. Reading a saved
 buffer has one implementation shared by CLI readback, retry and reopening.
 Closing a saved draft never submits it again or opens a tag picker.
 The list refreshes on focus and once per second while focused. Pending
-removal and stale state suspend polling. R reloads. Shift+Up or Shift+Down
-moves a row. D then Y removes it from the list. Escape cancels. Removal
-preserves history and receipts and never reuses an ID. Ctrl+Shift+S can
+filing and stale state suspend polling. R reloads. Shift+Up or Shift+Down
+moves a row. Tab changes folders. The [folder controls](docs/trials.md)
+show the draft ID and destination before filing. Escape or a reported blur
+cancels the prompt. After a confirmed move the list selects the next row
+or clamps to the last one. An unexpected disappearance still blocks edits.
+Filed drafts stay read-only until restored and keep their original history,
+receipts and ID. Ctrl+Shift+S can
 rescue a conflicting saved edit into an unused Scratchpad. The winning
 draft stays intact. [Imports](docs/transfer.md) preserve capture state.
 An [existing proposal edit](docs/proposal-edits.md) retains the old file.

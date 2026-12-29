@@ -1,5 +1,43 @@
 namespace desktop
 
+test "writing focus enlarges text without editing or hiding recovery and composition" {
+    provide { ui.WindowHost } {
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(560.0, 340.0)
+        let p = page("one\nwide", .Saved(7))
+        let before = redraw(mut p, mut scene, mut sh)
+        let root = ui.key("capture")
+        let body = root.child("body")
+        let area = scene.rect_of(body) ?? { fail NotFound {} }
+        let toggle = ui.Input.Key { key: .Char('j'), mods: ui.Mods { cmd: true } }
+        let revision = p.doc.rev()
+        assert handle(mut p, sh, toggle).is_none()
+        let after = redraw(mut p, mut scene, mut sh)
+        let expanded = scene.rect_of(body) ?? { fail NotFound {} }
+        assert expanded.h > area.h && after.h > before.h
+        assert after.active == 1 && after.sel_end == before.sel_end
+        assert scene.a11y.speak(root.child("status")).contains("Draft #7") && scene.a11y.speak(root.child("status")).contains("Exit focus")
+        let _ = handle(mut p, sh, .Preedit { text: "かな", cursor_start: 6, cursor_end: 6 })
+        let _ = handle(mut p, sh, toggle)
+        assert p.writing && p.preedit == "かな"
+        let _ = redraw(mut p, mut scene, mut sh)
+        assert scene.rect_of(root.child("composition")).is_some()
+        p.preedit = ""
+        p.save = .Failed
+        p.status = "Save unresolved"
+        assert redraw(mut p, mut scene, mut sh) == ui.ImeCursor.inactive()
+        let controls = ui.snapshot_rects(scene, [body, root.child("rescue"), root.child("keys")])
+        assert controls[0].rect.h >= 48.0 && controls[1].rect.h > 0.0
+        assert controls[2].rect.h > 0.0 && controls[2].rect.bottom() <= 340.0
+        assert scene.a11y.speak(root.child("keys")).contains("Retry")
+        p.save = .Current
+        let _ = handle(mut p, sh, toggle)
+        assert redraw(mut p, mut scene, mut sh) == before
+        assert p.doc.rev() == revision && p.doc.text() == "one\nwide"
+    }
+}
+
 priv fn redraw(mut p: Page, mut scene: ui.Scene<u8>, mut sh: ui.Window) -> ui.ImeCursor needs { ui.WindowHost } {
     scene.invalidate()
     let _ = editor_frame(mut p, mut scene, mut sh)
@@ -128,10 +166,10 @@ test "caret reveals trailing empty lines and returns to the top without changing
         let top = redraw(mut p, mut scene, mut sh)
         assert top.x == bottom.x && top.y == field.y + 9.0
         assert scene.slab.shown.field_slides.is_empty() && p.doc.text() == text
-        p.failed = true
+        p.save = .Failed
         assert redraw(mut p, mut scene, mut sh) == ui.ImeCursor.inactive()
         assert scene.slab.shown.field_paints.len() == 1
-        p.failed = false
+        p.save = .Current
         p.tagging = .Some(.Pending)
         assert redraw(mut p, mut scene, mut sh) == ui.ImeCursor.inactive()
         assert scene.slab.shown.field_paints.is_empty()
@@ -152,11 +190,11 @@ test "caret tracks an undo and a hard break without treating trailing spaces as 
         assert spaces.sel_end == 6 && std.f32.abs(spaces.x - empty.x - 15.6) < 0.01
         let _ = handle(mut p, sh, .Key { key: .Char('z'), mods: ui.Mods { cmd: true } })
         assert redraw(mut p, mut scene, mut sh) == empty
-        p.failed = true
+        p.save = .Failed
         let _ = handle(mut p, sh, .Preedit { text: "かな", cursor_start: 6, cursor_end: 6 })
         assert p.preedit.is_empty() && p.doc.text() == "fir\r"
         scene.input_with(mut p, .Resize { width: 40.0, height: 40.0 }, paint, ignore)
-        p.failed = false
+        p.save = .Current
         assert redraw(mut p, mut scene, mut sh) == ui.ImeCursor.inactive()
         assert scene.slab.shown.field_paints.is_empty()
     }

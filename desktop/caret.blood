@@ -94,7 +94,7 @@ priv fn place_caret(mut p: Page, decl: ui.engine.Decl, mut shown: ui.engine.Show
         node, caret_ink: true,
         mark: ui.PaintRect { at: caret.offset(-field.x, -field.y), fill: ui.Color.srgb(255, 255, 255, 1.0) },
     })
-    if !p.failed {
+    if p.save != .Failed {
         let lo = ui.edit_utf16(decl.bytes.view_of(), base, length, p.selection.start())
         let hi = if p.selection.is_empty() { lo } else { ui.edit_utf16(decl.bytes.view_of(), base, length, p.selection.end()) }
         shown.ime_cursor = ui.ImeCursor.at(caret, lo, hi)

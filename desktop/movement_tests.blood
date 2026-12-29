@@ -32,7 +32,7 @@ test "forward deletion and undo preserve a whole grapheme, CRLF and failed edits
         assert p.doc.text() == "β"
         edit(mut p, .Undo)
         assert p.doc.text() == "\r\nβ"
-        p.failed = true
+        p.save = .Failed
         let _ = handle(mut p, sh, .Key { key: .End, mods: ui.Mods { cmd: true, shift: true } })
         assert span(p) == "β"
         let _ = handle(mut p, sh, del)

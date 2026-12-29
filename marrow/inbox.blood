@@ -4,9 +4,13 @@ namespace marrow
 pub struct Inbox {
     priv path: str,
     priv account: str,
+    priv folder: Folder,
     priv rows: Vec<Row>,
     priv order: u64,
 }
+
+@derive(Copy, Eq)
+pub enum Folder { Inbox, Archive, Trash }
 
 @derive(Copy, Eq, Show, std.Json)
 pub enum InboxAction { Up, Down, Remove, Archive, Restore }
@@ -71,24 +75,37 @@ priv fn preview(text: str) -> str {
 
 pub fn inbox(dir: str) -> Option<Inbox> needs { std.sys.Fs } {
     let path = profile_path(dir)?
-    snapshot(path)
+    snapshot(path, .Inbox)
 }
 
-priv fn snapshot(path: str) -> Option<Inbox> needs { std.sys.Fs } {
+priv fn snapshot(path: str, folder: Folder) -> Option<Inbox> needs { std.sys.Fs } {
     let owner = inspect(path) ?? { return .None }
-    let rows: Vec<Row> = []
-    for i in 0..owner.inbox.len() {
-        let id = displayed_id(owner, i)
-        let draft = owner.drafts[id - 1]
-        rows.push(Row { id, revision: draft.history.len(), label: preview(draft.note.text) })
+    let entries = match folder {
+        .Inbox => search(owner, "", "", false),
+        .Archive => library(owner).archive,
+        .Trash => library(owner).trash,
     }
-    .Some(Inbox { path: path.clone(), account: owner.account.clone(), rows, order: ordering(owner) })
+    let rows: Vec<Row> = []
+    for entry in entries {
+        rows.push(Row { id: entry.id, revision: entry.revision, label: preview(owner.drafts[entry.id-1].note.text) })
+    }
+    .Some(Inbox { path: path.clone(), account: owner.account.clone(), folder, rows, order: ordering(owner) })
+}
+
+pub fn Inbox.folder(list: Inbox) -> Folder { list.folder }
+
+// Only an explicit location switch or a confirmed filing may drop selection.
+pub fn Inbox.show(mut list: Inbox, folder: Folder) -> bool needs { std.sys.Fs } {
+    let fresh = snapshot(list.path, folder) ?? { return false }
+    if fresh.account != list.account { return false }
+    list = move fresh
+    true
 }
 
 // Keep selection by stable ID. A removed row has no automatic successor.
 // Automatic refresh never accepts an unseen revision of the selected draft.
 pub fn Inbox.refresh(mut list: Inbox, index: u64, automatic: bool = false) -> Option<u64> needs { std.sys.Fs } {
-    let fresh = snapshot(list.path)?
+    let fresh = snapshot(list.path, list.folder)?
     if fresh.account != list.account { return .None }
     if index < list.len() {
         let row = list.rows[index]
@@ -107,7 +124,7 @@ pub fn Inbox.refresh(mut list: Inbox, index: u64, automatic: bool = false) -> Op
 }
 
 pub fn Inbox.change(list: Inbox, index: u64, action: InboxAction) -> bool needs { std.sys.Fs } {
-    if index >= list.len() { return false }
+    if index >= list.len() || (list.folder == .Inbox) == (action == .Restore) { return false }
     let row = list.rows[index]
     let command = Command.Arrange { id: row.id, revision: row.revision, order: list.order, action }
     let reply = transact(list.path, command, .Some(list.account.clone())) ?? { return false }
@@ -129,7 +146,7 @@ priv fn saved_buffer(owner: Owner, id: u64) -> Option<Buffer> {
 }
 
 pub fn Inbox.open(list: Inbox, index: u64) -> Option<Session> needs { std.sys.Fs } {
-    if index >= list.len() { return .None }
+    if list.folder != .Inbox || index >= list.len() { return .None }
     let row = list.rows[index]
     let owner = inspect(list.path) ?? { return .None }
     if owner.account != list.account { return .None }
