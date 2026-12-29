@@ -7,7 +7,32 @@ draft may supply current names. The [headless checks](desktop/tagging_tests.bloo
 distinguish empty, multiple and unavailable tags, reject a different
 draft or object kind and keep names out of the status line.
 
-**Linux resume · inconclusive.** Private Sway on beefmarchy, Blood
+**Published ordering · observed once.** Marrow
+`8fd40e2d888757d588d6708720338f53e911e6ed` and Fibril
+`9440e296f057b5e9e7c292505e642627a5947d6c` passed one uncached
+[resume check](desktop/tagging_tests.blood) on beefmarchy in private
+Sway. Blood 0.0.26 (#9278c48e) built all four optimized binaries.
+Clang 23.1.5 emitted the loop-vectorization warning.
+
+The trace showed Ctrl+K, caf, two Down presses and leave. After resume,
+e, Down and Ctrl+Enter, the harness received the attachment acknowledgement
+and independently checked membership. Draft `10409094570330151459:4`
+had exactly the previously resolved cafe ID `10409094570330151459:2`
+at revision 5. The editor closed, Foot received back and Return, and
+the catalogue, single Inbox entry and unchanged original draft checks
+passed. No retry. The test verifies stored membership and focus return.
+It does not inspect rendered names or directly observe the editor's own
+lookup result. Failure trace retention remains untested.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Marrow editor | `69319cbc3c07139da2266403255fad3c335e6846dfe34f2ad6b4058237cef624` |
+| Marrow CLI | `ba699b9924fc9f87e3921db57d2354d5025b447e56f6ed62b08a035b06947d8d` |
+| Fibril picker | `2096e22c6ac9cf1e5c3d9ad4b6d163ecc3922fac189f1426a2a0a0e28d97d96e` |
+| Fibril CLI | `2b89dcc1f6acfd5945b3e68bc5193997f390f2a6605ec099d7ac3408030571d7` |
+| Private resume log | `5fe6384b05443f48044287b6a203efa9ec213c67fcb8cb0a4c82fddb86f4bce6` |
+
+**Earlier Linux resume · inconclusive.** Private Sway on beefmarchy, Blood
 0.0.26 optimized builds from Marrow `a4f6c6c` plus pending membership
 changes and Fibril `5bf044a3c9ae678f3f5a93dfed5f4d285308ac57`.
 The first run failed the outer assertion at tagging_tests.blood line 41.
@@ -34,8 +59,8 @@ No busy reply was captured. The [caller](desktop/tagging.blood) now
 finishes lookup before success within the unchanged five-second reply
 budget. Desktop tree `fb558cbfb8b1fdd01b07a6f597aa099337b1308f`
 passed 54 uncached headless tests, lint and CLI build with the Clang
-23.1.5 vectorization warning. Final ordering and failure trace retention
-await a fresh private seat trial.
+23.1.5 vectorization warning. The later single pass does not establish
+the cause of the original failure.
 
 ## Linux desktop candidate · sampled
 
