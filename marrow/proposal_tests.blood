@@ -169,6 +169,30 @@ test "a case-only sibling arriving after preview blocks publication without chan
     }
 }
 
+test "case collision at link preserves both drafts without reporting success" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.Fs.make_dir_all("/race")?
+        std.sys.Fs.make_dir_all("/vault")?
+        let path = "/lab/source.db"
+        seed_transfer(path)?
+        let before = inspect(path)?
+        assert run(path, ["preview", "1", "/vault/Pond.md"])? == 0
+        let review = std.sys.Stdio.Capture.stdout_text()?
+        std.sys.Stdio.Capture.clear_stdout()
+        std.sys.write_text("/race/competing", "---\nstatus: draft\n---\nwillow")?
+        std.sys.Stdio.Capture.feed_text(review)
+        let code = provide { RaceFs } { run(path, ["publish", "1", "/vault/Pond.md"])? }
+        assert code == 4
+        std.sys.Stdio.Capture.feed_text(review)
+        assert run(path, ["publish", "1", "/vault/Pond.md"])? == 3
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+        assert std.sys.Fs.list("/vault")?.len() == 2
+        assert std.sys.Fs.read_text("/vault/Pond.md")? == "---\nstatus: draft\n---\npond"
+        assert std.sys.Fs.read_text("/vault/pond.md")? == "---\nstatus: draft\n---\nwillow"
+        assert inspect(path)? == before
+    }
+}
+
 test "proposal refuses pad, path traversal and restored text at a later revision" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         let path = "/lab/source.db"

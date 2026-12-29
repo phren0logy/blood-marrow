@@ -38,7 +38,6 @@ pub fn Capture.new(move session: marrow.Session, mode: Layout) -> Capture {
 
 pub fn Capture.layout(c: Capture) -> Layout { c.model.mode }
 pub fn Capture.revision(c: Capture) -> u64 { c.model.rev }
-pub fn Capture.text(c: Capture) -> str { c.model.text.clone() }
 pub fn Capture.done(c: Capture) -> bool { c.model.outcome is .Saved { .. } || c.model.outcome == .Hidden }
 
 // The native multiline editor owns marked text. Accept only a committed

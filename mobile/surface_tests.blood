@@ -43,7 +43,7 @@ test "mobile touches cycle layouts and submit one exact multiline capture after 
         assert !c.commit(0, text.clone(), ui.doc.Selection { caret: 4 })
         assert c.commit(0, text.clone(), ui.doc.Selection { caret: text.len() })
         assert !c.commit(0, "wrong", ui.doc.Selection {})
-        assert c.text() == text && c.revision() == 1
+        assert c.model.text == text && c.revision() == 1
         c.composition(true)
         c.frame(0)
         assert c.surface.window.rect_of(send).is_none()
@@ -76,7 +76,7 @@ test "mobile keep restores the stash and refuses an outside edit without losing 
         assert other.commit(0, "losing edit", ui.doc.Selection {})
         assert other.model.outcome == .Failed
         tap(mut other, ui.key("capture").child("retry"), 40)
-        assert !other.done() && other.text() == "losing edit"
+        assert !other.done() && other.model.text == "losing edit"
         assert marrow.open_session("/lab", false) is .Some(reopened) && reopened.text() == "pond"
         assert marrow.inbox("/lab") is .Some(list) && list.len() == 0
     }
@@ -128,20 +128,20 @@ test "stock iOS controller line snapshots preserve completed rows and never save
         line_event(mut c, wire(ui.engine.EV_PREEDIT, 0.0, 0.0, 29), std.bytes.of_str("かな"))
         c.frame(0)
         line_event(mut c, enter, [])
-        assert c.text() == "café  " && c.model.composing
+        assert c.model.text == "café  " && c.model.composing
         line_event(mut c, commit, std.bytes.of_str("café  "))
         line_event(mut c, enter, [])
         c.frame(0)
-        assert c.text() == "café  \n" && line_focus(c)
+        assert c.model.text == "café  \n" && line_focus(c)
         line_event(mut c, commit, std.bytes.of_str("Δ"))
-        assert c.text() == "café  \nΔ"
+        assert c.model.text == "café  \nΔ"
         c.frame(0)
         tap(mut c, root.child("actions").child("send"), 50)
         assert c.done()
         let list = marrow.inbox("/lab") ?? { fail NotFound {} }
         assert list.len() == 1 && list.open(0) is .Some(saved) && saved.text() == "café  \nΔ"
         tap(mut c, root.child("resume"), 60)
-        assert !c.done() && c.text().is_empty() && list.len() == 1
+        assert !c.done() && c.model.text.is_empty() && list.len() == 1
     }
 }
 
@@ -163,7 +163,7 @@ test "landscape keyboard preserves the stock field through rotation and composit
         line_event(mut c, enter, [])
         c.route(wire(ui.engine.EV_RESIZE, 740.0, 145.0, 30))
         c.frame(0)
-        assert line_focus(c) && c.text() == "café\n"
+        assert line_focus(c) && c.model.text == "café\n"
         let field = c.surface.window.rect_of(line) ?? { fail NotFound {} }
         let mode = c.surface.window.rect_of(actions.child("layout")) ?? { fail NotFound {} }
         let keep = c.surface.window.rect_of(actions.child("keep")) ?? { fail NotFound {} }
@@ -184,7 +184,7 @@ test "landscape keyboard preserves the stock field through rotation and composit
         line_event(mut c, wire(ui.engine.EV_COMMIT, 0.0, 0.0, 60), std.bytes.of_str("仮名"))
         c.route(wire(ui.engine.EV_RESIZE, 740.0, 145.0, 70))
         c.frame(0)
-        assert line_focus(c) && c.text() == "café\n仮名"
+        assert line_focus(c) && c.model.text == "café\n仮名"
         // Rotating in the middle of a press must cancel the old target.
         c.route(wire(ui.engine.EV_DOWN, submit.x + 8.0, submit.y + 8.0, 71))
         c.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 72))
@@ -195,12 +195,12 @@ test "landscape keyboard preserves the stock field through rotation and composit
         assert !c.done() && marrow.tray_state("/lab") == .Some((0, true))
         c.route(wire(ui.engine.EV_RESIZE, 740.0, 145.0, 74))
         tap(mut c, actions.child("layout"), 75, 740.0, 145.0)
-        assert c.layout() == .Press && c.text() == "café\n仮名"
+        assert c.layout() == .Press && c.model.text == "café\n仮名"
         tap(mut c, send, 80, 740.0, 145.0)
         assert c.done() && marrow.tray_state("/lab") == .Some((1, false))
         let list = marrow.inbox("/lab") ?? { fail NotFound {} }
         assert list.open(0) is .Some(saved) && saved.text() == "café\n仮名"
         tap(mut c, root.child("resume"), 90, 740.0, 145.0)
-        assert !c.done() && c.text().is_empty()
+        assert !c.done() && c.model.text.is_empty()
     }
 }

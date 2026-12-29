@@ -84,7 +84,10 @@ was restored at a new revision. Never redirect output to the destination.
 
 A differing or unverifiable existing file blocks publication.
 After linking, Marrow syncs the directory and checks the entire regular
-file without following a final symlink. On a failed check, inspect the
+file without following a final symlink. Before confirming matching bytes
+it checks the folder again for another spelling differing by ASCII case.
+If a collision appears after the link, both files can be visible even
+though Marrow reports `unverified`. On a failed check, inspect the
 destination before trying again. The name scan cannot serialize another
 writer creating a different spelling. Check Unicode aliases
 separately. If [both spellings exist](../CLAIMS.md#concurrent-proposal-names--observed-outside-the-supported-writer-model),

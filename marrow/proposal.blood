@@ -60,12 +60,14 @@ priv fn proposal(path: str, id: u64, destination: str, publish: bool) -> u8
 
 priv fn verify_proposal(destination: str, markdown: str, created: bool) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let current = std.sys.Fs.read_regular_bounded_nofollow(destination, markdown.len()) ?? std.bytes.Bytes.new()
-    if (current.to_str() ?? "") == markdown {
+    // The exclusive link protects only the exact name. A sibling may
+    // have appeared after the first scan, even when our bytes match.
+    if (current.to_str() ?? "") == markdown && !(case_conflict(destination) ?? true) {
         let result = if created { "created" } else { "matching_bytes" }
         std.sys.Stdio.write_out("{\"result\":\"$result\"}\n")?
         return 0
     }
-    if created { return report(4, "unverified", "Link succeeded but readback failed. Check the destination before retrying.") }
+    if created { return report(4, "unverified", "Link succeeded but the file or name could not be verified. Inspect the directory before retrying.") }
     report(3, "occupied", "Existing file differs, is incomplete or cannot be verified. Review it without overwriting.")
 }
 

@@ -1,0 +1,27 @@
+namespace mobile.restart
+
+// Read only the two invented stashes in the restart drill. Never print a body.
+pub fn main() -> u8 needs { std.sys.Env } {
+    let home = std.sys.Env.var("HOME") ?? { return 2 }
+    if !home.ends_with("/marrow-restart-lab") { return 2 }
+    let expected = match std.sys.Env.arg(0) ?? "" {
+        "first" => "pond Δ",
+        "second" => "sky 雨",
+        _ => { return 2 },
+    }
+    let handle = mobile.ios_open([2u8])
+    if handle == 0 { return 3 }
+    let bytes = Vec.filled(expected.len(), 0u8)
+    let size = 0u64
+    let revision = 1u64
+    let anchor = 0u64
+    let caret = 0u64
+    let layout = 0u8
+    let state = mobile.read_capture(handle, mut bytes.items.slice_mut(0, expected.len()),
+        mut size, mut revision, mut anchor, mut caret, mut layout)
+    let snapshot = Vec.filled(1, 0u8)
+    let n = mobile.ios_snapshot(handle, mut snapshot.items.slice_mut(0, 1))
+    if !mobile.ios_close(handle) || state != 1 || revision != 0 || layout != 2 || n != 1 || snapshot[0] != 2 ||
+        size != expected.len() || bytes != std.bytes.of_str(expected) { return 4 }
+    0
+}

@@ -1,0 +1,40 @@
+namespace mobile
+
+@target(os: "linux")
+@timeout(ms: 120000)
+test "fresh mobile processes restore layout and open the current container profile" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-restart")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let binary = dir.join("reader")?
+        let build = std.sys.command("blood")
+        build.args = ["--db", dir.join("store")?, "build", "--dev", "mobile.restart.main", "-o", binary.clone()]
+        build.stderr = .Inherit
+        build.timeout_ns = 90000000000
+        let _ = std.sys.Process.run(build)?
+        let home = dir.join("marrow-restart-lab")?
+        let path = "$home/Library/Application Support/MarrowLab"
+        std.sys.Fs.make_dir_all(path)?
+        let cmd = std.sys.command(binary)
+        cmd.timeout_ns = 5000000000
+        cmd.args = ["first"]
+        cmd.env = .Some(["HOME=$home"])
+        let denied = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+        assert std.sys.IoChild.close_exit(move denied)? == .Code(3)
+        cmd.env = .Some(["HOME=$home", "MARROW_ISOLATED=1"])
+        assert marrow.create_profile(path)
+        let original = marrow.open_session(path, false) ?? { fail NotFound {} }
+        assert original.sync("pond Δ", .Escape) == .Hidden
+        let _ = std.sys.Process.run(cmd)?
+        let parked = dir.join("parked")?
+        std.sys.Fs.rename(path, parked)?
+        std.sys.Fs.make_dir_all(path)?
+        assert marrow.create_profile(path)
+        let replacement = marrow.open_session(path, false) ?? { fail NotFound {} }
+        assert replacement.sync("sky 雨", .Escape) == .Hidden
+        cmd.args = ["second"]
+        let _ = std.sys.Process.run(cmd)?
+        assert marrow.open_session(path, false) is .Some(current) && current.text() == "sky 雨"
+        assert marrow.open_session(parked, false) is .Some(saved) && saved.text() == "pond Δ"
+    }
+}

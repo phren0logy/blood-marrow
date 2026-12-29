@@ -4,6 +4,7 @@ Package {
     ffi: Ffi { symbols: ["marrow_open", "marrow_input", "marrow_read", "marrow_event", "marrow_close",
         "blood_ios_open", "blood_ios_event", "blood_ios_close", "blood_ios_snapshot"] }
     caps: [.Stdio, .Env, .Fs, .Random, .Clock]
+    test_caps: [.Process]
     deps: [
         Dep { name: "marrow", caps: [.Stdio, .Fs, .Clock, .Env, .Random] }
         Dep { name: "ui.doc", source: .Blood }

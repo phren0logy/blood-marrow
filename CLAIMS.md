@@ -106,6 +106,17 @@ both Keep and Send refused a different account, retained the prior text
 and revision, and resumed after restoration. The test assumes distinct
 account tokens and covers one running session, not a process restart.
 
+## Mobile cold launch · observed on Linux
+
+On Linux x86-64 with Blood 0.0.26, base `4d0696d`, the
+[restart test](mobile/restart_tests.blood) launched the [reader](mobile/restart.blood)
+in three processes under one disposable HOME. Without the isolation flag
+opening failed. With it, two launches restored Press from the same layout
+byte. Between them the test parked the original profile and created a new
+one. Each launch read its current container's exact UTF-8 stash. Both
+stashes survived. The layout snapshot carries no account binding across
+launches. This covers normal exits only, without UIKit or a device.
+
 ## Desktop layouts and append review · observed
 
 Linux x86-64, Blood 0.0.26, base `8afe5c4`, [layout](desktop/map.blood)
@@ -919,6 +930,33 @@ Keep rollout on hold. The separate Mac standalone search failure
 reported after preedit cancellation is outside this attachment trial.
 
 ## Concurrent proposal names · observed outside the supported writer model
+
+Linux x86-64, Blood 0.0.26 `9278c48e`, case-sensitive tmpfs. At
+`4d0696d` the paused experiment below still produced two success replies.
+Fibril `0ebae26` (`--opt 1`) tried both grant orders. Each first file
+stayed in Review with no preview. Granting both revoked the collection.
+The reader only saw the collision when granted both spellings.
+
+With [writer](marrow/proposal.blood) blob `3da6525`, one repeat of
+the same schedule returned `created` for B and exit 4 `unverified`
+with empty stdout for A. Both files matched their earlier hashes, both
+journals were unchanged and both retries refused with `occupied`.
+The [injected link regression](marrow/proposal_tests.blood) failed
+with 0 instead of 4 before the fix and passed afterward. The final
+name scan also applies to backup and export. It cannot prevent a
+later collision or undo a link that is already visible.
+
+In a separate exact-name trial on `4d0696d`, two different drafts
+were reviewed before either writer published. A disposable `--dev`
+CLI paused on a test lock after linking and before staging cleanup.
+The other CLI refused with `occupied` and empty stdout. Fibril refused
+both names of the linked file. After cleanup the first writer reported
+`created`, both journals were unchanged and the winning bytes remained.
+A fresh reader saw the same inode and digest in Review. Neither session
+returned the draft in search. An unrelated approved note retained its
+one passage and preview. No promotion, crash or device sync was tested.
+
+### Original observation
 
 Marrow `499e918d3a9ca70e1cc9fef039e14386627969d4`, Blood 0.0.26,
 Linux x86-64, case-sensitive tmpfs. The [existing test](marrow/proposal_tests.blood)

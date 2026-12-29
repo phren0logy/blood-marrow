@@ -25,11 +25,11 @@ test "stock controller replaces an earlier line and inserts a row without moving
         line_event(mut c, commit, [255u8])
         line_event(mut c, wire(ui.engine.EV_PREEDIT, 0.0, 0.0, 35), std.bytes.of_str("あ"))
         line_event(mut c, enter, [])
-        assert c.revision() == 5 && c.text() == "Δ\nmap  \r\ncafé\n"
+        assert c.revision() == 5 && c.model.text == "Δ\nmap  \r\ncafé\n"
         line_event(mut c, commit, std.bytes.of_str("雨"))
-        assert c.text() == "Δ\n雨\r\ncafé\n" && c.model.selection.caret == 6
+        assert c.model.text == "Δ\n雨\r\ncafé\n" && c.model.selection.caret == 6
         line_event(mut c, enter, [])
-        assert c.text() == "Δ\n雨\r\n\r\ncafé\n" && current_line(c.model) == (8, 8)
+        assert c.model.text == "Δ\n雨\r\n\r\ncafé\n" && current_line(c.model) == (8, 8)
         c.frame(0)
         line_event(mut c, commit, std.bytes.of_str("sky  "))
         assert c.revision() == 8 && c.model.selection.caret == 13
@@ -58,12 +58,12 @@ test "mobile resume refuses a replacement profile after keep and submit" {
             let other = marrow.open_session(path,false) ?? { fail NotFound {} }
             assert other.sync("other profile",.Escape) == .Hidden
             tap(mut c,root.child("resume"),30)
-            assert c.done() && c.text() == "tide\nΔ" && c.revision() == 1
+            assert c.done() && c.model.text == "tide\nΔ" && c.revision() == 1
             assert status(c.model) == "Original profile unavailable"
             assert marrow.open_session(path,false) is .Some(unrelated) && unrelated.text() == "other profile"
             std.sys.Fs.rename("$path/original",file)?
             tap(mut c,root.child("resume"),40)
-            assert !c.done() && c.text() == (if send { "" } else { "tide\nΔ" })
+            assert !c.done() && c.model.text == (if send { "" } else { "tide\nΔ" })
             assert status(c.model) == "Saved locally"
         }
     }
