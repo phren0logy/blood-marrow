@@ -169,6 +169,12 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Rand
             "io.github.phren0logy.MarrowLab", .Dark, .Standard {})
         defer sh.close()
         if !sh.is_open() { return 3 }
+        if !sh.font(ui.FACE_MONO, "JetBrainsMono Nerd Font", 4) {
+            let _ = sh.font(ui.FACE_MONO, "JetBrains Mono", 4)
+        }
+        if !sh.font(ui.FACE_USER, "LiberationSerif-Italic", 4) {
+            let _ = sh.font(ui.FACE_USER, "serif", 4)
+        }
         match move start {
             .Review(id) => review_window(mut sh, args[1], id, args[4], mut appearance),
             .Browse(list) => browse_inbox(mut sh, move list, mut appearance)?,

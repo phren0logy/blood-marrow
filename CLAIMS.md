@@ -5,6 +5,36 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Desktop layouts and append review · observed
+
+Linux x86-64, Blood 0.0.26, base `8afe5c4`, [layout](desktop/map.blood)
+blob `3569a6c` and [Inbox](marrow/inbox.blood) blob `df2ef75`. A disposable
+Blood fixture captured Relay, Sonar and Press at 920 × 520 and Quick
+Capture at 560 × 340 in private headless Sway with the development build.
+Seven invented drafts included a flagged note with two tags and four
+links. After P, Y, Y and Escape, reopening found one 40-byte insertion,
+unchanged tags and flag, seven drafts and the original 38-byte capture.
+The [Inbox seat trial](desktop/inbox_tests.blood) passed five rounds
+including filing, editing, focus, clipboard and whitespace refusal.
+Sway lacked swaybg. These are sampled Linux results with virtual input.
+
+The [browser tests](desktop/browser_tests.blood) check cancellation,
+empty capture, competing source and destination edits, duplicate confirmation
+and exact UTF-8 readback on MemFs. The owner rechecks both versions under
+the writer lease and writes an ordinary draft edit. Another deliberate
+preview can append again. No guarantee covers unreported keyboard loss,
+queued confirmation before repaint or physical durability. The
+[palette tests](desktop/appearance_tests.blood) include a missing theme
+at startup and a directory swap under a disposable home.
+
+## Mobile editing and packaging · simulated
+
+On the same base and compiler, [line editing](mobile/line_tests.blood)
+uses synthetic touches on a 360 × 420 surface, earlier rows, mixed LF
+and CRLF, composition and Unicode readback. The [packaging tests](workflow/simulator_tests.blood)
+check command arguments and cleanup after simulated signature rejection.
+This Linux checkpoint did not exercise Xcode, UIKit or a physical device.
+
 ## Private bar and live palette · observed
 
 On Linux x86-64, Blood 0.0.26, base `12437a8`, [appearance](desktop/appearance.blood)
@@ -91,7 +121,7 @@ the same Clang warning. The shared mobile library also built. The
 replacement, marked text, Return, Unicode readback and reopening after
 submission. It used synthetic events. The controller needs an app entry,
 a writable snapshot URL and an isolated launch environment. There was
-no simulator or device launch. Completed lines remain read-only and the
+no simulator or device launch. At that revision completed lines were read-only and the
 controller rejects multiline paste.
 
 ## Linked drafts, review, tray and mobile · observed at 9254222

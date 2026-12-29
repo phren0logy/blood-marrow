@@ -39,14 +39,13 @@ priv struct Appearance {
     next: u64 = 0,
 }
 
-priv fn theme_path() -> str needs { std.sys.Env, std.sys.Fs } {
+priv fn theme_path() -> str needs { std.sys.Env } {
     if std.os.macos() { return "" }
     let home = std.sys.Env.var("HOME") ?? { return "" }
-    let state = std.sys.Env.var("XDG_STATE_HOME") ?? "$home/.local/state"
-    let config = std.sys.Env.var("XDG_CONFIG_HOME") ?? "$home/.config"
-    if !state.starts_with("/") || !config.starts_with("/") { return "" }
-    let root = if std.sys.Fs.exists("$state/omarchy/current") ?? false { state } else { config }
-    "$root/omarchy/current/theme/colors.toml"
+    if !home.starts_with("/") || home == "/" { return "" }
+    // Both omarchy-theme-set and the shell use this location even with
+    // XDG overrides. The directory may first appear after the window opens.
+    "$home/.local/state/omarchy/current/theme/colors.toml"
 }
 
 // Omarchy's flat, quoted #RRGGBB entries. A partial swap never mixes palettes.

@@ -152,8 +152,8 @@ the preference write failed. Check the separate draft save status.
 
 On Linux, the open editor and browser check Omarchy’s active
 `current/theme/colors.toml` every half second and on resident reopen.
-Marrow looks under the XDG state directory's `omarchy` folder first,
-then the XDG config directory if the state location is absent at startup.
+Marrow follows the Omarchy shell under `$HOME/.local/state/omarchy`,
+including when the first theme appears after the window opens.
 The four required keys are `background`, `foreground`, `accent` and
 `selection`, each a double-quoted `#RRGGBB` value on its own line.
 Missing or incomplete palettes leave the previous colors in place.
@@ -172,6 +172,13 @@ reordering. Switching folders clears the route. The scanner treats
 examples and code as plain text too. References are profile-local and
 can point to different notes when text is copied between profiles.
 No link opens an external document or grants access.
+
+In the wide Press Inbox, select a saved draft and press **P** to preview
+appending Quick Capture. Read the proposed text in the right column.
+The byte count includes the two leading LF characters. **Esc** keeps the
+original. **Y** appends to the selected draft and leaves Quick Capture
+intact. Review again if either has changed. If the result is uncertain,
+refresh with **R** and check the draft before proposing another append.
 
 For a new proposal, open the desktop binary with
 `--profile DIR --review 42 /absolute/disposable/Proposals/Pond.md`.

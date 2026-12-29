@@ -7,6 +7,15 @@ priv fn last_line(text: str) -> u64 {
     newline + 1
 }
 
+// The offset always comes from the start of this document or just after LF.
+// Keep the separator outside the field so replacing a line preserves CRLF.
+priv fn current_line(m: Model) -> (u64, u64) {
+    let start = m.line_start ?? last_line(m.text)
+    let lf = m.text[start..].find("\n") ?? { return (start, m.text.len()) }
+    let end = start + lf
+    (start, if end > start && m.text.byte(end-1) == '\r' { end-1 } else { end })
+}
+
 priv fn line_focus(c: Capture) -> bool {
     !c.done() && c.model.outcome != .Failed &&
         c.surface.window.eph.focus == ui.key("capture").child("line")
@@ -23,18 +32,20 @@ priv fn line_event(mut c: Capture, event: ui.engine.HostEvent, text: [u8])
     }
     if !line_focus(c) { return }
     if marked { c.composition(true); return }
-    let next = if enter {
+    let (start, end) = current_line(c.model)
+    let (next, caret) = if enter {
         if c.model.composing { return }
-        "${c.model.text}\n"
+        let sep = if c.model.text[end..].starts_with("\r\n") { "\r\n" } else { "\n" }
+        ("${c.model.text[..end]}$sep${c.model.text[end..]}", end + sep.len())
     } else {
         let line = std.text.from_utf8_slice(text) ?? { return }
         if line.contains("\r") || line.contains("\n") { return }
-        let start = last_line(c.model.text)
-        "${c.model.text[..start]}$line"
+        ("${c.model.text[..start]}$line${c.model.text[end..]}", start + line.len())
     }
-    let end = next.len()
     let rev = c.revision()
-    let _ = c.commit(rev, move next, ui.doc.Selection { anchor: end, caret: end })
+    if c.commit(rev, move next, ui.doc.Selection { anchor: caret, caret }) && enter {
+        c.model.line_start = .Some(caret)
+    }
 }
 
 // The controller's restoration blob can select a layout only. The dedicated

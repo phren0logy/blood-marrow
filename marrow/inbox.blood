@@ -60,7 +60,7 @@ priv fn arrange(mut owner: Owner, id: u64, revision: u64, order: u64, action: In
 }
 
 @derive(Eq)
-priv struct Row { id: u64, revision: u64, text: str }
+priv struct Row { id: u64, revision: u64, note: Note }
 
 priv fn preview(text: str) -> str {
     let s = text.trim()
@@ -87,7 +87,7 @@ priv fn snapshot(path: str, folder: Folder) -> Option<Inbox> needs { std.sys.Fs 
     }
     let rows: Vec<Row> = []
     for entry in entries {
-        rows.push(Row { id: entry.id, revision: entry.revision, text: owner.drafts[entry.id-1].note.text.clone() })
+        rows.push(Row { id: entry.id, revision: entry.revision, note: owner.drafts[entry.id-1].note.clone() })
     }
     .Some(Inbox { path: path.clone(), account: owner.account.clone(), folder, rows, order: ordering(owner) })
 }
@@ -136,7 +136,13 @@ pub fn Inbox.len(list: Inbox) -> u64 { list.rows.len() }
 pub fn Inbox.row(list: Inbox, index: u64) -> Option<(u64, str)> {
     if index >= list.len() { return .None }
     let row = list.rows[index]
-    .Some((row.id, preview(row.text)))
+    .Some((row.id, preview(row.note.text)))
+}
+
+pub fn Inbox.labels(list: Inbox, index: u64) -> (bool, Vec<str>) {
+    if index >= list.len() { return (false, []) }
+    let note = list.rows[index].note
+    (note.flagged, note.tags.clone())
 }
 
 priv fn saved_buffer(owner: Owner, id: u64) -> Option<Buffer> {
@@ -157,7 +163,7 @@ pub fn Inbox.open(list: Inbox, index: u64) -> Option<Session> needs { std.sys.Fs
 
 pub fn Inbox.excerpt(list: Inbox, index: u64) -> Option<str> {
     if index >= list.len() { return .None }
-    let text = list.rows[index].text
+    let text = list.rows[index].note.text
     let end = 0u64
     for _ in 0..420 {
         if end == text.len() { return .Some(text.clone()) }
@@ -175,7 +181,7 @@ pub fn Inbox.locate(list: Inbox, id: u64) -> Option<u64> {
 pub fn Inbox.neighbors(list: Inbox, index: u64) -> Vec<u64> {
     let found: Vec<u64> = []
     if index >= list.len() || list.folder != .Inbox { return found }
-    let text = list.rows[index].text
+    let text = list.rows[index].note.text
     let at = 0u64
     while at < text.len() && found.len() < 6 {
         let start = text.find_from("[[draft:", at) ?? { break }
@@ -187,4 +193,50 @@ pub fn Inbox.neighbors(list: Inbox, index: u64) -> Vec<u64> {
         if list.locate(id) is .Some(i) && i != index && !found.contains(i) { found.push(i) }
     }
     found
+}
+
+// A proposal copies only the local capture text. Keep the capture for recovery.
+pub struct AppendReview {
+    priv path: str,
+    priv account: str,
+    priv generation: u64,
+    priv row: Row,
+    priv source: str,
+}
+
+pub fn Inbox.propose(list: Inbox, index: u64) -> Option<AppendReview> needs { std.sys.Fs } {
+    if list.folder != .Inbox || index >= list.len() { return .None }
+    let owner = inspect(list.path) ?? { return .None }
+    let row = list.rows[index]
+    let base = saved_buffer(owner, row.id)?
+    if owner.account != list.account || base.version != (.Inbox { id: row.id, revision: row.revision }) ||
+        base.note != row.note || empty_submission(owner.stash.text) { return .None }
+    let review = AppendReview { path: list.path.clone(), account: list.account.clone(), generation: owner.generation,
+        row: row.clone(), source: owner.stash.text.clone() }
+    if std.json.encode(review.result()).len() > NOTE_LIMIT { return .None }
+    .Some(move review)
+}
+
+pub fn AppendReview.insertion(r: AppendReview) -> str { "\n\n${r.source}" }
+
+priv fn AppendReview.result(r: AppendReview) -> Note {
+    let note = r.row.note.clone()
+    note.text.push(r.insertion())
+    note
+}
+
+pub fn AppendReview.apply(r: AppendReview) -> bool needs { std.sys.Fs } {
+    let db = bsqlite.Database.open_rw(r.path) ?? { return false }
+    defer bsqlite.Database.close(move db)
+    let _ = db.exec("BEGIN IMMEDIATE") ?? { return false }
+    let owner = recover(mut db) ?? { return false }
+    let id = r.row.id
+    let current = saved_buffer(owner, id) ?? { return false }
+    if owner.account != r.account || owner.generation != r.generation || owner.stash.text != r.source ||
+        current.version != (.Inbox { id, revision: r.row.revision }) || current.note != r.row.note { return false }
+    let _ = record(mut db, mut owner, .Edit { base: current.version, note: r.result() }) ?? { return false }
+    let _ = db.exec("COMMIT") ?? { return false }
+    let reopened = inspect(r.path) ?? { return false }
+    let saved = saved_buffer(reopened, id) ?? { return false }
+    reopened.account == r.account && saved.note == r.result() && saved.version == (.Inbox { id, revision: r.row.revision+1 })
 }

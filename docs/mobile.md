@@ -58,9 +58,10 @@ Use a disposable app container with `MARROW_ISOLATED=1`. The adapter
 keeps its journal under `Library/Application Support/MarrowLab` and
 stores only a layout byte in the controller snapshot.
 
-UIKit mirrors a single-line field. Blood keeps previous lines above it,
-replaces only the current line on commit and appends a newline on Return.
-Completed lines are read-only in this view. The stock controller rejects
+UIKit mirrors a single-line field. Blood shows the document above it,
+replaces only the current line on commit and inserts a line after it on
+Return. With at least 340 points of height, use Previous line or Next line
+to revise completed rows. Finish composing first. The stock controller rejects
 multiline paste. A host with a multiline editor can use the full
 `marrow_input` interface above. The [touch and host tests](../mobile/surface_tests.blood)
 run headlessly. Below 270 points of available height the header collapses.
@@ -69,24 +70,18 @@ points the earlier lines are hidden until more room becomes available.
 
 ## Simulator app
 
-Use an Apple Silicon Mac, Xcode and a fresh private build directory.
-Build the mobile archive above. In `platform/`, with the same simulator
-SDK and a private absolute output directory, build the entry separately.
+Use an Apple Silicon Mac with Xcode and an existing private output directory.
+Fetch the locked dependencies first. From the workspace root run
 
 ```sh
-blood build iosapp --target ios-sim-arm64 --emit staticlib --rt-prefix marrowapp --emit-header "$out/App.h" -o "$out/libApp.a"
+blood run workflow.main -- simulator "$out"
 ```
 
-The runtime prefix keeps the two archives' internal symbols separate.
-Compile the pinned UI package's unmodified `ios/BloodViewController.m`
-and `mac/metal_mac.m` with ARC and the generated header. Use the simulator
-SDK and arm64 iOS 17.4 simulator target throughout. Link both objects,
-force-load both archives and select `_marrow_ios_main` as the entry.
-Link Foundation, UIKit, Metal, QuartzCore, CoreVideo, IOSurface, CoreText,
-CoreGraphics, ImageIO and UniformTypeIdentifiers. Place the executable
-in `MarrowLab.app/MarrowLab`. Copy the [scene manifest](../platform/iosapp/Info.plist)
-to the bundle, set its supported platforms to `["iPhoneSimulator"]`,
-then ad hoc sign the bundle.
+The [Blood workflow](../workflow/simulator.blood) stages two Blood archives
+and the [scene manifest](../platform/iosapp/Info.plist) in a fresh directory.
+It uses Xcode's Clang for the pinned UI package's UIKit and Metal host files
+and for linking. It prints the bundle path after ad hoc signature verification.
+This packaging command has only been tested with simulated tools on Linux.
 
 Use a fresh private simulator set and an explicit disposable device ID.
 After installation in that simulator, launch with

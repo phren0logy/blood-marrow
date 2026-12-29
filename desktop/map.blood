@@ -1,52 +1,267 @@
 namespace desktop
 
-priv fn detail_panel(b: Browser, mut v: ui.View<u8>) {
-    let .Some((id, _)) = b.list.row(b.cursor) else { return }
-    let title = v.style(ui.Style { font: ui.Font { face: ui.FACE_SEMIBOLD, size_pt: 16.0 }, color: .Some(b.look.accent) })
-    let ink = v.style(ui.Style { color: .Some(b.look.ink) })
-    let hint = v.style(hint_style(b.look))
-    let paper = v.style(ui.Style { bg: .Some(ui.Color.mix_srgb(b.look.bg, b.look.ink, 0.045)), clip_children: true })
-    v.col("detail", ui.Box { h: .Fill, gap: 12.0, style: paper }.with_pad_all(16.0)) { mut v =>
-        let label = match b.look.mode { .Sonar => "SONAR", .Relay => "PREVIEW", .Press => "Proof" }
-        v.text("selected", "$label    /    #$id", title)
-        if b.look.mode == .Sonar && b.list.folder() == .Inbox {
-            let links = b.list.neighbors(b.cursor)
-            if links.is_empty() {
-                v.text("empty", "No linked drafts   ·   Link with [[draft:42]]", hint)
-            } else {
-                let n = links.len()
-                let color = b.look.accent
-                v.row("map", ui.Box { gap: 8.0 }) { mut v =>
-                    v.canvas("edges", ui.Size.new(90.0, n.to_f32()*32.0)) { mut ctx, _ =>
-                        let line = ui.canvas.StrokeStyle { ink: color, width: 1.5 }
-                        let center = n.to_f32()*16.0
-                        let origin = ui.canvas.Pt { x: 10.0, y: center }
-                        for i in 0..n {
-                            let y = 16.0 + i.to_f32()*32.0
-                            let bend = ui.canvas.Pt { x: 64.0, y }
-                            ctx.line(origin, bend, line)
-                            ctx.line(bend, ui.canvas.Pt { x: 84.0, y }, line)
-                        }
-                        ctx.line(ui.canvas.Pt { x: 5.0, y: center }, ui.canvas.Pt { x: 15.0, y: center },
-                            ui.canvas.StrokeStyle { ink: color, width: 10.0 })
-                    }
-                    v.col("targets", ui.Box {}) { mut v =>
-                        for i in 0..n {
-                            let .Some((target, name)) = b.list.row(links[i]) else { break }
-                            v.row("target$i", ui.Box { h: .Fixed(32.0), gap: 8.0, align: .Center,
-                                style: v.style(ui.Style { clip_children: true }) }) { mut v =>
-                                v.text("slot", "${i+1}", title)
-                                v.text("draft", "#$target   $name", ink)
-                            }
-                        }
-                    }
-                }
-                v.text("follow", "Number   Follow link      ←   Back", hint)
+priv fn mono(color: ui.Color, size: f32 = 11.0) -> ui.Style {
+    ui.Style { color: .Some(color), font: ui.Font.sized(size, ui.FACE_MONO) }
+}
+
+priv fn divider(l: Look, mut v: ui.View<u8>, key: str) {
+    v.rect(key, ui.Box { h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(ui.Color.mix_srgb(l.bg, l.ink, 0.22)) }) })
+}
+
+priv fn stripes(l: Look, mut v: ui.View<u8>, meter: bool) {
+    let h: f32 = if meter { 29.0 } else { 12.0 }
+    v.canvas("stripes", ui.Size.new(if meter { 204.0 } else { 60.0 }, h)) { mut ctx, _ =>
+        for i in 0..12 {
+            let x = i.to_f32() * if meter { 17.0f32 } else { 4.8f32 }
+            let line = ui.canvas.StrokeStyle { ink: l.accent, width: 2.0 }
+            ctx.line(ui.canvas.Pt { x: x+1.0, y: h }, ui.canvas.Pt { x: x+if meter { 1.0 } else { 7.0 }, y: 0.0 }, line)
+            if meter {
+                ctx.line(ui.canvas.Pt { x: x+6.0, y: h }, ui.canvas.Pt { x: x+6.0, y: 0.0 }, ui.canvas.StrokeStyle { ink: l.accent, width: 1.0 })
+                ctx.line(ui.canvas.Pt { x: x+12.0, y: h }, ui.canvas.Pt { x: x+12.0, y: 0.0 }, ui.canvas.StrokeStyle { ink: l.accent, width: 5.0 })
             }
         }
-        if b.list.excerpt(b.cursor) is .Some(body) {
-            v.scroll("excerpt", ui.Box { h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
-                v.text("body", body, ink)
+    }
+}
+
+priv fn masthead(l: Look, mut v: ui.View<u8>, title: str, hint: str) {
+    v.row("header", ui.Box { h: .Fixed(40.0), align: .Center, justify: .SpaceBetween }.with_pad_xy(14.0, 0.0)) { mut v =>
+        v.row("brand", ui.Box { w: .Hug, gap: 9.0, align: .Center }) { mut v =>
+            v.canvas("mark", ui.Size.new(26.0, 15.0)) { mut ctx, _ =>
+                for i in 0..3 {
+                    let x = 3.0f32 + 8.0*i.to_f32()
+                    ctx.line(ui.canvas.Pt { x, y: 15.0 }, ui.canvas.Pt { x: x+4.5, y: 0.0 }, ui.canvas.StrokeStyle { ink: l.accent, width: 5.5 })
+                }
+            }
+            v.text("word", "M A R R O W", v.style(mono(l.accent, 12.0)))
+        }
+        v.text("heading", title, v.style(mono(l.accent, 13.0)))
+        v.text("layout", hint, v.style(mono(l.ink)))
+    }
+    divider(l, mut v, "rule")
+}
+
+priv fn desk(b: Browser, mut v: ui.View<u8>) {
+    let l = b.look
+    let folder = b.list.folder()
+    let name = match folder { .Inbox => "INBOX", .Archive => "ARCHIVE", .Trash => "TRASH" }
+    let title = match l.mode {
+        .Relay => match folder {
+            .Inbox => "[ 01 INBOX ]    02 ARCHIVE    03 TRASH",
+            .Archive => "01 INBOX    [ 02 ARCHIVE ]    03 TRASH",
+            .Trash => "01 INBOX    02 ARCHIVE    [ 03 TRASH ]",
+        },
+        .Sonar => "SONAR    /    $name     ${b.cursor+1} OF ${b.list.len()}",
+        .Press => "QUEUE    ${b.cursor+1} / ${b.list.len()}      PROOF MODE",
+    }
+    let paper = v.style(ui.Style { bg: .Some(l.bg), border: .Some(l.accent), border_w: 1.0, clip_children: true })
+    v.col("inbox", ui.Box { h: .Fill, style: paper }.with_pad_all(1.0)) { mut v =>
+        masthead(l, mut v, title, layout_hint(l))
+        let h = v.height()-79.0
+        if l.mode == .Sonar {
+            let w = v.width()-2.0
+            chart(b, mut v, w, h)
+        } else {
+            v.row("panels", ui.Box { h: .Fill }) { mut v =>
+                if l.mode == .Relay { index_panel(b, mut v, name, h) }
+                else { queue_strip(b, mut v) }
+                article(b, mut v)
+                if l.mode == .Press { proof_panel(b, mut v) }
+            }
+        }
+        divider(l, mut v, "bottom")
+        v.row("foot", ui.Box { h: .Fixed(35.0), justify: .SpaceBetween, align: .Center }.with_pad_xy(14.0, 0.0)) { mut v =>
+            let status = if !b.notice.is_empty() { b.notice.clone() } else { "■  SAVED LOCALLY" }
+            v.text("status", status, v.style(mono(l.accent)))
+            let help = if b.review.is_some() { "Review pending    /    Quick Capture will be kept" }
+            else if b.pending is .Some(a) && b.list.row(b.cursor) is .Some((id,_)) {
+                "Move #$id to ${destination(a)}?    Y  Confirm    Esc  Cancel"
+            } else if folder != .Inbox { "↑ ↓  Select    U  Restore    Tab  Folder    Esc  Close" }
+            else if l.mode == .Sonar { "1–6  Link   ←  Back   ↑ ↓  Select   Enter  Edit   Tab  Folder   Esc  Close" }
+            else { "↑ ↓  Select    Enter  Edit    A  Archive    D  Trash    Tab  Folder    Esc  Close" }
+            v.text("help", help, v.style(mono(l.ink)))
+        }
+    }
+}
+
+priv fn index_panel(b: Browser, mut v: ui.View<u8>, name: str, h: f32) {
+    let l = b.look
+    let panel = v.style(ui.Style { bg: .Some(ui.Color.mix_srgb(l.bg, l.selection, 0.5)), clip_children: true })
+    v.col("rows", ui.Box { w: .Fixed(v.width()*0.31), h: .Fill, style: panel }) { mut v =>
+        v.row("head", ui.Box { h: .Fixed(42.0), align: .Center, justify: .SpaceBetween }.with_pad_xy(14.0, 0.0)) { mut v =>
+            v.text("count", "$name / ${b.list.len()}", v.style(mono(l.accent, 12.0)))
+            stripes(l, mut v, false)
+        }
+        divider(l, mut v, "top")
+        let start = b.cursor/6*6
+        for i in start..std.num.min(start+6,b.list.len()) {
+            let .Some((id,label)) = b.list.row(i) else { break }
+            let active = i == b.cursor
+            let fill = if active { ui.Color.mix_srgb(l.bg, l.accent, 0.10) } else { ui.Color.mix_srgb(l.bg,l.selection,0.5) }
+            let row = v.style(ui.Style { bg: .Some(fill), clip_children: true })
+            v.row("row$i", ui.Box { style: row, h: .Fixed(std.num.min(66.0f32, (h-50.0)/6.0)), align: .Center }) { mut v =>
+                v.rect("bar", ui.Box { w: .Fixed(3.0), h: .Fill, style: v.style(ui.Style { bg: .Some(if active { l.accent } else { fill }) }) })
+                v.col("label", ui.Box { gap: 5.0 }.with_pad_xy(12.0,0.0)) { mut v =>
+                    v.text("preview", if active { "›  $label" } else { label.clone() }, v.style(mono(if active { l.accent } else { l.ink },12.0)))
+                    v.text("id", "DRAFT  /  $id", v.style(mono(l.ink,10.0)))
+                }
+            }
+            divider(l, mut v, "rule$i")
+        }
+    }
+}
+
+// Consume only original tokens. A linked title may itself contain markup.
+priv fn named_links(b: Browser, text: str) -> str {
+    let links = b.list.neighbors(b.cursor)
+    let out = ""
+    let at = 0u64
+    while at < text.len() {
+        let start = text.find_from("[[draft:",at) ?? { break }
+        out.push(text[at..start])
+        at = start
+        for index in links {
+            let .Some((id,label)) = b.list.row(index) else { continue }
+            let token = "[[draft:$id]]"
+            if text[start..].starts_with(token) {
+                out.push("[$label]")
+                at += token.len()
+                break
+            }
+        }
+        if at == start { out.push("["); at += 1 }
+    }
+    out.push(text[at..])
+    out
+}
+
+priv fn article(b: Browser, mut v: ui.View<u8>) {
+    let l = b.look
+    let .Some((id,_)) = b.list.row(b.cursor) else { return }
+    let text = b.list.excerpt(b.cursor) ?? ""
+    let (flagged,tags) = b.list.labels(b.cursor)
+    let at = text.find("\n") ?? text.len()
+    let press = l.mode == .Press
+    let relay = l.mode == .Relay
+    let ink = v.style(mono(l.ink))
+    let frame = v.style(ui.Style { bg: .Some(l.bg), border: .Some(ui.Color.mix_srgb(l.bg,l.ink,0.22)), border_w: if press { 0.0 } else { 1.0 }, clip_children: true })
+    v.col("detail", ui.Box { h: .Fill }.with_pad_all(if relay { 14.0 } else { 0.0 })) { mut v =>
+        v.col("page", ui.Box { h: .Fill, style: frame }) { mut v =>
+            if !press { v.rect("start", ui.Box { w: .Fixed(12.0), h: .Fixed(2.0), style: v.style(ui.Style { bg: .Some(l.accent) }) }) }
+            v.scroll("excerpt", ui.Box { h: .Fill, gap: 18.0 }.with_pad_all(24.0)) { mut v =>
+                v.text("id", if flagged { "LOCAL    /    DRAFT  $id    [ FLAGGED ]" } else { "LOCAL    /    DRAFT  $id" }, ink)
+                let face = if relay { ui.FACE_MONO } else if press { ui.FACE_BOLD } else { ui.FACE_USER }
+                let size: f32 = if relay { 26.0 } else if press { 37.0 } else { 29.0 }
+                let title = text[..at]
+                v.text("title", if press { std.text.upper(title) } else { title.clone() }, v.style(ui.Style { color: .Some(l.ink), font: ui.Font.sized(size,face) }))
+                let rest = if at < text.len() { named_links(b,text[at+1..]) } else { "" }
+                v.text("body", rest, v.style(if relay { mono(l.ink,14.0) } else { ui.Style { color: .Some(l.ink), font: ui.Font.sized(16.0,ui.FACE_REGULAR) } }))
+                if !tags.is_empty() {
+                    v.text("tags", "#${std.text.join(tags, "    #")}", v.style(mono(l.accent,13.0)))
+                }
+            }
+            if !press {
+                v.row("corner", ui.Box { justify: .End }) { mut v =>
+                    v.rect("end", ui.Box { w: .Fixed(12.0), h: .Fixed(2.0), style: v.style(ui.Style { bg: .Some(l.accent) }) })
+                }
+            }
+        }
+    }
+}
+
+priv fn queue_strip(b: Browser, mut v: ui.View<u8>) {
+    let l = b.look
+    let number = v.style(ui.Style { color: .Some(l.bg), font: ui.Font.sized(if b.list.len() < 100 { 42.0 } else { 20.0 },ui.FACE_BOLD) })
+    v.col("queue", ui.Box { w: .Fixed(74.0), h: .Fill, gap: 12.0, align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(l.accent) }) }) { mut v =>
+        v.text("index", "${b.cursor+1}", number)
+        v.text("slash", "/", number)
+        v.text("total", "${b.list.len()}", number)
+    }
+}
+
+priv fn proof_panel(b: Browser, mut v: ui.View<u8>) {
+    let l = b.look
+    let rail = v.style(ui.Style { bg: .Some(ui.Color.mix_srgb(l.bg,l.selection,0.5)), clip_children: true })
+    v.col("proof", ui.Box { w: .Fixed(v.width()*0.31), h: .Fill, gap: 14.0, style: rail }.with_pad_all(18.0)) { mut v =>
+        stripes(l, mut v, true)
+        if b.review is .Some(review) {
+            v.text("label", "PROPOSED APPEND", v.style(mono(l.ink,12.0)))
+            divider(l, mut v, "before")
+            v.scroll("insert", ui.Box { h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+                let insert = review.insertion()
+                v.text("breaks", "2 LINE BREAKS  /  ${insert.len()} B TOTAL", v.style(mono(l.ink)))
+                v.text("change", insert[2..], v.style(mono(l.accent,14.0)))
+            }
+            divider(l, mut v, "after")
+            v.text("cancel", "Esc    Keep original", v.style(mono(l.ink,13.0)))
+            divider(l, mut v, "rule")
+            v.text("apply", "Y      Apply edit", v.style(mono(l.accent,14.0)))
+            return
+        }
+        v.text("label", "DRAFT ACTIONS", v.style(mono(l.ink)))
+        if b.list.folder() == .Inbox {
+            v.text("edit", "Enter    Edit draft", v.style(mono(l.accent,13.0)))
+            divider(l, mut v, "a")
+            v.text("move", "Shift ↑ ↓    Move in queue", v.style(mono(l.ink,12.0)))
+            divider(l, mut v, "b")
+            v.text("file", "A    Archive", v.style(mono(l.ink,12.0)))
+            divider(l, mut v, "c")
+            v.text("append", "P    Preview append from Quick Capture", v.style(mono(l.accent,13.0)))
+        } else { v.text("restore", "U    Restore to Inbox", v.style(mono(l.accent,13.0))) }
+    }
+}
+
+priv fn chart(b: Browser, mut v: ui.View<u8>, w: f32, h: f32) {
+    let l = b.look
+    let links = b.list.neighbors(b.cursor)
+    let rule = ui.canvas.StrokeStyle { ink: ui.Color.mix_srgb(l.bg,l.ink,0.16), width: 1.0 }
+    let wave = ui.canvas.StrokeStyle { ink: ui.Color.mix_srgb(l.bg,l.accent,0.37), width: 1.0 }
+    v.stack("panels", ui.Box { h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+        v.canvas("water", ui.Size.new(w,h)) { mut ctx, _ =>
+            for i in 0..(w/32.0).to_u64() {
+                let x = 32.0f32*i.to_f32()
+                ctx.line(ui.canvas.Pt { x, y: 0.0 }, ui.canvas.Pt { x, y: h }, rule)
+            }
+            for i in 0..(h/32.0).to_u64() {
+                let y = 32.0f32*i.to_f32()
+                ctx.line(ui.canvas.Pt { x: 0.0, y }, ui.canvas.Pt { x: w, y }, rule)
+            }
+            for i in 0..30 {
+                let t = i.to_f32()/29.0
+                let y = h*t
+                let bend = 72.0f32*std.f32.cos(t*6.28)
+                for j in 0..6 {
+                    let x = w*j.to_f32()/6.0
+                    let mid = y + if j%2 == 0 { -bend } else { bend }
+                    ctx.quad_bezier(ui.canvas.Pt { x,y },ui.canvas.Pt { x: x+w/12.0, y: mid },ui.canvas.Pt { x: x+w/6.0,y },wave)
+                }
+            }
+            for i in 0..links.len() {
+                let x = if i%2 == 0 { w*0.16 } else { w*0.84 }
+                let y = 65.0f32+(h-166.0)*(i/2).to_f32()/2.0+36.0*(i%2).to_f32()
+                ctx.line(ui.canvas.Pt { x,y }, ui.canvas.Pt { x: w/2.0, y: h/2.0 }, ui.canvas.StrokeStyle { ink: l.accent, width: 1.5, caps: ui.CAP_DASH, dash_period: 8.0, dash_duty: 0.55 })
+            }
+        }
+        v.row("islands", ui.Box { h: .Fill, align: .Center }.with_pad_xy(12.0,0.0)) { mut v =>
+            for side in 0..2 {
+                if side == 1 {
+                    v.col("center", ui.Box { h: .Fill }.with_pad_xy(48.0,35.0)) { mut v =>
+                        article(b, mut v)
+                    }
+                }
+                v.col("side$side", ui.Box { w: .Fixed(w*0.18), h: .Fill, justify: .SpaceBetween }) { mut v =>
+                    v.rect("above", ui.Box { h: .Fixed(if side == 0 { 2.0 } else { 38.0 }) })
+                    for slot in 0..3 {
+                        let i = slot*2+side
+                        if i >= links.len() { v.rect("gap$i", ui.Box { h: .Fixed(46.0) }); continue }
+                        let .Some((id,label)) = b.list.row(links[i]) else { continue }
+                        let box = v.style(ui.Style { bg: .Some(l.bg), border: .Some(l.accent), border_w: 1.0, clip_children: true })
+                        v.col("node$i", ui.Box { h: .Fixed(46.0), style: box, gap: 3.0 }.with_pad_all(8.0)) { mut v =>
+                            v.text("id", "◆  ${i+1}    /    #$id", v.style(mono(l.accent)))
+                            v.text("draft", label, v.style(mono(l.ink)))
+                        }
+                    }
+                    v.rect("below", ui.Box { h: .Fixed(if side == 0 { 38.0 } else { 2.0 }) })
+                }
             }
         }
     }

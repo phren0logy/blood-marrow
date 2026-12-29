@@ -1,0 +1,68 @@
+namespace workflow
+
+test "simulator CLI refuses missing relative and root output paths" {
+    provide { std.sys.MemFs, std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.SystemProcess, RefuseSignature } {
+        for path in ["", "relative", "/"] {
+            std.sys.Env.Test.clear_args()
+            std.sys.Env.Test.push_arg("simulator")
+            if !path.is_empty() { std.sys.Env.Test.push_arg(path) }
+            assert main()? == 2
+        }
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+    }
+}
+
+test "simulator uses two separate archives and one SDK across paths with spaces and commas" {
+    provide { std.sys.Env.Test } {
+        std.sys.Env.Test.set("BLOOD_IOS_SIMULATOR_SDK", "/old")
+        let steps = simulator_steps("/my, private", "/x code/sdk", "/ui cache")
+        assert steps.len() == 8
+        for i in 0..2 {
+            assert steps[i].program == "blood"
+            assert steps[i].args.contains("ios-sim-arm64")
+            assert steps[i].env == .Some(["BLOOD_NO_VERDICT_CACHE=1", "BLOOD_IOS_SIMULATOR_SDK=/x code/sdk"])
+        }
+        assert steps[0].args.contains("/my, private/BloodApp.h") && !steps[0].args.contains("--rt-prefix")
+        assert steps[1].cwd == "platform" && steps[1].args.contains("marrowapp")
+        assert steps[2].args.contains("/ui cache/ios/BloodViewController.m")
+        assert steps[3].args.contains("/ui cache/mac/metal_mac.m")
+        assert steps[4].args.contains("[\"iPhoneSimulator\"]")
+        for i in [2u64, 3, 5] {
+            assert steps[i].program == "/usr/bin/xcrun"
+            assert steps[i].args.contains("arm64-apple-ios17.4-simulator") && steps[i].args.contains("/x code/sdk")
+        }
+        let link = steps[5].args
+        assert link.contains("-Wl,-e,_marrow_ios_main")
+        assert link.contains("/my, private/libApp.a") && link.contains("/my, private/libMarrow.a")
+        assert steps[6].args == ["--sign", "-", "/my, private/MarrowLab.app"]
+        assert steps[7].args == ["--verify", "--strict", "/my, private/MarrowLab.app"]
+    }
+}
+
+priv layer RefuseSignature: std.sys.Process needs { std.sys.Process } {
+    fn run_status(cmd: std.sys.Command) -> std.sys.Output fails { std.sys.IoError } {
+        let reply = if cmd.program == "blood" && cmd.args.contains("info") {
+            r#"{"cached":true,"cache_path":"/locked","name":"ui"}"#
+        } else if cmd.args.contains("--show-sdk-path") { "/sdk\n" } else { "" }
+        let status = if cmd.program == "/usr/bin/codesign" && cmd.args.contains("--verify") { 9u8 } else { 0u8 }
+        std.sys.Output { status: .Code(status), stdout: reply, stderr: "" }
+    }
+    ..
+}
+
+test "simulator verification failure removes its stage and preserves an earlier bundle" {
+    provide { std.sys.MemFs, std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.SystemProcess, RefuseSignature } {
+        std.sys.Fs.make_dir_all("/build/MarrowLab.app")?
+        std.sys.write_text("/build/MarrowLab.app/keep", "earlier")?
+        std.sys.Fs.make_dir_all("platform/iosapp")?
+        std.sys.write_text("platform/iosapp/Info.plist", "fixture")?
+        let result = simulator("/build") catch {
+            std.sys.Nonzero { output } => { assert output.status == .Code(9); 9u8 },
+            _ => ?,
+        }
+        assert result == 9
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+        assert std.sys.Fs.list("/build")?.len() == 1
+        assert std.sys.Fs.read_text("/build/MarrowLab.app/keep")? == "earlier"
+    }
+}

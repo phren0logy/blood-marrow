@@ -102,11 +102,12 @@ test "wide Inbox follows only explicit local links and returns by ID after reord
         defer sh.close()
         let scene = ui.Scene.new<u8>(920.0, 520.0)
         let root = ui.key("inbox").child("panels")
-        let detail = root.child("detail")
+        let islands = root.child("islands")
+        let node = islands.child("side0").child("node0")
         let _ = scene.step_host_with(b, mut sh, draw_inbox)
-        let panes = ui.snapshot_rects(scene, [root.child("rows"), detail])
-        assert panes[0].rect.w > 300.0 && panes[1].rect.x > panes[0].rect.right()
-        assert scene.a11y.speak(detail.child("map").child("targets").child("target0").child("draft")).contains("#2")
+        let panes = ui.snapshot_rects(scene, [node, islands.child("center").child("detail")])
+        assert panes[1].rect.w > 300.0 && panes[1].rect.x > panes[0].rect.right()
+        assert scene.a11y.speak(node.child("id")).contains("#2")
         press_list(mut b, .Char('2'))
         assert b.list.row(b.cursor) == .Some((1, "wing 0"))
         assert b.list.change(0, .Down)
@@ -118,11 +119,57 @@ test "wide Inbox follows only explicit local links and returns by ID after reord
         let _ = scene.step_host_with(b, mut sh, draw_inbox)
         // Access.speak substitutes question marks for non-ASCII bytes.
         let decl = scene.slab.v.decl
-        let node = decl.find(detail.child("excerpt").child("body")) ?? { fail NotFound {} }
-        let at = decl.text_at[node.to_u64()].to_u64()
-        assert decl.text_len[node.to_u64()].to_u64() == body.len()
-        for i in 0..body.len() { assert decl.bytes.view_of()[at+i] == body.byte(i) }
+        let page = root.child("detail").child("page").child("excerpt")
+        for (part,expected) in [("title","Reef Δ"),("body","[wing 1] [[draft:3]] [[draft:4]] [wing 1] [[draft:01]] [[draft:8]] [wing 0] [[draft:")] {
+            let item = decl.find(page.child(part)) ?? { fail NotFound {} }
+            let at = decl.text_at[item.to_u64()].to_u64()
+            assert decl.text_len[item.to_u64()].to_u64() == expected.len()
+            for i in 0..expected.len() { assert decl.bytes.view_of()[at+i] == expected.byte(i) }
+        }
         press_list(mut b, .Char('1'))
         assert b.cursor == 1 && b.trail.is_empty()
+    }
+}
+
+test "Press previews one local append and refuses stale capture or destination" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test, ui.WindowHost } {
+        for arg in ["--profile", "/lab", "init"] { std.sys.Env.Test.push_arg(arg) }
+        assert marrow.run_cli() == 0
+        let list = sample_list(1) ?? { fail NotFound {} }
+        let b = Browser { list, wide: true, look: Look { mode: .Press } }
+        press_list(mut b,.Char('p'))
+        assert b.review.is_none()
+        let stash = marrow.open_session("/lab",false) ?? { fail NotFound {} }
+        assert stash.sync("tide",.Flush) == .Current
+        press_list(mut b,.Char('p'))
+        assert b.review is .Some(first) && first.insertion() == "\n\ntide"
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(800.0,420.0)
+        let _ = scene.step_host_with(b,mut sh,draw_inbox)
+        let rail = ui.key("inbox").child("panels").child("proof")
+        assert scene.a11y.speak(rail.child("insert").child("change")).contains("tide")
+        assert scene.a11y.speak(rail.child("apply")).contains("Apply edit")
+        press_list(mut b,.Escape)
+        press_list(mut b,.Char('y'))
+        assert b.list.open(0) is .Some(original) && original.text() == "wing 0"
+        press_list(mut b,.Char('p'))
+        assert stash.sync("brass Δ  \r\n",.Flush) == .Current
+        press_list(mut b,.Char('y'))
+        assert b.stale && b.list.open(0) is .Some(before) && before.text() == "wing 0"
+        press_list(mut b,.Char('r'))
+        press_list(mut b,.Char('p'))
+        let other = b.list.open(0) ?? { fail NotFound {} }
+        assert other.sync("outside",.Escape) == .Hidden
+        press_list(mut b,.Char('y'))
+        assert b.stale
+        press_list(mut b,.Char('r'))
+        assert b.list.excerpt(0) == .Some("outside")
+        press_list(mut b,.Char('p'))
+        press_list(mut b,.Char('y'))
+        press_list(mut b,.Char('y'))
+        assert !b.stale && b.list.len() == 1
+        assert b.list.open(0) is .Some(after) && after.text() == "outside\n\nbrass Δ  \r\n"
+        assert marrow.open_session("/lab",false) is .Some(kept) && kept.text() == "brass Δ  \r\n"
     }
 }

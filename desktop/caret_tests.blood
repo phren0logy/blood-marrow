@@ -55,10 +55,10 @@ test "caret and IME follow the moving end and report the committed UTF-16 range"
         let start = redraw(mut p, mut scene, mut sh)
         let field = scene.rect_of(ui.key("capture").child("body")) ?? { fail NotFound {} }
         assert start.active == 1 && start.x == field.x + 8.0 && start.y == field.y + 9.0
-        assert start.h == 16.0 && start.sel_start == 0 && start.sel_end == 0
+        assert std.f32.abs(start.h - 16.0*16.0/13.0) < 0.01 && start.sel_start == 0 && start.sel_end == 0
         insert(mut p, "🍐\r\náb")
         let end = redraw(mut p, mut scene, mut sh)
-        assert end.y == start.y + 16.0 && end.x > start.x
+        assert std.f32.abs(end.y - start.y - start.h) < 0.01 && end.x > start.x
         assert end.sel_start == 7 && end.sel_end == 7
         motion(mut p, .Left, true)
         motion(mut p, .Left, true)
@@ -67,7 +67,7 @@ test "caret and IME follow the moving end and report the committed UTF-16 range"
         assert back.sel_start == 4 && back.sel_end == 7
         assert scene.slab.shown.field_paints.len() == 2
         let selection = scene.slab.shown.field_paints[0]
-        assert !selection.caret_ink && selection.mark.at.x == 8.0 && selection.mark.at.y == 25.0
+        assert !selection.caret_ink && selection.mark.at.x == 8.0 && selection.mark.at.y == 9.0 + start.h
         assert std.f32.abs(selection.mark.at.w - (end.x - back.x)) < 0.01
         let _ = handle(mut p, sh, .Preedit { text: "かな", cursor_start: 6, cursor_end: 6 })
         assert redraw(mut p, mut scene, mut sh) == back

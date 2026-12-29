@@ -101,17 +101,40 @@ test "live palette keeps the selection and composition across incomplete theme r
 }
 
 @target(os: "linux")
+test "open windows follow Omarchy's first activation even with custom XDG roots" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        std.sys.Env.Test.set("HOME", "/lab")
+        std.sys.Env.Test.set("XDG_STATE_HOME", "/elsewhere")
+        std.sys.Env.Test.set("XDG_CONFIG_HOME", "/config")
+        let source = "background = \"#05182e\"\nforeground = \"#ffffff\"\naccent = \"#71e9ff\"\nselection = \"#243446\"\n"
+        std.sys.Fs.make_dir_all("/config/omarchy/current/theme")?
+        std.sys.write_text("/config/omarchy/current/theme/colors.toml", source.replace("#05182e", "#330011"))?
+        let a = Appearance { path: "/layouts.json", palette: theme_path() }
+        let look = Look {}
+        assert !update_look(mut a, mut look, .Capture, 0)
+        assert look == Look {}
+        std.sys.Fs.make_dir_all("/lab/.local/state/omarchy/current/theme")?
+        std.sys.write_text("/lab/.local/state/omarchy/current/theme/colors.toml", source)?
+        assert !update_look(mut a, mut look, .Capture, 499999999)
+        assert update_look(mut a, mut look, .Capture, 500000000)
+        assert look.bg == ui.Color.srgb(5, 24, 46, 1.0)
+        for home in ["", "/", "relative"] {
+            std.sys.Env.Test.set("HOME", home)
+            assert theme_path().is_empty()
+        }
+    }
+}
+
+@target(os: "linux")
 test "Omarchy follows a replaced theme directory and keeps the previous colors during the gap" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("marrow-colors")?
         defer std.r#test.TempDir.close_quiet(move dir)
         let home = dir.path()
-        let current = "$home/omarchy/current"
-        std.sys.Fs.create_dir("$home/omarchy")?
-        std.sys.Fs.create_dir(current)?
+        let current = "$home/.local/state/omarchy/current"
+        std.sys.Fs.make_dir_all(current)?
         let path = provide { std.sys.Env.Test } {
             std.sys.Env.Test.set("HOME", home)
-            std.sys.Env.Test.set("XDG_STATE_HOME", home)
             theme_path()
         }
         assert path == "$current/theme/colors.toml"

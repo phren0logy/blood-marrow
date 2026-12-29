@@ -8,11 +8,13 @@ priv struct Browser {
     wide: bool = false,
     stale: bool = false,
     pending: Option<marrow.InboxAction> = .None,
+    review: Option<marrow.AppendReview> = .None,
     notice: str = "",
 }
 
 priv fn refresh(mut b: Browser, automatic: bool = false) needs { std.sys.Fs } {
     b.pending = .None
+    b.review = .None
     if b.list.refresh(b.cursor, automatic) is .Some(index) {
         b.cursor = index
         b.stale = false
@@ -43,6 +45,16 @@ priv enum BrowserIntent { Stay, Close, Edit }
 priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent needs { std.sys.Fs } {
     let plain = !mods.cmd && !mods.ctrl && !mods.opt && !mods.shift
     b.notice = ""
+    if b.review is .Some(review) {
+        if plain && key == .Char('y') && b.wide && !b.stale && b.look.mode == .Press {
+            if review.apply() {
+                refresh(mut b)
+                b.notice = "Append saved · Capture kept"
+            } else { b.stale = true }
+        }
+        b.review = .None
+        return .Stay
+    }
     if b.pending is .Some(action) {
         b.pending = .None
         if plain && key == .Char('y') && !b.stale { change(mut b, action) }
@@ -65,6 +77,10 @@ priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent 
             if b.list.show(next) { b.cursor = 0; b.trail.clear() } else { b.stale = true }
         },
         _ if b.list.len() == 0 => (),
+        .Char('p') if b.wide && b.look.mode == .Press && folder == .Inbox => {
+            b.review = b.list.propose(b.cursor)
+            if b.review.is_none() { b.notice = "Check capture and refresh" }
+        },
         .Char(c) if b.wide && b.look.mode == .Sonar && c >= '1' && c <= '6' => {
             let links = b.list.neighbors(b.cursor)
             let slot = c.to_u64() - 49
@@ -95,6 +111,10 @@ priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent 
 }
 
 priv fn draw_inbox(b: Browser, mut v: ui.View<u8>) {
+    if v.width() >= 800.0 && v.height() >= 420.0 && !b.stale && b.list.len() > 0 {
+        desk(b, mut v)
+        return
+    }
     let paper = v.style(ui.Style { bg: .Some(b.look.bg) })
     v.col("inbox", ui.Box { h: .Fill, gap: 8.0, style: paper }.with_pad_all(16.0)) { mut v =>
         let count = b.list.len()
@@ -122,7 +142,6 @@ priv fn draw_inbox(b: Browser, mut v: ui.View<u8>) {
             v.text("heading", heading, if press { strong } else { marker })
             v.text("range", "${layout_hint(b.look)}      $range", muted)
         }
-        let split = v.width() >= 800.0 && v.height() >= 420.0
         let panels = v.open_row("panels", ui.Box { h: .Fill, gap: 16.0 })
         v.col("rows", ui.Box { h: .Fill, gap: 3.0 }) { mut v =>
             if count == 0 { v.text("empty", "No drafts in $title", muted) }
@@ -145,7 +164,6 @@ priv fn draw_inbox(b: Browser, mut v: ui.View<u8>) {
                 }
             }
         }
-        if split && !b.stale { detail_panel(b, mut v) }
         v.end(move panels)
         let enter = if std.os.macos() { "Return" } else { "Enter" }
         if b.stale {
@@ -179,8 +197,8 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
     // Leave input following Enter in the host queue for the editor.
     let events: [ui.engine.HostEvent; 1] = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }]
     loop {
-        if update_look(mut appearance, mut b.look, .Browse, std.sys.Clock.now()) { scene.invalidate() }
-        if focused && !b.stale && b.pending.is_none() && std.sys.Clock.now() >= next_refresh {
+        if update_look(mut appearance, mut b.look, .Browse, std.sys.Clock.now()) { b.review = .None; scene.invalidate() }
+        if focused && !b.stale && b.pending.is_none() && b.review.is_none() && std.sys.Clock.now() >= next_refresh {
             refresh(mut b, true)
             next_refresh = std.sys.Clock.now() + 1000000000
             scene.invalidate()
@@ -191,7 +209,7 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
         if sh.poll_window(16, mut events, mut scene, ui.OutlineText {}) == 0 { continue }
         let event = events[0]
         if event.kind == ui.engine.EV_QUIT { return 0 }
-        if event.kind == ui.engine.EV_BLUR { focused = false; b.pending = .None; scene.invalidate() }
+        if event.kind == ui.engine.EV_BLUR { focused = false; b.pending = .None; b.review = .None; scene.invalidate() }
         if event.kind == ui.engine.EV_FOCUS {
             focused = true
             next_refresh = 0
@@ -200,10 +218,11 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
         if input is .Wheel { .. } || input is .Pan { .. } {
             scene.input_with(mut b, input, draw_inbox, ignore_list)
         } else if input is .Resize { width, height } {
+            b.review = .None
             b.wide = width >= 800.0 && height >= 420.0
             scene.input_with(mut b, input, draw_inbox, ignore_list)
         } else if focused && input is .Key { key, mods } {
-            if b.pending.is_none() && layout_key(mut appearance, mut b.look, .Browse, input) {
+            if b.review.is_none() && b.pending.is_none() && layout_key(mut appearance, mut b.look, .Browse, input) {
                 scene.invalidate()
                 continue
             }

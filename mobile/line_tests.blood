@@ -1,0 +1,39 @@
+namespace mobile
+
+test "stock controller replaces an earlier line and inserts a row without moving later bytes" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test, ui.WindowHost } {
+        for arg in ["--profile", "/lab", "init"] { std.sys.Env.Test.push_arg(arg) }
+        assert marrow.run_cli() == 0
+        let s = marrow.open_session("/lab", false) ?? { fail NotFound {} }
+        let c = Capture.new(move s, .Relay)
+        c.model.line_profile = .Some("/lab")
+        c.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 10))
+        assert c.commit(0, "Δ\nmap  \r\ncafé\n", ui.doc.Selection {})
+        assert current_line(c.model) == (16, 16)
+        let lines = ui.key("capture").child("lines")
+        tap(mut c, lines.child("prev"), 11)
+        tap(mut c, lines.child("prev"), 13)
+        tap(mut c, lines.child("prev"), 15)
+        assert current_line(c.model) == (0, 2)
+        tap(mut c, lines.child("next"), 17)
+        assert current_line(c.model) == (3, 8)
+        tap(mut c, ui.key("capture").child("line"), 20)
+        assert line_focus(c)
+        let commit = wire(ui.engine.EV_COMMIT, 0.0, 0.0, 30)
+        let enter = ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods: 0, a: ui.engine.HOST_KEY_ENTER, b: 0, t_ns: 40 }
+        line_event(mut c, commit, std.bytes.of_str("bad\nrow"))
+        line_event(mut c, commit, [255u8])
+        line_event(mut c, wire(ui.engine.EV_PREEDIT, 0.0, 0.0, 35), std.bytes.of_str("あ"))
+        line_event(mut c, enter, [])
+        assert c.revision() == 5 && c.text() == "Δ\nmap  \r\ncafé\n"
+        line_event(mut c, commit, std.bytes.of_str("雨"))
+        assert c.text() == "Δ\n雨\r\ncafé\n" && c.model.selection.caret == 6
+        line_event(mut c, enter, [])
+        assert c.text() == "Δ\n雨\r\n\r\ncafé\n" && current_line(c.model) == (8, 8)
+        c.frame(0)
+        line_event(mut c, commit, std.bytes.of_str("sky  "))
+        assert c.revision() == 8 && c.model.selection.caret == 13
+        assert marrow.open_session("/lab", false) is .Some(saved) && saved.text() == "Δ\n雨\r\nsky  \r\ncafé\n"
+        assert marrow.inbox("/lab") is .Some(list) && list.len() == 0
+    }
+}

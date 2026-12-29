@@ -4,7 +4,7 @@ namespace mobile
 pub enum Layout { Relay, Sonar, Press }
 
 @derive(Copy, Eq)
-priv enum Action { Layout, Keep, Send, Retry, Resume }
+priv enum Action { Layout, Keep, Send, Retry, Resume, Previous, Next }
 
 pub struct Capture {
     priv surface: ui.ios.Surface<Action>,
@@ -13,6 +13,7 @@ pub struct Capture {
 
 priv struct Model {
     line_profile: Option<str> = .None,
+    line_start: Option<u64> = .None,
     session: marrow.Session,
     mode: Layout,
     text: str,
@@ -86,7 +87,7 @@ priv fn draw(m: Model, mut v: ui.View<Action>) {
     let compact = m.line_profile.is_some() && v.height() < 270.0
     let compact_bar = compact && v.width() >= 480.0
     let show_page = v.height() >= 170.0
-    let from = if m.line_profile.is_some() { last_line(m.text) } else { 0 }
+    let (from,until) = if m.line_profile.is_some() { current_line(m) } else { (0u64,m.text.len()) }
     let gap: f32 = if compact { 4.0 } else { 10.0 }
     let pad: f32 = if compact { 6.0 } else { 14.0 }
     v.col("capture", ui.Box { h: .Fill, gap, style: paper }.with_pad_all(pad)) { mut v =>
@@ -109,10 +110,17 @@ priv fn draw(m: Model, mut v: ui.View<Action>) {
         if m.outcome == .Failed || m.outcome is .Saved { .. } || m.outcome == .Hidden {
             v.scroll("review", ui.Box { h: .Fill }) { mut v => v.text("body", m.text, ui.StyleId.none()) }
         } else if m.line_profile.is_some() {
-            let current = m.text[from..]
+            let current = m.text[from..until]
             if show_page {
                 v.scroll("page", ui.Box { h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
-                    v.text("previous", if from == 0 { "Return starts a new line" } else { m.text[..from].clone() }, ui.StyleId.none())
+                    v.text("previous", if from == 0 && until == m.text.len() { "Return starts a new line" }
+                        else { "${m.text[..from]}› $current${m.text[until..]}" }, ui.StyleId.none())
+                }
+            }
+            if !m.composing && v.height() >= 340.0 && (from > 0 || until < m.text.len()) {
+                v.row("lines", ui.Box { gap: 10.0 }) { mut v =>
+                    if from > 0 { v.button_box("prev", "Previous line", .Fill, .Fixed(44.0), secondary, .Previous) }
+                    if until < m.text.len() { v.button_box("next", "Next line", .Fill, .Fixed(44.0), secondary, .Next) }
                 }
             }
             let end = ui.doc.Selection { anchor: current.len(), caret: current.len() }
@@ -160,6 +168,7 @@ pub fn Capture.route(mut c: Capture, event: ui.engine.HostEvent) needs { std.sys
     if c.done() {
         if action == .Resume && c.model.line_profile is .Some(path) && marrow.open_session(path, false) is .Some(s) {
             c.model.text = s.text()
+            c.model.line_start = .None
             let end = c.model.text.len()
             c.model.selection = ui.doc.Selection { anchor: end, caret: end }
             c.model.session = move s
@@ -167,6 +176,21 @@ pub fn Capture.route(mut c: Capture, event: ui.engine.HostEvent) needs { std.sys
             c.model.outcome = .Current
             c.surface.window.invalidate()
         }
+        return
+    }
+    if c.model.line_profile.is_some() && c.model.outcome != .Failed && (action == .Previous || action == .Next) {
+        let (start,end) = current_line(c.model)
+        let next = if action == .Previous {
+            if start == 0 { return }
+            last_line(c.model.text[..start-1])
+        } else {
+            let newline = c.model.text[end..].find("\n") ?? { return }
+            end+newline+1
+        }
+        c.model.line_start = .Some(next)
+        let (_,caret) = current_line(c.model)
+        c.model.selection = ui.doc.Selection { anchor: caret, caret }
+        c.model.rev += 1
         return
     }
     if (c.model.outcome == .Failed) != (action == .Retry) || c.model.outcome == .TooLarge { return }

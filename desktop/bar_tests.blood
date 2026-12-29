@@ -37,7 +37,7 @@ priv fn tray_trial(dir: str, display: str, ipc: str, cli: str) -> bool
     let _ = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "init"]))?
     // Press uses the unmodified paper color in the center of the editor.
     std.sys.write_text("$profile/layouts.json", std.json.encode(Layouts { capture: .Press }))?
-    let theme = "$dir/.config/omarchy/current/theme"
+    let theme = "$dir/.local/state/omarchy/current/theme"
     std.sys.Fs.make_dir_all(theme)?
     let colors = "background = \"#001122\"\nforeground = \"#ffffff\"\naccent = \"#efefef\"\nselection = \"#243446\"\n"
     std.sys.write_text("$theme/colors.toml", colors)?
