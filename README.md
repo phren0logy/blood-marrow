@@ -100,6 +100,24 @@ With a catalogue session open, it removes the last assignment and resolves
 the unused tag by name before reattaching it. A fork registers the same
 local ID with its own account and starts without shared tags.
 
+## Selected-note transfer lab
+
+This optional fixture accepts one fixed, invented example for Circulation.
+Each command creates a fresh temporary native store. The file path is
+the payload only. Use a new file in a disposable directory.
+
+```sh
+mkdir -p .marrow-lab
+blood build cli.transfer.main -o .marrow-lab/marrow-transfer
+.marrow-lab/marrow-transfer export "$PWD/.marrow-lab/selected.json"
+.marrow-lab/marrow-transfer receive "$PWD/.marrow-lab/selected.json"
+```
+
+Export refuses an existing file. Receive reads the file twice with a
+local edit between reads, then checks that a competing edit requires
+review. Neither command opens a network connection or accepts an app
+profile. The payload remains in the disposable directory.
+
 ## Virtual power cuts
 
 On x86-64 Linux with KVM, QEMU, mkfs.ext4 and glibc under `/usr/lib`,

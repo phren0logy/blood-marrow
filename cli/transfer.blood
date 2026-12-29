@@ -1,0 +1,20 @@
+namespace cli.transfer
+
+// The only file argument is a lab payload. No profile argument exists.
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    let args = std.os.args()
+    if args.len() != 2 || !args[1].starts_with("/") || (args[0] != "export" && args[0] != "receive") {
+        std.sys.Stdio.eprintln("usage: marrow-transfer export|receive /absolute/lab-file.json")
+        return 2
+    }
+    let temp = std.r#test.TempDir.with_prefix("marrow-transfer")?
+    defer std.r#test.TempDir.close_quiet(move temp)
+    let path = temp.join("lab.db")?
+    if !marrow.transfer_trial(path, args[1], args[0] == "export") {
+        std.sys.Stdio.eprintln("Transfer refused or trial failed")
+        return 1
+    }
+    std.sys.Stdio.write_out(if args[0] == "export" { "exported 1 selected draft\n" }
+        else { "received 1 draft, replay unchanged, conflicting edit requires review\n" })?
+    0
+}

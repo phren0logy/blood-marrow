@@ -276,6 +276,22 @@ the client. Composition stays separate from the draft and blocks editor
 shortcuts until cancellation or commit. The candidate anchor is the
 field origin. Caret tracking and candidate-window placement remain open.
 
+## Selected-note exercise
+
+The [transfer fixture](marrow/transfer.blood) owns approval of a single
+invented note for one destination. Approval covers exact canonical bytes,
+including the source account, saved ID, revision and current native note.
+On reopen a different revision invalidates approval even if the text was
+restored. Private drafts, unsaved capture, the active pad, history,
+receipts and external references stay local.
+
+Circulation owns transport of the approved example. Marrow owns local
+conflicts. A fresh receiver uses the existing submission receipt for
+one reserved fixture request. Replay after a local edit leaves that edit
+in place. A stale competing edit cannot replace it. The fixed request
+only works for this one approved payload in disposable stores. No
+general peer identity, import mapping or automatic conflict merge exists.
+
 ## Reopening saved drafts
 
 The isolated `--inbox` mode opens a single snapshot in reverse submission

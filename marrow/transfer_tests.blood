@@ -1,0 +1,52 @@
+namespace marrow
+
+test "only reviewed Inbox bytes for the selected peer can leave the disposable store" {
+    provide { std.sys.MemFs } {
+        let path = "/lab/source.db"
+        seed_transfer(path)?
+        let before = inspect(path)?
+        assert before.inbox == [1, 2] && before.active == .Some(3) && before.stash.text == "private stash"
+        assert reviewed(path, "lab-peer", 1) == .Some(r#"{"destination":"lab-peer","account":"00000000000000000000000000000001","id":1,"revision":0,"note":{"text":"pond","tags":["lake"],"flagged":true}}"#)
+        assert reviewed(path, "other", 1).is_none()
+        for id in 2..5 { assert reviewed(path, "lab-peer", id).is_none() }
+        assert inspect(path)? == before
+        let original = before.drafts[0].note.clone()
+        let _ = transact(path, .Edit { base: .Inbox { id: 1, revision: 0 }, note: plain("new") })?
+        assert reviewed(path, "lab-peer", 1).is_none()
+        let _ = transact(path, .Edit { base: .Inbox { id: 1, revision: 1 }, note: original })?
+        assert reviewed(path, "lab-peer", 1).is_none()
+    }
+}
+
+test "selected lab refuses changed bytes and leaves a competing draft untouched" {
+    provide { std.sys.MemFs } {
+        let path = "/lab/recipient.db"
+        initialize(path, "00000000000000000000000000000002")?
+        let before = inspect(path)?
+        for input in ["", "{}", "$APPROVED\n"] {
+            assert !receive_selected(path, input)?
+            assert inspect(path)? == before
+        }
+        let _ = transact(path, .Edit { base: .Capture(0), note: plain("local") })?
+        let local = inspect(path)?
+        assert !receive_selected(path, APPROVED)?
+        assert inspect(path)? == local
+    }
+}
+
+test "selected lab creates once and replay after local editing preserves the same draft" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-selected")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let file = dir.join("selected.json")?
+        assert transfer_trial(dir.join("origin.db")?, file, true)
+        assert !transfer_trial(dir.join("other.db")?, file, true)
+        assert std.sys.Fs.read_text(file)? == APPROVED
+        let path = dir.join("receiver.db")?
+        assert transfer_trial(path, file, false)
+        let o = inspect(path)?
+        assert o.inbox == [1] && o.drafts[0].note.text == "local pond"
+        assert o.drafts[0].history[0].text == "pond"
+        assert o.stash == plain("") && o.active.is_none()
+    }
+}

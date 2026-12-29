@@ -1,0 +1,83 @@
+namespace marrow
+
+// Fixed, reviewed example for the paired lab. This is deliberately not
+// a general import format. The receiver has one reserved request ID.
+priv const APPROVED: str = r#"{"destination":"lab-peer","account":"00000000000000000000000000000001","id":1,"revision":0,"note":{"text":"pond","tags":["lake"],"flagged":true}}"#
+
+@derive(std.Json)
+priv struct Selected {
+    destination: str,
+    account: str,
+    id: u64,
+    revision: u64,
+    note: Note,
+}
+
+priv fn reviewed(path: str, destination: str, id: u64) -> Option<str> needs { std.sys.Fs } {
+    let owner = inspect(path) ?? { return .None }
+    let buffer = saved_buffer(owner, id)?
+    let .Inbox { revision, .. } = buffer.version else { return .None }
+    let bytes = std.json.encode(Selected {
+        destination: destination.clone(), account: owner.account.clone(), id, revision, note: buffer.note.clone(),
+    })
+    if bytes == APPROVED { .Some(move bytes) } else { .None }
+}
+
+priv fn seed_transfer(path: str) needs { std.sys.Fs } fails { bsqlite.Error, Rejection } {
+    initialize(path, "00000000000000000000000000000001")?
+    let chosen = Note { text: "pond", tags: ["lake"], flagged: true }
+    let _ = transact(path, .Edit { base: .Capture(0), note: chosen.clone() })?
+    let _ = transact(path, .Submit { request: 11, displayed: Buffer { version: .Capture(1), note: chosen } })?
+    let _ = transact(path, .Edit { base: .Capture(2), note: plain("private draft") })?
+    let _ = transact(path, .Submit { request: 12, displayed: Buffer { version: .Capture(3), note: plain("private draft") } })?
+    let _ = transact(path, .OpenPad)?
+    let _ = transact(path, .Edit { base: .Pad { id: 3, revision: 0 }, note: plain("private pad") })?
+    let _ = transact(path, .Edit { base: .Capture(4), note: plain("private stash") })?
+}
+
+priv fn receive_selected(path: str, bytes: str) -> bool needs { std.sys.Fs } fails { bsqlite.Error, Rejection } {
+    if bytes != APPROVED { return false }
+    let selected = std.json.decode<Selected>(bytes) ?? { return false }
+    let owner = inspect(path)?
+    let original = Buffer { version: .Capture(1), note: selected.note.clone() }
+    if owner.receipts.is_empty() {
+        if owner != (Owner { account: owner.account.clone() }) { return false }
+        let _ = transact(path, .Edit { base: .Capture(0), note: original.note.clone() })?
+    }
+    transact(path, .Submit { request: 21, displayed: original })? == .Saved(1)
+}
+
+priv fn lab_transfer(path: str, file: str, export: bool) -> bool needs { std.sys.Fs }
+    fails { std.sys.IoError, bsqlite.Error, Rejection } {
+    if export {
+        seed_transfer(path)?
+        let .Some(bytes) = reviewed(path, "lab-peer", 1) else { return false }
+        let fd = std.sys.Fs.open(file, .CreateNew)?
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.write_all(fd, std.bytes.of_str(bytes))?
+        return true
+    }
+    initialize(path, "00000000000000000000000000000002")?
+    let input = std.sys.Fs.read_regular_bounded_nofollow(file, APPROVED.len())?.to_str() ?? ""
+    if !receive_selected(path, input)? { return false }
+    let edited = Note { text: "local pond", tags: ["lake"], flagged: true }
+    let base = Version.Inbox { id: 1, revision: 0 }
+    let _ = transact(path, .Edit { base, note: edited.clone() })?
+    let before = inspect(path)?
+    let replayed = std.sys.Fs.read_regular_bounded_nofollow(file, APPROVED.len())?.to_str() ?? ""
+    if !receive_selected(path, replayed)? { return false }
+    // A competing update based on the original version must not win.
+    let refused = try {
+        let _ = transact(path, .Edit { base, note: plain("remote pond") })?
+        false
+    } catch { Rejection.Stale => true, _ => ? }
+    if !refused { return false }
+    let after = inspect(path)?
+    after == before && after.inbox == [1] && after.receipts.len() == 1 &&
+        after.drafts.len() == 1 && after.drafts[0].note == edited &&
+        after.drafts[0].history == [Note { text: "pond", tags: ["lake"], flagged: true }]
+}
+
+pub fn transfer_trial(path: str, file: str, export: bool) -> bool needs { std.sys.Fs } {
+    lab_transfer(path, file, export) ?? false
+}

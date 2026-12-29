@@ -392,3 +392,20 @@ Desktop tree `ef4c28c0767307155ba455f10f1adff2adbc5c5c`, Linux x86-64,
 Blood 0.0.26, Fibril 90baa57. The focused local run passed 100 replacements
 and both stale retries. All 32 uncached headless tests, lint and CLI build
 passed. The failing Strix path has not yet been recaptured on this tree.
+
+## Selected transfer lab · observed locally
+
+Only the exact reviewed Inbox version and destination may be exported.
+Replaying the same selection after a receiver edit must leave one draft
+and preserve the edit. This assumes one fixed request and two fresh
+disposable stores. Linux x86-64, Blood 0.0.26, marrow tree
+`f56a28a4a82e7e9591b2e232b5cf7950832f8672`, CLI tree
+`3530f24170ad109e7ec9d67bef7c3ceac7f1fa17`.
+
+[Examples](marrow/transfer_tests.blood) rejected destination and revision
+drift, private rows, invalid bytes, overwrite and a nonempty receiver with
+a competing capture. Two [fixture exports](cli/transfer.blood) matched
+byte for byte at 145 bytes. Receive read the same file twice around an
+Inbox edit and rejected a stale update. All 35 uncached headless tests,
+lint and both builds passed with the Clang 23.1.5 warning. No network,
+general import, crash between import steps or concurrent merge claim.
