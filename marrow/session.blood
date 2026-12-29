@@ -77,10 +77,9 @@ pub fn Session.rescue(s: Session) -> bool needs { std.sys.Fs } {
     true
 }
 
-// A hidden capture may have been edited or submitted by another process.
+// After Keep or Send, read the current stash only from the same account.
 pub fn Session.reopen(mut s: Session) -> bool needs { std.sys.Fs } {
-    if !s.state.closed || !(s.state.intent is .Some(.Hide)) ||
-        !(s.state.acknowledged.version is .Capture(_)) { return false }
+    if !s.state.closed || !(s.state.acknowledged.version is .Capture(_)) { return false }
     let owner = inspect(s.path) ?? { return false }
     if owner.account != s.account { return false }
     s.state = editor(capture(owner))

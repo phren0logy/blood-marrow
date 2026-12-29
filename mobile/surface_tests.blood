@@ -116,7 +116,7 @@ test "stock iOS controller line snapshots preserve completed rows and never save
         assert marrow.run_cli() == 0
         let .Some(s) = marrow.open_session("/lab", false) else { assert false; return }
         let c = Capture.new(move s, .Relay)
-        c.model.line_profile = .Some("/lab")
+        c.model.line_mode = true
         c.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 10))
         let root = ui.key("capture")
         tap(mut c, root.child("line"), 20)
@@ -151,7 +151,7 @@ test "landscape keyboard preserves the stock field through rotation and composit
         assert marrow.run_cli() == 0
         let .Some(s) = marrow.open_session("/lab", false) else { assert false; return }
         let c = Capture.new(move s, .Sonar)
-        c.model.line_profile = .Some("/lab")
+        c.model.line_mode = true
         let root = ui.key("capture")
         let line = root.child("line")
         let actions = root.child("actions")

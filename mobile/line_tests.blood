@@ -6,7 +6,7 @@ test "stock controller replaces an earlier line and inserts a row without moving
         assert marrow.run_cli() == 0
         let s = marrow.open_session("/lab", false) ?? { fail NotFound {} }
         let c = Capture.new(move s, .Relay)
-        c.model.line_profile = .Some("/lab")
+        c.model.line_mode = true
         c.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 10))
         assert c.commit(0, "Δ\nmap  \r\ncafé\n", ui.doc.Selection {})
         assert current_line(c.model) == (16, 16)
@@ -35,5 +35,36 @@ test "stock controller replaces an earlier line and inserts a row without moving
         assert c.revision() == 8 && c.model.selection.caret == 13
         assert marrow.open_session("/lab", false) is .Some(saved) && saved.text() == "Δ\n雨\r\nsky  \r\ncafé\n"
         assert marrow.inbox("/lab") is .Some(list) && list.len() == 0
+    }
+}
+
+test "mobile resume refuses a replacement profile after keep and submit" {
+    provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
+        for send in [false,true] {
+            let path = if send { "/sent" } else { "/kept" }
+            std.sys.Fs.make_dir_all(path)?
+            assert marrow.create_profile(path)
+            let s = marrow.open_session(path,false) ?? { fail NotFound {} }
+            let c = Capture.new(move s,.Press)
+            c.model.line_mode = true
+            c.route(wire(ui.engine.EV_RESIZE,360.0,420.0,10))
+            assert c.commit(0,"tide\nΔ",ui.doc.Selection {})
+            let root = ui.key("capture")
+            tap(mut c,root.child("actions").child(if send { "send" } else { "keep" }),20)
+            assert c.done()
+            let file = "$path/marrow-lab.db"
+            std.sys.Fs.rename(file,"$path/original")?
+            assert marrow.create_profile(path)
+            let other = marrow.open_session(path,false) ?? { fail NotFound {} }
+            assert other.sync("other profile",.Escape) == .Hidden
+            tap(mut c,root.child("resume"),30)
+            assert c.done() && c.text() == "tide\nΔ" && c.revision() == 1
+            assert status(c.model) == "Original profile unavailable"
+            assert marrow.open_session(path,false) is .Some(unrelated) && unrelated.text() == "other profile"
+            std.sys.Fs.rename("$path/original",file)?
+            tap(mut c,root.child("resume"),40)
+            assert !c.done() && c.text() == (if send { "" } else { "tide\nΔ" })
+            assert status(c.model) == "Saved locally"
+        }
     }
 }

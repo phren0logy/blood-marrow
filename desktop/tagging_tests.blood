@@ -149,7 +149,11 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
             return false
         }
         if !expect_line(mut app, "Saved to Inbox. Shared tag added.\n")? { return false }
-    } else if !retry_picker(dir, display, ipc, tool, store, repeated, mut app)? { return false }
+    } else {
+        let field = std.json.Cursor.new(init.stdout).field("account") ?? { return false }
+        let account = field.as_str() ?? { return false }
+        if !retry_picker(dir, display, ipc, tool, store, account, repeated, mut app)? { return false }
+    }
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Escape"]))?
     if app.wait_within(5000000000)? != .Some(.Code(0)) { std.sys.Stdio.eprintln("editor close failed"); return false }
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["back", "-k", "Return"]))?
@@ -175,11 +179,19 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
     true
 }
 
-priv fn retry_picker(dir: str, display: str, ipc: str, tool: str, store: str, repeated: bool, mut app: std.sys.IoChild) -> bool
+priv fn retry_picker(dir: str, display: str, ipc: str, tool: str, store: str, account: str, repeated: bool, mut app: std.sys.IoChild) -> bool
     needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError, std.sys.Nonzero } {
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Escape"]))?
     if !expect_line(mut app, "Saved to Inbox. Tagging cancelled.\n")? { return false }
+    let api = isolated(tool, dir, display, ["--api", store.clone()])
+    let raw = query(api, r#"{"version":1,"op":"resolve_tag","name":"kitchen/b"}"#)?
+    let target = std.json.decode<Resolution>(raw) ?? { return false }
+    if target.code != "ok" || target.revision != 4 || target.tag.name != "kitchen/b" || target.tag.id.is_empty() { return false }
     for stale in [true, false] {
+        // Both cancellation and the rejected stale choice must leave this exact draft bare.
+        let before = std.json.decode<Response>(assignment(tool, dir, display, store, account)?) ?? { return false }
+        if before.code != "ok" || before.revision != (if stale { 4 } else { 5 }) ||
+            before.objects.len() != 1 || !before.objects[0].tags.is_empty() { return false }
         let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [if repeated { "rr" } else { "r" }]))?
         if !mapped(dir, display, ipc, "fibrilpicker")? { return false }
         if stale {
@@ -198,7 +210,9 @@ priv fn retry_picker(dir: str, display: str, ipc: str, tool: str, store: str, re
         hotplug_line(mut app, mut reply)?
         if reply != expected { return false }
     }
-    true
+    let after = std.json.decode<Response>(assignment(tool, dir, display, store, account)?) ?? { return false }
+    after.code == "ok" && after.revision == 6 && after.objects.len() == 1 && after.objects[0].tags.len() == 1 &&
+        after.objects[0].tags[0].id == target.tag.id && after.objects[0].tags[0].name == "kitchen/b"
 }
 
 test "attachment reports success separately from private current membership" {

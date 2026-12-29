@@ -64,7 +64,7 @@ pub fn ios_open(snapshot: [u8]) -> u64 {
             match snapshot[0] { 1 => .Sonar, 2 => .Press, _ => .Relay }
         } else { .Relay }
         let c = Capture.new(move session, mode)
-        c.model.line_profile = .Some(path)
+        c.model.line_mode = true
         let .Ok(handle) = std.hot.try_box_new(move c) else { return 0 }
         handle
     }

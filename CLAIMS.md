@@ -5,6 +5,41 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Matching picker and Press review · sampled on Linux
+
+On beefmarchy, Codex built Marrow `33a32d8` and Fibril `818c8a3` with
+Blood 0.0.26 and `--opt 1` in separate clean clones. In headless Sway
+the [joint trial](desktop/tagging_tests.blood) (test blob `43c237e`)
+ran once with single keys and once with repeated submit, retry and
+confirmation. Escape left the registered draft untagged at revision 4.
+A rename while the picker was open left it untagged at revision 5.
+Explicit retry attached only the previously resolved kitchen/b ID at
+revision 6. The path lookup agreed, draft 1 read back unchanged, the
+Inbox held only ID 1 and Foot regained focus. No keyboard replacement,
+missing leave, physical input or rollout was tested.
+
+| Program | SHA-256 |
+| --- | --- |
+| Marrow CLI | `17146487c85cd775e74afb4bb9834cd42ecb6b052c3e4c9190c4298c6976f77a` |
+| Marrow desktop | `93b8c1b3b6458f363a69dfa6d6026d3482a186a0de93423a06994c28defe1234` |
+| Fibril CLI | `067f74b8d97e59f70155d7774006f88bca3adc1ecd9cdd62381e79dbd18cf833` |
+| Fibril picker | `c809635302576ce901dc40b8e0408c012d3d288f16c559cf86fb406910a865c7` |
+
+The [private Inbox trial](desktop/inbox_tests.blood) passed five rounds
+with development builds on the same base. Round one cancelled an append
+to draft 7, pressed Y, selected draft 6 and confirmed twice. Only draft
+6 of those two changed, with one insertion and the original stash intact.
+Sway could not start swaybg in either trial.
+
+## Mobile resume · observed with simulated storage
+
+On the same Linux host and compiler, [mobile tests](mobile/line_tests.blood)
+blob `7443ffa` use synthetic touches at 360 × 420. Replacing a profile
+after Keep exposed the replacement stash before the fix. After the fix
+both Keep and Send refused a different account, retained the prior text
+and revision, and resumed after restoration. The test assumes distinct
+account tokens and covers one running session, not a process restart.
+
 ## Desktop layouts and append review · observed
 
 Linux x86-64, Blood 0.0.26, base `8afe5c4`, [layout](desktop/map.blood)

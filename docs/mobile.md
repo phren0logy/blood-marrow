@@ -58,6 +58,12 @@ Use a disposable app container with `MARROW_ISOLATED=1`. The adapter
 keeps its journal under `Library/Application Support/MarrowLab` and
 stores only a layout byte in the controller snapshot.
 
+After Keep or Send, **Open Quick Capture** reloads the current stash
+from the same account. If the original profile is unavailable or another
+profile has replaced it, the completed text stays visible. Restore access
+to the original profile and tap again. This check applies within a running
+session. A new launch opens the profile in the app container.
+
 UIKit mirrors a single-line field. Blood shows the document above it,
 replaces only the current line on commit and inserts a line after it on
 Return. With at least 340 points of height, use Previous line or Next line

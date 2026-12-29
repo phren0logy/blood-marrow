@@ -71,6 +71,19 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str, rou
     }
     let .Some(restored) = marrow.open_session(profile, false) else { return false }
     if restored.text() != "later" { return false }
+    if round == 0 {
+        phase = "Press cancel, append and repeated confirmation"
+        let proof = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--inbox"]))?
+        defer std.sys.IoChild.abort(move proof)
+        if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
+        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [
+            "p", "-k", "Escape", "y", "-k", "Down", "p", "-s", "250", "yy", "-k", "Escape",
+        ]))?
+        if proof.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+        let .Some(after) = marrow.inbox(profile) else { return false }
+        if after.len() != 7 || after.excerpt(0) != .Some("note 7") || after.excerpt(1) != .Some("note 6\n\nlater") { return false }
+        if !(marrow.open_session(profile, false) is .Some(kept) && kept.text() == "later") { return false }
+    }
     // While the list is open, add a newer row. Refresh must retain #7.
     // Move it below #6, cancel one removal, then remove #5 and reopen.
     {

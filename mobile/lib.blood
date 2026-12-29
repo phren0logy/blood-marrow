@@ -12,7 +12,8 @@ pub struct Capture {
 }
 
 priv struct Model {
-    line_profile: Option<str> = .None,
+    line_mode: bool = false,
+    resume_failed: bool = false,
     line_start: Option<u64> = .None,
     session: marrow.Session,
     mode: Layout,
@@ -65,6 +66,7 @@ pub fn Capture.composition(mut c: Capture, active: bool) {
 }
 
 priv fn status(m: Model) -> str {
+    if m.resume_failed { return "Original profile unavailable" }
     match m.outcome {
         .Failed => "Save unresolved · Keep open",
         .TooLarge => "Not saved · Shorten the note",
@@ -84,10 +86,10 @@ priv fn draw(m: Model, mut v: ui.View<Action>) {
     let secondary = v.style(ui.Style { bg: .Some(ui.Color.srgb(31, 37, 58, 1.0)), color: .Some(green), ..button })
     // The stock controller shrinks the surface above the software keyboard.
     // Keep capture/line mounted at the same key through every size change.
-    let compact = m.line_profile.is_some() && v.height() < 270.0
+    let compact = m.line_mode && v.height() < 270.0
     let compact_bar = compact && v.width() >= 480.0
     let show_page = v.height() >= 170.0
-    let (from,until) = if m.line_profile.is_some() { current_line(m) } else { (0u64,m.text.len()) }
+    let (from,until) = if m.line_mode { current_line(m) } else { (0u64,m.text.len()) }
     let gap: f32 = if compact { 4.0 } else { 10.0 }
     let pad: f32 = if compact { 6.0 } else { 14.0 }
     v.col("capture", ui.Box { h: .Fill, gap, style: paper }.with_pad_all(pad)) { mut v =>
@@ -109,7 +111,7 @@ priv fn draw(m: Model, mut v: ui.View<Action>) {
         if !compact && m.mode == .Press { v.rect("rule", ui.Box { h: .Fixed(2.0), style: active }) }
         if m.outcome == .Failed || m.outcome is .Saved { .. } || m.outcome == .Hidden {
             v.scroll("review", ui.Box { h: .Fill }) { mut v => v.text("body", m.text, ui.StyleId.none()) }
-        } else if m.line_profile.is_some() {
+        } else if m.line_mode {
             let current = m.text[from..until]
             if show_page {
                 v.scroll("page", ui.Box { h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
@@ -135,7 +137,7 @@ priv fn draw(m: Model, mut v: ui.View<Action>) {
         v.text("status", if hidden_lines { "${status(m)} · Earlier lines hidden" } else { status(m) }, ui.StyleId.none())
         if m.outcome == .Failed {
             v.button_box("retry", "Retry save", .Fill, .Fixed(52.0), active, .Retry)
-        } else if m.line_profile.is_some() && (m.outcome == .Hidden || m.outcome is .Saved { .. }) {
+        } else if m.line_mode && (m.outcome == .Hidden || m.outcome is .Saved { .. }) {
             v.button_box("resume", "Open Quick Capture", .Fill, .Fixed(52.0), active, .Resume)
         } else if !m.composing && (m.outcome == .Current || m.outcome == .Empty) {
             v.row("actions", ui.Box { gap: 10.0 }) { mut v =>
@@ -155,7 +157,7 @@ priv fn on(mut m: Model, move action: Action, move cmds: ui.Cmds<Action>) -> ui.
 }
 
 pub fn Capture.route(mut c: Capture, event: ui.engine.HostEvent) needs { std.sys.Fs, std.sys.Random } {
-    if c.done() && c.model.line_profile.is_none() { return }
+    if c.done() && !c.model.line_mode { return }
     ui.ios.route_with(mut c.surface.window, mut c.model, event, draw, on)
     let .Some(action) = c.model.pending else { return }
     c.model.pending = .None
@@ -166,19 +168,20 @@ pub fn Capture.route(mut c: Capture, event: ui.engine.HostEvent) needs { std.sys
         return
     }
     if c.done() {
-        if action == .Resume && c.model.line_profile is .Some(path) && marrow.open_session(path, false) is .Some(s) {
-            c.model.text = s.text()
+        if action == .Resume {
+            c.model.resume_failed = !c.model.session.reopen()
+            if c.model.resume_failed { return }
+            c.model.text = c.model.session.text()
             c.model.line_start = .None
             let end = c.model.text.len()
             c.model.selection = ui.doc.Selection { anchor: end, caret: end }
-            c.model.session = move s
             c.model.rev += 1
             c.model.outcome = .Current
             c.surface.window.invalidate()
         }
         return
     }
-    if c.model.line_profile.is_some() && c.model.outcome != .Failed && (action == .Previous || action == .Next) {
+    if c.model.line_mode && c.model.outcome != .Failed && (action == .Previous || action == .Next) {
         let (start,end) = current_line(c.model)
         let next = if action == .Previous {
             if start == 0 { return }
