@@ -414,6 +414,28 @@ With the forced failure removed, 100 replacements and both stale retry
 cases passed locally. Tracing can change scheduling. The Strix mismatch
 remains unexplained and desktop rollout stays on hold.
 
+### Strix follow-up and optional picker trace · sampled
+
+The Strix owner reported 300 unrestricted replacements and six stale
+traces passing on d5190d9 with Fibril 90baa574, then 100 replacements
+and two stale traces on c225061 with the same picker. The private SDK
+and lavapipe runs used freshly built binaries in place of inline dev
+builds. The first set counted failures and required zero at exit. The
+second retained early exit. Both preserved immediate inputs. These runs
+do not explain the earlier revision 5 mismatch or revision 4 timeout.
+The desktop hold remains in effect.
+
+On failure the [fixture](desktop/tagging_tests.blood) also reports up to
+16 KiB of confirmation rows from a disposable Fibril build using the
+[lab probe](https://github.com/phren0logy/blood-fibril/blob/fdfa5f39b4088d470b0b596fc2eb0f23d7a2a467/lab/README.md#picker-confirmation-probe).
+Missing evidence is inconclusive because the probe writes after attach.
+On Linux x86-64 with Blood 0.0.26 and the probe added to 90baa574, one
+forced local failure after trial zero's successful retry showed one
+café/Δ confirmation at displayed revision 4. Both opaque IDs matched
+the API get at revision 5. The intended seat assertion failed. Desktop
+tree `0e3c687397e2060de202aed027c13313df8858e2` removes the forced
+failure. No new Strix run or production instrumentation.
+
 ## Selected transfer lab · observed locally
 
 Only the exact reviewed Inbox version and destination may be exported.

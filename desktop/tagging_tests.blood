@@ -185,6 +185,11 @@ priv fn hotplug_check(dir: str, display: str, ipc: str, binary: str, cli: str, i
     }
     if ok { return true }
     std.sys.Stdio.eprintln("hotplug $i stage=${trace.stage} ctrlK=${i % 2 == 1} initial=${std.json.encode(trace.initial)} retry=${std.json.encode(trace.retry)}")
+    // Only Fibril's disposable diagnostic build writes confirmation rows.
+    // Absence cannot establish cancellation or a failed transaction.
+    let rows = std.sys.Fs.read_regular_bounded_nofollow("$dir/tags-$i/picker-trace", 16384) ?? std.bytes.Bytes.new()
+    let attempts = if rows.is_empty() { "unavailable" } else { rows.to_str() ?? "invalid UTF-8" }
+    std.sys.Stdio.eprintln("picker confirmations $attempts")
     if std.sys.Env.var("MARROW_FIBRIL") is .Some(tool) {
         let report = catalogue(tool, dir, display, "$dir/tags-$i", "get 1\nfind café/Δ\nfind afé/Δ\nquit\n") ?? ""
         std.sys.Stdio.eprintln("catalogue get 1, intended, suffix\n$report")
