@@ -24,7 +24,12 @@ SQLite, larger histories, polling and other protocols fall outside this bound.
   arrival, reorder and confirmed removal. One integrated run at 47ca139
   failed without phase details. The diagnostic rerun and five fresh
   profiles passed with a development editor and optimized CLI. The
-  original failure remains inconclusive. [Conflict rescue](marrow/session.blood)
+  next combined run at 599a2b5 failed in round zero during whitespace
+  refusal, after ordering checks. Waiting for the resident focus signal
+  and reading every 100 ms instead of 10 ms passed five profiles and all
+  four selected seat tests, with the same one-second autosave bound.
+  Focus timing and reader contention remain possible causes. No evidence
+  distinguishes them. [Conflict rescue](marrow/session.blood)
   needs a free pad. No measured polling cost or real rescue chord trial.
   [Caret](desktop/caret.blood) tests cover layout, not a candidate popup.
 * [Private launcher](desktop/seat_tests.blood) uses a real isolated Sway

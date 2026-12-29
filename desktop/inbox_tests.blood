@@ -95,21 +95,27 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str, rou
     // Delete the previous stash and submit whitespace, then continue
     // typing immediately. The rejected submission must leave no new row.
     phase = "whitespace refusal"
-    let again = launch_child(isolated(binary, dir, display, ["--profile", profile.clone()]))?
+    let again = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--resident"]))?
     defer std.sys.IoChild.abort(move again)
     if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
+    if !expect_line(mut again, "focused\n")? { return false }
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [
         "-M", "ctrl", "a", "-m", "ctrl", "-k", "space", "-M", "ctrl", "-k", "Return", "-m", "ctrl",
         "pack my box with five dozen liquor jugs",
     ]))?
     let retained = " pack my box with five dozen liquor jugs"
-    for _ in 0..100 {
+    // Keep the editor open. Avoid competing for the database during the
+    // first flush, while still requiring autosave within the same second.
+    for _ in 0..10 {
+        std.sys.Clock.sleep(std.time.millis(100))
         if marrow.open_session(profile, false) is .Some(current) && current.text() == retained {
             if !(marrow.inbox(profile) is .Some(updated) && updated.len() == 7) { return false }
             phase = ""
             return true
         }
-        std.sys.Clock.sleep(std.time.millis(10))
+    }
+    if marrow.open_session(profile, false) is .Some(last) {
+        std.sys.Stdio.eprintln("last saved whitespace trial text ${std.json.encode(last.text())}")
     }
     false
 }
