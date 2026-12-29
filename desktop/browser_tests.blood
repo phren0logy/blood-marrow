@@ -132,6 +132,48 @@ test "Inbox shows aligned selection range confirmation and reachable controls on
     }
 }
 
+test "Linked from respects the visible Inbox and matches exact references beyond the map" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test } {
+        for arg in ["--profile", "/lab", "init"] { std.sys.Env.Test.push_arg(arg) }
+        assert marrow.run_cli() == 0
+        for text in ["Pier [[draft:1]]", "Pier [[draft:01]] [[draft:10]] [[draft:1]", "Route [[draft:1]] [[draft:1]]",
+            "Pier 4", "Pier 5", "Pier 6", "Pier 7", "Pier [[draft:2]][[draft:3]][[draft:4]][[draft:5]][[draft:6]][[draft:7]][[draft:1]]"] {
+            let s = marrow.open_session("/lab",false) ?? { fail NotFound {} }
+            assert s.sync(text,.Submit) is .Saved { .. }
+        }
+        let b = Browser { list: marrow.inbox("/lab") ?? { fail NotFound {} }, wide: true, cursor: 7 }
+        assert b.list.backlinks(7) == [0u64,5]
+        assert b.list.backlinks(8).is_empty()
+        press_list(mut b,.Char('b'))
+        assert b.links == .Incoming
+        press_list(mut b,.Char('2'))
+        assert b.cursor == 5
+        select_folder(mut b,.Inbox,"Pier")
+        assert b.links == .Closed && b.trail.is_empty()
+        assert b.list.backlinks(6) == [0u64]
+        assert b.list.change(0,.Archive)
+        select_folder(mut b,.Inbox,"Pier")
+        assert b.list.backlinks(5).is_empty()
+        select_folder(mut b,.Archive)
+        press_list(mut b,.Char('b'))
+        assert b.links == .Closed && b.list.backlinks(0).is_empty()
+        for i in 0..7 {
+            let s = marrow.open_session("/lab",false) ?? { fail NotFound {} }
+            assert s.sync("Route $i [[draft:1]]",.Submit) is .Saved { .. }
+        }
+        select_folder(mut b,.Inbox)
+        press_list(mut b,.End)
+        assert b.list.backlinks(b.cursor) == [0u64,1,2,3,4,5]
+        press_list(mut b,.Char('b'))
+        press_list(mut b,.Char('6'))
+        assert b.list.row(b.cursor) == .Some((10,"Route 1 [[draft:1]]"))
+        press_list(mut b,.Char('b'))
+        assert b.links == .Outgoing
+        press_list(mut b,.Escape)
+        assert b.links == .Closed
+    }
+}
+
 test "wide Inbox follows only explicit local links and returns by ID after reordering" {
     provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test, ui.WindowHost } {
         for arg in ["--profile", "/lab", "init"] { std.sys.Env.Test.push_arg(arg) }
@@ -261,7 +303,7 @@ test "Notes keeps links and append reviews reachable in all layouts at minimum d
                 scene.input_with(mut b,.Activate { id: row },draw_inbox,inbox_button)
                 assert b.clicked == .Some(105)
             }
-            assert click_note(mut b,108) == .Stay && b.links_open
+            assert click_note(mut b,108) == .Stay && b.links == .Outgoing
             scene.invalidate()
             let _ = scene.step_host_with(b,mut sh,draw_inbox)
             let last = panels.child("links").child("link5")
@@ -272,6 +314,21 @@ test "Notes keeps links and append reviews reachable in all layouts at minimum d
             assert b.clicked == .Some(54)
             assert click_note(mut b,54) == .Stay
             assert b.list.row(b.cursor) == .Some((6,"wing 5"))
+            scene.invalidate()
+            let _ = scene.step_host_with(b,mut sh,draw_inbox)
+            let switch = panels.child("links").child("direction").child("switch")
+            assert scene.a11y.speak(switch).contains("Linked from")
+            scene.input_with(mut b,.Activate { id: switch },draw_inbox,inbox_button)
+            assert b.clicked == .Some(98)
+            assert click_note(mut b,98) == .Stay
+            scene.invalidate()
+            let _ = scene.step_host_with(b,mut sh,draw_inbox)
+            let incoming = panels.child("links").child("link0")
+            assert scene.a11y.speak(incoming).contains("Shoal")
+            scene.input_with(mut b,.Activate { id: incoming },draw_inbox,inbox_button)
+            assert b.clicked == .Some(49)
+            assert click_note(mut b,49) == .Stay && b.cursor == 0
+            assert click_note(mut b,8) == .Stay && b.cursor == 1
             assert click_note(mut b,8) == .Stay && b.cursor == 0
             assert click_note(mut b,112) == .Stay
             scene.invalidate()

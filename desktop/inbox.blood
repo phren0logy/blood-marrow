@@ -1,5 +1,8 @@
 namespace desktop
 
+@derive(Copy, Eq)
+priv enum LinkPanel { Closed, Outgoing, Incoming }
+
 priv struct Browser {
     prompt: Option<Prompt> = .None,
     field: Page = page("", .Capture),
@@ -7,7 +10,7 @@ priv struct Browser {
     flagged: bool = false,
     tag: str = "",
     clicked: Option<u8> = .None,
-    links_open: bool = false,
+    links: LinkPanel = .Closed,
     destination: Option<Task> = .None,
     look: Look = Look {},
     list: marrow.Inbox,
@@ -40,7 +43,7 @@ priv fn change(mut b: Browser, action: marrow.InboxAction) needs { std.sys.Fs } 
     let folder = b.list.folder()
     let updated = if folder == .Inbox { b.list.filter(b.query,b.flagged,b.tag) } else { b.list.show(folder) }
     if !updated { b.stale = true; return }
-    b.links_open = false
+    b.links = .Closed
     if b.cursor >= b.list.len() { b.cursor = b.list.len().saturating_sub(1) }
     b.notice = "#$id moved to ${destination(action)}"
 }
@@ -81,7 +84,7 @@ priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent 
         return .Stay
     }
     match key {
-        .Escape if b.links_open => { b.links_open = false },
+        .Escape if b.links != .Closed => { b.links = .Closed },
         .Escape => { return .Close },
         .Char('r') => refresh(mut b),
         _ if b.stale => (),
@@ -91,13 +94,14 @@ priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent 
         },
         _ if b.list.len() == 0 => (),
         .Char('m') if b.wide && folder == .Inbox => begin_prompt(mut b,.Proposal),
-        .Char('l') if b.wide && folder == .Inbox => { b.links_open = !b.links_open },
+        .Char('l') if b.wide && folder == .Inbox => { b.links = if b.links == .Closed { .Outgoing } else { .Closed } },
+        .Char('b') if b.wide && folder == .Inbox => { b.links = if b.links == .Incoming { .Outgoing } else { .Incoming } },
         .Char('p') if b.wide && folder == .Inbox => {
             b.review = b.list.propose(b.cursor)
             if b.review.is_none() { b.notice = "Check capture and refresh" }
         },
-        .Char(c) if b.wide && (b.links_open || b.look.mode == .Sonar) && c >= '1' && c <= '6' => {
-            let links = b.list.neighbors(b.cursor)
+        .Char(c) if b.wide && (b.links != .Closed || b.look.mode == .Sonar) && c >= '1' && c <= '6' => {
+            let links = if b.links == .Incoming { b.list.backlinks(b.cursor) } else { b.list.neighbors(b.cursor) }
             let slot = c.to_u64() - 49
             if slot < links.len() && b.list.row(b.cursor) is .Some((id, _)) {
                 b.trail.push(id)
@@ -199,7 +203,7 @@ priv fn draw_inbox(b: Browser, mut v: ui.View<u8>) {
             v.text("help", "R   Refresh      Esc   Close", muted)
         } else if b.pending is .Some(action) && b.list.row(b.cursor) is .Some((id, _)) {
             v.text("actions", "Move draft #$id to ${destination(action)}?", strong)
-            note_tools(b,0,mut v)
+            note_tools(b,mut v)
         } else {
             let actions = if !b.notice.is_empty() { b.notice.clone() }
                 else if count == 0 { "Tab   Switch folder" }
@@ -264,7 +268,7 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
         } else if input is .Resize { width, height } {
             b.review = .None
             b.wide = width >= 800.0 && height >= 480.0
-            if !b.wide { b.links_open = false }
+            if !b.wide { b.links = .Closed }
             scene.input_with(mut b, input, draw_inbox, ignore_list)
         } else if focused && b.prompt is .Some(prompt) {
             intent = prompt_input(mut b,sh,prompt,input,click)

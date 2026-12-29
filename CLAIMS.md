@@ -5,6 +5,19 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Incoming note links · sampled
+
+The [visible Inbox](marrow/inbox.blood) is the only source for Linked
+from. [Headless cases](desktop/browser_tests.blood) cover exact tokens,
+duplicates, self-links, filtered and archived notes, references past the
+six outgoing map slots, the first six referring notes and navigation in
+Relay, Sonar and Press at 800 × 480. On the change based on `7842be6`
+with Blood 0.0.26 and `--opt 1` (SHA-256 prefix `bd2e1616c8df`), one
+[private Sway run](desktop/inbox_tests.blood) on beefmarchy followed
+Pier back to Route and edited Route, leaving Pier and Beacon unchanged.
+The scan reads current snapshot text when the panel is visible. Large
+Inbox latency and physical device behavior remain unmeasured.
+
 ## Local save confirmation · sampled
 
 On beefmarchy, Blood 0.0.26 built the change based on `6571442` with

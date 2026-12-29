@@ -239,9 +239,15 @@ then confirm the destination. The top folder buttons only change views.
 Relay keeps a snapshot of the six-row index beside the editor.
 Use Ctrl+J to hide the index and focus on writing.
 
-Use **Links** (L) in any full layout. Sonar also draws up to six
-distinct outgoing references directly on its map. Type a literal
-`[[draft:42]]` in a note to refer to local Inbox ID 42. Numbers 1–6
+Open **Links** (L) in any full layout. **Links to** shows the first six
+distinct destinations in the order they appear in the note. Sonar also
+draws them on its map. Type `[[draft:42]]` to refer to local Inbox ID 42.
+
+Choose **Linked from** or press B to find the first six notes in Inbox
+order that mention this note. Press B again to switch direction. For
+example, if Route mentions Pier twice, Pier lists Route once. Both
+directions respect your current filters. Clear them to search the whole
+Inbox. Neither view includes the note itself. Numbers 1–6
 follow displayed connections. Left returns by stable ID, even after
 reordering. Switching folders clears the route. The scanner treats
 examples and code as plain text too. References are profile-local and

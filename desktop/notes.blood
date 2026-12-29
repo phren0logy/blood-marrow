@@ -40,7 +40,7 @@ priv fn select_folder(mut b: Browser, folder: marrow.Folder, query: str = "", fl
     b.stale = false
     b.cursor = 0
     b.trail.clear()
-    b.links_open = false
+    b.links = .Closed
     b.notice = ""
     b.query = query.clone()
     b.flagged = flagged

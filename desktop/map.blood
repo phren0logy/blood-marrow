@@ -50,11 +50,18 @@ priv fn desk(b: Browser, mut v: ui.View<u8>) {
         // Frame, header, actions and footer including the two dividers.
         let h = v.height()-2.0-106.0-44.0-36.0
         let links = b.list.neighbors(b.cursor)
-        if b.review.is_some() || b.pending.is_some() || b.links_open {
+        let open = b.links != .Closed
+        let sources = if b.links == .Incoming && b.review.is_none() && b.pending.is_none() {
+            b.list.backlinks(b.cursor)
+        } else { [] }
+        if b.review.is_some() || b.pending.is_some() || open {
             v.row("panels", ui.Box { h: .Fill }) { mut v =>
                 article(b, mut v, links)
                 if b.review is .Some(review) { append_panel(review, l, mut v) }
-                else if b.pending.is_none() { links_panel(b, links, mut v) }
+                else if b.pending.is_none() {
+                    if b.links == .Incoming { links_panel(b, sources, mut v) }
+                    else { links_panel(b, links, mut v) }
+                }
             }
         } else if l.mode == .Sonar {
             let w = v.width()-2.0
@@ -67,11 +74,11 @@ priv fn desk(b: Browser, mut v: ui.View<u8>) {
                 if l.mode == .Press { note_details(b, mut v) }
             }
         }
-        note_tools(b, links.len(), mut v)
+        note_tools(b, mut v)
         divider(l, mut v, "bottom")
         v.row("foot", ui.Box { h: .Fixed(35.0), justify: .SpaceBetween, align: .Center }.with_pad_xy(14.0, 0.0)) { mut v =>
             let status = if !b.notice.is_empty() { b.notice.clone() }
-                else if b.links_open && b.list.row(b.cursor) is .Some((id,_)) { "■  $name    Note #$id" }
+                else if open && b.list.row(b.cursor) is .Some((id,_)) { "■  $name    Note #$id" }
                 else { "■  $name    ${b.cursor+1} / ${b.list.len()}" }
             v.row("position",ui.Box { w: .Hug, align: .Center, gap: 6.0 }) { mut v =>
                 if b.review.is_none() && b.pending.is_none() && b.list.len() > 1 {
@@ -84,7 +91,10 @@ priv fn desk(b: Browser, mut v: ui.View<u8>) {
             }
             let help = if b.review.is_some() || b.pending.is_some() { "Y  Confirm    Esc  Cancel" }
             else if folder != .Inbox { "↑ ↓  Select    U  Restore    Tab  Folder    Esc  Close" }
-            else { inbox_help(if b.links_open || l.mode == .Sonar { links.len() } else { 0 }, !b.trail.is_empty(), b.links_open) }
+            else {
+                let shown = if b.links == .Incoming { sources.len() } else if open || l.mode == .Sonar { links.len() } else { 0 }
+                inbox_help(shown, !b.trail.is_empty(), open)
+            }
             v.text("help", help, v.style(mono(l.ink)))
         }
     }

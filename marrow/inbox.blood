@@ -235,6 +235,21 @@ pub fn Inbox.neighbors(list: Inbox, index: u64) -> Vec<u64> {
     found
 }
 
+// Match the exact canonical token anywhere in each visible note, even beyond
+// its six map slots. A source appears once, in the current filtered order.
+pub fn Inbox.backlinks(list: Inbox, index: u64) -> Vec<u64> {
+    let found: Vec<u64> = []
+    if index >= list.len() || list.folder != .Inbox { return found }
+    let token = "[[draft:${list.rows[index].id}]]"
+    for i in 0..list.len() {
+        if i != index && list.rows[i].note.text.contains(token) {
+            found.push(i)
+            if found.len() == 6 { break }
+        }
+    }
+    found
+}
+
 // A proposal copies only the local capture text. Keep the capture for recovery.
 pub struct AppendReview {
     priv path: str,

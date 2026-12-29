@@ -40,7 +40,8 @@ choose **Add to Inbox**. A click or tap gives you **Open note**. The desktop
 Ctrl+Enter shortcut saves to Inbox and closes immediately.
 
 On desktop, [search and filter the Inbox](docs/trials.md#browse-linked-drafts-and-review-a-proposal)
-or follow links between notes. Archive and Trash keep notes available for
+or open **Links → Linked from** to see which notes refer to the selected
+note. Archive and Trash keep notes available for
 recovery. See the [iPhone guide](docs/mobile.md#writing-and-finding-notes)
 for touch controls and current limits.
 

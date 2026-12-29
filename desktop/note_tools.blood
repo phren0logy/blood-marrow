@@ -2,7 +2,7 @@ namespace desktop
 
 // Layouts change the reading surface. Review and filing keep the same
 // destination in view and replace the entire action row until resolved.
-priv fn note_tools(b: Browser, count: u64, mut v: ui.View<u8>) {
+priv fn note_tools(b: Browser, mut v: ui.View<u8>) {
     let l = b.look
     let normal = mono(l.ink, 12.0)
     normal.bg = .Some(ui.Color.mix_srgb(l.bg, l.ink, 0.045))
@@ -26,7 +26,7 @@ priv fn note_tools(b: Browser, count: u64, mut v: ui.View<u8>) {
         } else {
             if !b.trail.is_empty() { v.button_box("back", "← Back", .Fixed(76.0), .Fill, button, 8) }
             v.button_box("edit", "Edit note", .Fixed(96.0), .Fill, primary, 13)
-            v.button_box("links", if b.links_open { "Hide links" } else { "Links ($count)" }, .Fixed(108.0), .Fill, button, 108)
+            v.button_box("links", if b.links != .Closed { "Hide links" } else { "Links…" }, .Fixed(108.0), .Fill, button, 108)
             v.button_box("append", "Append Capture…", .Fixed(154.0), .Fill, button, 112)
             v.button_box("proposal", "Proposal…", .Fixed(108.0), .Fill, button, 109)
             v.rect("space", ui.Box { w: .Fill })
@@ -40,11 +40,21 @@ priv fn links_panel(b: Browser, links: Vec<u64>, mut v: ui.View<u8>) {
     let l = b.look
     let rail = v.style(ui.Style { bg: .Some(ui.Color.mix_srgb(l.bg,l.ink,0.045)), clip_children: true })
     v.col("links", ui.Box { w: .Fixed(v.width()*0.40), h: .Fill, gap: 6.0, style: rail }.with_pad_all(12.0)) { mut v =>
-        v.text("heading", "LINKED NOTES   /   ${links.len()}", v.style(mono(l.accent, 12.0)))
+        let incoming = b.links == .Incoming
+        v.row("direction", ui.Box { h: .Fixed(28.0), align: .Center, justify: .SpaceBetween }) { mut v =>
+            let label = if incoming { "LINKED FROM" } else { "LINKS TO" }
+            let count = if links.len() == 6 { "FIRST 6" } else { "${links.len()}" }
+            v.text("heading", "$label / $count", v.style(mono(l.accent, 12.0)))
+            let toggle = mono(l.ink,12.0)
+            toggle.bg = .Some(l.selection)
+            v.button_box("switch", if incoming { "Links to  B" } else { "Linked from  B" }, .Fixed(126.0), .Fill, v.style(toggle), 98)
+        }
         divider(l, mut v, "rule")
         if links.is_empty() {
-            v.text("empty", "No linked notes in this list.", v.style(mono(l.ink,13.0)))
-            v.text("hint", "Use [[draft:1]] to link to local note #1.", v.style(mono(l.ink,12.0)))
+            v.text("empty", if incoming { "No notes here link to this note." } else { "No linked notes in this list." }, v.style(mono(l.ink,13.0)))
+            if b.list.row(b.cursor) is .Some((id,_)) {
+                v.text("hint", "Link here with [[draft:$id]]", v.style(mono(l.ink,12.0)))
+            }
         }
         let style = mono(l.ink,12.0)
         style.bg = .Some(l.bg)

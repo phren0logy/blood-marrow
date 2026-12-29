@@ -2,6 +2,34 @@ namespace desktop
 
 @target(os: "linux")
 @tag("desktop")
+@timeout(ms: 30000)
+test "private Notes follows a backlink and edits only the referring note" {
+    provide { std.sys.Host } { assert exercise_seat(.Backlinks)? }
+}
+
+priv fn backlink_trial(dir: str, display: str, ipc: str, binary: str) -> bool
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Random }
+    fails { std.sys.IoError, std.sys.Nonzero } {
+    let profile = "$dir/backlinks"
+    let _ = std.sys.Process.run(isolated(binary, dir, display, ["--profile", profile.clone(), "init"]))?
+    for text in ["Pier", "Route [[draft:1]]", "Beacon"] {
+        let s = marrow.open_session(profile,false) ?? { return false }
+        if !(s.sync(text,.Submit) is .Saved { .. }) { return false }
+    }
+    let app = launch_child(isolated(binary, dir, display, ["--profile",profile.clone(),"inbox"]))?
+    defer std.sys.IoChild.abort(move app)
+    if !mapped(dir,display,ipc,"io.github.phren0logy.marrowlab")? { return false }
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype",dir,display,[
+        "-k","End","-k","b","-k","1","-k","Return","!","-M","ctrl","-k","Return","-m","ctrl",
+    ]))?
+    if app.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+    let list = marrow.inbox(profile) ?? { return false }
+    list.len() == 3 && list.row(0) == .Some((3,"Beacon")) &&
+        list.row(1) == .Some((2,"Route [[draft:1]]!")) && list.row(2) == .Some((1,"Pier"))
+}
+
+@target(os: "linux")
+@tag("desktop")
 @timeout(ms: 120000)
 test "private Inbox crosses a page and edits only the selected saved draft" {
     provide { std.sys.Host } { assert exercise_seat(.Inbox)? }
