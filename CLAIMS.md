@@ -17,6 +17,16 @@ excluding antialiasing and the surrounding launcher. The private
 the installed test editor on beefmarchy. This does not establish cache
 refresh in a running launcher or appearance on an Apple home screen.
 
+At `ae76521` both Linux test installations received the templates and
+badge. Desktop entry validation covered four launchers on beefmarchy and
+three on Strix, which had no separate Tag entry. Strix returned `/// 0`,
+`/// 0 ▪` and `/// 1` for empty, unfinished and submitted test data.
+Both Mac test launchers passed strict signature verification with distinct
+icons at ten sizes and scales each. The device build included the compiled
+AppIcon catalog and preserved the scene manifest. After an in-place update
+on the physical iPhone, devicectl reported build 2 of the isolated app.
+These installation checks did not launch the apps or inspect live drafts.
+
 ## Test installations · observed
 
 At `99f05f6`, Blood 0.0.26, both Linux hosts passed 128 uncached
