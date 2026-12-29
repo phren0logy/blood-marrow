@@ -248,6 +248,12 @@ cannot attach a tag. After cancelling or committing an IME composition,
 check the name and select it again. R reopens tagging and Escape closes the saved
 view. Normal capture works without either Fibril binary.
 
+After a successful attachment the local saved view reads current tags
+by the saved reference. This is a snapshot. Other writers can change it.
+An empty list shows **No shared tags**. A failed lookup shows **Current
+tags unavailable** and leaves the acknowledged attachment successful.
+Names stay out of the command reply. Close with Escape.
+
 After window or query field focus loss, resume with Ctrl+K and select again.
 For the idle keyboard recovery control and eight focused replacement cases use
 `-k "private replacement loss"`. Set `MARROW_REQUIRE_TRACE=1` with the
@@ -272,9 +278,10 @@ By default the harness builds disposable development binaries. To check
 existing optimized builds, set `MARROW_RELEASE_DIR` to a trusted absolute
 directory containing `desktop.main` built as `probe` and `cli.main` built
 as `blood-marrow`. Record the revisions and hashes of all four programs.
-Use `BLOOD_JOBS=1` on a busy host. The replacement tests print the private
-Sway trace path and retain the raw trace on failure. Successful runs keep
-only the partial delivery summaries. Keep traces private.
+Use `-k "resuming a picker"` for the cafe versus cafeteria selection.
+Use `BLOOD_JOBS=1` on a busy host. Replacement, resume and picker IME
+trials print the private Sway trace path and retain traces on failure.
+Keep logs private. On a watchdog kill inspect the printed path.
 The unpaced test reports elapsed time after each complete readback and
 focus return. Its 420-second outer limit covers setup and all 100 cases.
 The same shortened query can mean a dropped letter or an intentional
@@ -300,7 +307,7 @@ Separate cancellation cases press Down immediately, then Ctrl+Enter,
 and require the original suggested tag on the one saved draft.
 They check the private Sway server trace for delivery of marked text
 before testing Ctrl+Enter. This requires Wayland server debug logging in
-the standard text format. The temporary trace is deleted with the seat.
+the standard text format. Successful runs delete the temporary trace.
 For serial verification set `BLOOD_JOBS=1` and add
 `-k "picker burst" -k "picker composition"` to the full desktop command.
 Repeat the full command with `BLOOD_JOBS=8` for concurrent coverage.

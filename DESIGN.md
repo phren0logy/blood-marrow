@@ -362,11 +362,15 @@ tags, path to the draft or access grant is part of registration.
 A single saved view owns the reference across retries. While that view
 is active, keyboard actions can close it or retry tagging. They cannot
 issue another local command. A missing picker reply triggers a get on
-the original reference. The Review state alone owns the displayed names.
+the original reference. Only Review and Attached can display names.
 Show observed tag names for review and require
 a new action to launch again. Explicit stale registration discards only
 the rejected revision. Unknown registration retains the original revision.
-The picker process currently runs synchronously. Focus restoration relies
+On acknowledged attachment, emit the existing status and fetch current
+membership for the local view by the same saved reference. Show only
+names from the fresh reply. A failed lookup leaves the attachment
+acknowledged and displays unavailable. Membership cannot identify the
+last change. The picker process currently runs synchronously. Focus restoration relies
 on the compositor and the picker must close before Marrow can process input.
 
 Fibril owns IME composition and tag selection. Starting composition

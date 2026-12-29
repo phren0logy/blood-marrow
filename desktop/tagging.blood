@@ -14,17 +14,26 @@ priv struct Binding {
 }
 
 @derive(Eq)
-priv enum TagState { Pending, Attached, Cancelled, Failed, Stale, Review(str), Unknown }
+priv enum TagState { Pending, Attached(Option<str>), Cancelled, Failed, Stale, Review(str), Unknown }
 
 priv fn feedback(state: TagState) -> str {
     match state {
         .Pending => "Saved to Inbox. Shared tag pending.",
-        .Attached => "Saved to Inbox. Shared tag added.",
+        .Attached(_) => "Saved to Inbox. Shared tag added.",
         .Cancelled => "Saved to Inbox. Tagging cancelled.",
         .Failed => "Saved to Inbox. Tagging failed.",
         .Stale => "Saved to Inbox. Tags changed. Review again.",
         .Review(_) => "Saved to Inbox. Review current tags before retrying.",
         .Unknown => "Saved to Inbox. Tag status unavailable.",
+    }
+}
+
+priv fn tag_detail(state: TagState) -> Option<str> {
+    match state {
+        .Attached(.None) => .Some("Current tags unavailable"),
+        .Attached(.Some(names)) => .Some(names.clone()),
+        .Review(names) => .Some(names.clone()),
+        _ => .None,
     }
 }
 
@@ -88,7 +97,7 @@ priv fn register(config: Picker, mut binding: Binding) -> Option<str> needs { st
 priv fn classify(output: std.sys.Output) -> TagState {
     if output.timed_out { return .Unknown }
     match (output.status, output.stdout) {
-        (.Code(0), "ok\n") => .Attached,
+        (.Code(0), "ok\n") => .Attached(.None),
         (.Code(2), "cancelled\n") => .Cancelled,
         (.Code(1), "stale\n") => .Stale,
         (.Code(3), "") => .Failed,
@@ -103,12 +112,26 @@ priv fn pick(config: Picker, mut binding: Binding, previous: TagState) -> TagSta
         cmd.args = [config.store.clone(), id.clone()]
         let result: Option<std.sys.Output> = try std.sys.Process.run_status(cmd)
         let state = if result is .Some(output) { classify(output) } else { TagState.Unknown }
+        // Finish the get before a caller awakened by stdout can contend
+        // for the same catalogue lock. Membership is a separate snapshot.
+        if state is .Attached(_) { return .Attached(current_tags(config, id)) }
         if state != .Unknown { return state }
     }
+    let .Some(names) = current_tags(config, id) else { return .Unknown }
+    .Review(names)
+}
+
+priv fn current_tags(config: Picker, id: str) -> Option<str> needs { std.sys.Process } {
     let request = "{\"version\":1,\"op\":\"get\",\"id\":${std.json.encode(id)}}"
-    let .Some(reply) = read_reply(config, request) else { return .Unknown }
-    if reply.code != "ok" || reply.objects.len() != 1 || reply.objects[0].id != id || reply.objects[0].kind != "draft" { return .Unknown }
+    membership(read_reply(config, request)?, id)
+}
+
+priv fn membership(reply: Response, id: str) -> Option<str> {
+    if reply.code != "ok" || reply.objects.len() != 1 || reply.objects[0].id != id || reply.objects[0].kind != "draft" { return .None }
     let names: Vec<str> = []
-    for tag in reply.objects[0].tags { names.push(tag.name.clone()) }
-    .Review(if names.is_empty() { "No shared tags" } else { std.text.join(names, ", ") })
+    for tag in reply.objects[0].tags {
+        if tag.id.is_empty() || tag.name.is_empty() { return .None }
+        names.push(tag.name.clone())
+    }
+    .Some(if names.is_empty() { "No shared tags" } else { "Current tags: ${std.text.join(names, ", ")}" })
 }

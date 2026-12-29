@@ -1,5 +1,42 @@
 # Capture evidence
 
+## Saved view membership and resume · desktop hold
+
+Preserve acknowledged attachment even when lookup fails. Only the same
+draft may supply current names. The [headless checks](desktop/tagging_tests.blood)
+distinguish empty, multiple and unavailable tags, reject a different
+draft or object kind and keep names out of the status line.
+
+**Linux resume · inconclusive.** Private Sway on beefmarchy, Blood
+0.0.26 optimized builds from Marrow `a4f6c6c` plus pending membership
+changes and Fibril `5bf044a3c9ae678f3f5a93dfed5f4d285308ac57`.
+The first run failed the outer assertion at tagging_tests.blood line 41.
+No stage or raw trace survived. A separate diagnostic run (desktop tree
+`54a556a0fcba72af2cc0f30a007143bdba7b96c9`) logged Ctrl+K, caf, Down
+twice and leave. After resume, e, Down and Ctrl+Enter, the API returned
+the resolved cafe ID ending in :2 on draft :4 at revision 5. The draft
+and Foot checks passed. This cannot explain the initial failure. The
+missing-executable recovery trial passed. Neither run inspected pixels.
+Mac headless routing across 13 splits and single events passed according
+to the coordinator. That evidence covers routing alone.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Marrow editor before ordering fix | `f89d854191c84990262716ad199822e261c2daa67a0f085912bf0a212e711cbe` |
+| Fibril picker | `2096e22c6ac9cf1e5c3d9ad4b6d163ecc3922fac189f1426a2a0a0e28d97d96e` |
+| Initial log | `bc25204eab5b0946908a3dde7477d61f5a9d3d514394c9c86b405824d72bd80b` |
+| Diagnostic log | `4832dd36364e7e5a53360b843e399246e581f4e1ab97b627bd6e586d7ec316ee` |
+
+Both CLI hashes match the active removal table below. The editor emitted
+success before its lookup. The test could then contend for the same
+[nonblocking lock](https://github.com/phren0logy/blood-fibril/blob/5bf044a3c9ae678f3f5a93dfed5f4d285308ac57/fibril/editor.blood#L167).
+No busy reply was captured. The [caller](desktop/tagging.blood) now
+finishes lookup before success within the unchanged five-second reply
+budget. Desktop tree `fb558cbfb8b1fdd01b07a6f597aa099337b1308f`
+passed 54 uncached headless tests, lint and CLI build with the Clang
+23.1.5 vectorization warning. Final ordering and failure trace retention
+await a fresh private seat trial.
+
 ## Linux desktop candidate · sampled
 
 Marrow `5c0a3b99c7efb2f3720589769ad998d83c6d7fd9` and Fibril
@@ -30,6 +67,18 @@ and Fibril `4b38960` with focused controls passing and 37 immediate
 attachments, 12 inactive cancellations and 51 partial deliveries.
 Those partial cases cancelled safely and retried correctly. This is
 historical evidence for a different pair.
+
+**Strix owner report for 5c0a3b9 and 21a6380 · four of five passed.**
+One serial uncached run completed all 100 unpaced ID, draft and focus
+checks with 40 immediate attachments, 17 inactive cancellations and
+43 partial deliveries safely cancelled and retried. No wholly missed
+burst. Eight focused controls, silent recovery, both stale paths and
+24 burst IME profiles passed. The paced trial reached its 120-second
+outer limit after four complete cases. The fifth reached the untagged
+revision-six readback. Its final state is unknown and direct Down after
+cancellation was unreached in that trial. No wrong assignment or
+five-second reply failure was reported. Load rose but the cause is
+unknown. The owner retained the test log. The raw paced trace was lost.
 
 ### Active query during last keyboard removal · observed once
 

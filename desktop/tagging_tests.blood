@@ -32,7 +32,14 @@ priv fn query(cmd: std.sys.Command, input: str) -> str needs { std.sys.Process }
 priv enum Composition { Cancel, Commit, CancelThenDown }
 
 @derive(Copy)
-priv enum PickerTrace { Single, Repeated, Compose { outcome: Composition, burst: bool } }
+priv enum PickerTrace { Single, Repeated, Resume, Compose { outcome: Composition, burst: bool } }
+
+@target(os: "linux")
+@tag("desktop")
+@timeout(ms: 120000)
+test "resuming a picker selects the exact cafe ID after navigating to cafeteria" {
+    provide { std.sys.Host } { assert exercise_seat(.Resume)? }
+}
 
 priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, trace: PickerTrace, trial: u64 = 0) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.sys.Unix, std.sys.Net }
@@ -43,17 +50,18 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
     }
     let .Some(picker) = std.sys.Env.var("MARROW_PICKER") else { return false }
     let repeated = trace is .Repeated
-    let suffix = match trace { .Single => "single", .Repeated => "repeated", .Compose { .. } => "ime-$trial" }
+    let suffix = match trace { .Single => "single", .Repeated => "repeated", .Resume => "resume", .Compose { .. } => "ime-$trial" }
     let store = "$dir/catalogue-$suffix"
     std.sys.Fs.make_dir_all(store)?
     let _ = std.sys.Process.run(isolated(tool, dir, display, ["--init", store.clone()]))?
     let tags = if trace is .Compose { .. } { "create-tag 1 0 cafe\ncreate-tag 2 0 cafe仮名\ncreate-tag 3 0 cafex\ncreate-tag 4 0 cafe仮名x" }
+        else if trace is .Resume { "create-tag 1 0 cafe\ncreate-tag 2 0 cafeteria" }
         else { "create-tag 1 0 kitchen/a\ncreate-tag 2 0 kitchen/b" }
     let seed = catalogue(tool, dir, display, store, "create 0 file fs - seed\n$tags\nquit\n")?
     let seeded = if trace is .Compose { 5u64 } else { 3u64 }
     if !seed.ends_with("rev $seeded\n") { return false }
     let profile = "$dir/profile-$suffix"
-    let _ = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "init"]))?
+    let init = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "init"]))?
     let prior = launch_child(isolated("/usr/bin/foot", dir, display, ["-d", "error", "-a", "marrowlabprior", binary.clone(), "control"]))?
     defer std.sys.IoChild.abort(move prior)
     if !mapped(dir, display, ipc, "marrowlabprior")? { return false }
@@ -68,7 +76,33 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
     if !mapped(dir, display, ipc, "fibrilpicker")? { return false }
     let saved = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "draft", "1"]))?
     if !saved.stdout.contains("tile samples") { return false }
-    if trace is .Compose { outcome, burst } {
+    if trace is .Resume {
+        let account = std.json.Cursor.new(init.stdout).field("account") ?? { std.sys.Stdio.eprintln("missing profile account"); return false }
+        let api = isolated(tool, dir, display, ["--api", store.clone()])
+        let raw = query(api, r#"{"version":1,"op":"resolve_tag","name":"cafe"}"#)?
+        let target = std.json.decode<Resolution>(raw) ?? { std.sys.Stdio.eprintln("invalid tag resolution"); return false }
+        if target.code != "ok" || target.revision != 4 || target.tag.name != "cafe" || target.tag.id.is_empty() { std.sys.Stdio.eprintln(raw); return false }
+        let log = "$dir/protocol.log"
+        let offset = std.sys.Fs.stat(log)?.len
+        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-M", "ctrl", "k", "-m", "ctrl", "caf", "-k", "Down", "-k", "Down"]))?
+        for action in ["move scratchpad", "scratchpad show"] {
+            let _ = std.sys.Process.run(isolated("/usr/bin/swaymsg", dir, display, ["-s", "$dir/$ipc", action.clone()]))?
+        }
+        let setup = presses(protocol_since(log, offset)?, true)
+        std.sys.Stdio.eprintln("before resume $setup")
+        if !mapped(dir, display, ipc, "fibrilpicker")? || setup != "+1 2 3 4 5 5 leave" { keyboard_events(dir); return false }
+        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-M", "ctrl", "k", "-m", "ctrl", "e", "-k", "Down", "-M", "ctrl", "-k", "Return", "-m", "ctrl"]))?
+        if !expect_line(mut app, "Saved to Inbox. Shared tag added.\n")? { keyboard_events(dir); return false }
+        std.sys.Stdio.eprintln("attachment acknowledged, checking membership")
+        let actual = assignment(tool, dir, display, store, account.as_str() ?? { std.sys.Stdio.eprintln("invalid account"); return false })?
+        std.sys.Stdio.eprintln("expected ${target.tag.id}, read $actual")
+        let result = std.json.decode<Response>(actual) ?? { return false }
+        if result.revision != 5 || result.objects.len() != 1 || result.objects[0].tags.len() != 1 ||
+            result.objects[0].tags[0].id != target.tag.id || result.objects[0].tags[0].name != "cafe" || result.code != "ok" {
+            return false
+        }
+        std.sys.Stdio.eprintln("membership verified")
+    } else if trace is .Compose { outcome, burst } {
         // Exercise each composition outcome both at first launch and
         // after reopening the picker on the existing saved binding.
         if trial % 4 >= 2 {
@@ -86,10 +120,11 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
         if !expect_line(mut app, "Saved to Inbox. Shared tag added.\n")? { return false }
     } else if !retry_picker(dir, display, ipc, tool, store, repeated, mut app)? { return false }
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Escape"]))?
-    if app.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+    if app.wait_within(5000000000)? != .Some(.Code(0)) { std.sys.Stdio.eprintln("editor close failed"); return false }
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["back", "-k", "Return"]))?
-    if prior.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+    if prior.wait_within(5000000000)? != .Some(.Code(0)) { std.sys.Stdio.eprintln("Foot return failed"); return false }
     let (tag, revision) = match trace {
+        .Resume => ("cafe", 5u64),
         .Compose { outcome: .Commit, .. } => ("cafe仮名x", 7u64),
         .Compose { outcome: .Cancel, .. } => ("cafex", 7u64),
         .Compose { outcome: .CancelThenDown, .. } => ("cafe", 7u64),
@@ -98,8 +133,15 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
     let found = catalogue(tool, dir, display, store, "find $tag\nquit\n")?
     let status = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "status"]))?
     let after = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "draft", "1"]))?
-    found.contains("#1 draft") && found.ends_with("[$tag]\nrev $revision\n") &&
-        !found.contains("tile samples") && status.stdout.ends_with("\"inbox\":[1]}\n") && after.stdout == saved.stdout
+    if !found.contains("#1 draft") || !found.ends_with("[$tag]\nrev $revision\n") || found.contains("tile samples") {
+        std.sys.Stdio.eprintln("catalogue projection failed")
+        return false
+    }
+    if !status.stdout.ends_with("\"inbox\":[1]}\n") || after.stdout != saved.stdout {
+        std.sys.Stdio.eprintln("original draft readback failed")
+        return false
+    }
+    true
 }
 
 priv fn retry_picker(dir: str, display: str, ipc: str, tool: str, store: str, repeated: bool, mut app: std.sys.IoChild) -> bool
@@ -128,9 +170,30 @@ priv fn retry_picker(dir: str, display: str, ipc: str, tool: str, store: str, re
     true
 }
 
+test "attachment reports success separately from private current membership" {
+    let reply = Response {
+        version: 1, code: "ok", revision: 7, capabilities: [],
+        objects: [Object { id: "draft1", kind: "draft", tags: [] }],
+    }
+    let empty = TagState.Attached(membership(reply, "draft1"))
+    assert tag_detail(empty) == .Some("No shared tags")
+    reply.objects[0].tags = [Tag { id: "3", name: "cafe" }, Tag { id: "4", name: "cafeteria" }]
+    let full = TagState.Attached(membership(reply, "draft1"))
+    assert tag_detail(full) == .Some("Current tags: cafe, cafeteria")
+    let missing = TagState.Attached(membership(reply, "other"))
+    assert tag_detail(missing) == .Some("Current tags unavailable")
+    for state in [empty, full, missing] {
+        assert feedback(state) == "Saved to Inbox. Shared tag added."
+    }
+    reply.objects[0].kind = "file"
+    assert membership(reply, "draft1").is_none()
+    assert tag_detail(.Stale).is_none() && tag_detail(.Cancelled).is_none()
+    assert tag_detail(.Unknown).is_none() && tag_detail(.Pending).is_none()
+}
+
 test "picker status requires matching complete output and exit code" {
     let success = std.sys.Output { status: .Code(0), stdout: "ok\n", stderr: "" }
-    assert classify(success) == .Attached
+    assert classify(success) == .Attached(.None)
     assert classify(std.sys.Output { stdout: "ok", ..success.clone() }) == .Unknown
     assert classify(std.sys.Output { timed_out: true, ..success.clone() }) == .Unknown
     assert classify(std.sys.Output { status: .Code(1), ..success.clone() }) == .Unknown

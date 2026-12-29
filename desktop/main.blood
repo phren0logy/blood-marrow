@@ -54,7 +54,7 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
             if sh.event_input(event, 0.0, 0.0) is .Some(input) {
                 if p.tagging is .Some(state) && input is .Key { key, .. } {
                     if key == .Escape { return 0 }
-                    if key == .Char('r') && state != .Attached { launch = true }
+                    if key == .Char('r') && !(state is .Attached(_)) { launch = true }
                     continue
                 }
                 if p.tagging.is_some() && !(input is .Resize { .. }) { continue }
