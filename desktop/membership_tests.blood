@@ -7,14 +7,22 @@ test "membership shows only whole quoted names and never reinterprets separators
     let exact = "é".repeat(23)
     reply.objects[0].tags[0].name = exact.clone()
     assert membership(reply, "draft1") == .Some("Current tags: \"$exact\"")
-    for name in ["café Δ", "東京", "👩‍💻", "می‌روم"] {
+    for name in ["café Δ", "café/Δ", "東京", "👩‍💻", "می‌روم", "क्‍ष", "👪", "❤️",
+        "1️⃣", "京\u{e0100}", "ក\u{17b4}", "ᠠ\u{180b}", "ᠨ\u{180e}ᠠ"] {
         reply.objects[0].tags[0].name = name.clone()
         assert membership(reply, "draft1") == .Some("Current tags: \"$name\"")
     }
-    for name in ["a\u{200b}b", "a\u{202f}b", "a\u{2003}b", "a\u{3000}b", "a\u{ad}b",
+    let omitted: Vec<str> = ["a\u{200b}b", "a\u{202f}b", "a\u{2003}b", "a\u{3000}b", "a\u{ad}b",
         "a\u{feff}b", "a\u{2060}b", "a\u{e0041}b", "a\u{3164}b", "a\u{2800}b",
         "a\u{200d}b", "\u{200c}京", "京\u{200d}", "京\u{200d}a", "京\u{200d}\u{200d}京",
-        "${exact}x", "a\u{a0}b", "a\u{2028}b", "a\u{202e}b", "a\nb"] {
+        "${exact}x", "a\u{a0}b", "a\u{2028}b", "a\u{202e}b", "a\nb"]
+    for c in [0x34fu32, 0x115f, 0x1160, 0x2061, 0x2062, 0x206a, 0x206f,
+        0xffa0, 0x1d173, 0x1d17a, 0x17b4, 0x17b5, 0x180b, 0x180e, 0x180f,
+        0xfe00, 0xfe0f, 0xe0100, 0xe01ef] {
+        let mark = std.text.from_scalar(c)
+        for prefix in ["", "p", "P"] { omitted.push("$prefix${mark}q") }
+    }
+    for name in omitted {
         reply.objects[0].tags[0].name = name.clone()
         assert membership(reply, "draft1") == .Some("Current tags: 1 (names omitted)")
         assert reply.objects[0].tags[0].name == name
@@ -43,10 +51,11 @@ test "large memberships preserve the draft and close hint at 560 by 340" {
         let scene = ui.Scene.new<u8>(560.0, 340.0)
         let sh = ui.Window.headless(.Dark)
         defer sh.close()
-        for count in [56u64, 4] {
+        for count in [56u64, 4, 1] {
             let tags: Vec<Tag> = []
             for i in 0..count {
-                let name = if count == 4 { "w".repeat(256) } else { "project/area$i" }
+                let name = if count == 1 { "p\u{2062}q" }
+                    else if count == 4 { "w".repeat(256) } else { "project/area$i" }
                 tags.push(Tag { id: "$i", name })
             }
             let reply = Response { version: 1, code: "ok", revision: 5, capabilities: [],

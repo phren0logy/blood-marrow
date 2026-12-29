@@ -254,7 +254,10 @@ This is a snapshot. Other writers can change it.
 Long lists and names with unsafe formatting show a count instead of
 names. This includes zero-width spaces and narrow no-break spaces.
 Marrow allows joiners between non-ASCII characters for scripts and
-emoji. The full names and IDs remain unchanged in Fibril.
+emoji. Some script marks and variation selectors trigger the count
+only at the start or after an ASCII letter. Similar labels can still
+look alike, and subdivision flag emoji trigger the count. The full
+names and IDs remain unchanged in Fibril. See [display limits](CLAIMS.md).
 An empty list shows **No shared tags**. A failed lookup shows **Current
 tags unavailable** and leaves the acknowledged attachment successful.
 Names stay out of the command reply. Close with Escape.

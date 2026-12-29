@@ -1,5 +1,44 @@
 # Capture evidence
 
+## Hidden controls in membership names · observed, desktop hold
+
+The earlier Mac arm64 paired review of Marrow `fbd6b20` and Fibril
+`2db4cc3` reported 49 distinct IDs and unchanged names after 49
+headless attachments and CLI readbacks. That included `café/Δ`.
+`café Δ` was display-only because the tag command rejected the space.
+The review also found additional invisible characters displayed raw.
+
+Linux x86-64, Blood 0.0.26, desktop tree
+`092ad2d279cf1a675f057285fd2051cfe97a2705`.
+The [membership regression](desktop/membership_tests.blood) failed
+the count assertion for leading U+034F before the fix. It now checks
+19 scalars at the start and after lowercase and uppercase ASCII
+letters, with unchanged names and IDs. Headless Attached and Review
+paint both reported one omitted name for U+2062 between p and q.
+
+The [display rule](desktop/tagging.blood) adds U+034F, U+115F–1160,
+U+2061–206F, U+FFA0 and U+1D173–1D17A unconditionally. U+17B4–17B5,
+U+180B–180F, U+FE00–FE0F and U+E0100–E01EF trigger omission only
+initially or after ASCII letters. Script, keycap and emoji examples
+remain intact. This bounded rule leaves some invisible variants,
+non-ASCII joiners, equivalent spellings and similar glyphs ambiguous.
+Subdivision flags containing tag characters still show a count.
+No name normalization, ID shortening or stored format change.
+
+One uncached [private Sway test](desktop/tagging_tests.blood) passed
+cancellation and stale selection with Fibril
+`bd99ef0dedb5baf4c04673195d92a8b62bb623c8` after frozen fetch.
+Both workspaces used `blood build --dev` for desktop.main and cli.main.
+The optional swaybg helper was absent. This exercised ordinary labels.
+No new Mac, pixel, font or live desktop evidence.
+
+| Development binary | SHA-256 |
+| --- | --- |
+| Marrow editor | `c7e4f1793f2063562c87602905cfd6dd1eb512f9dddc213415fbee4d5b894658` |
+| Marrow CLI | `8de7bc1a0fdb7d1f1d3b9730baa23aaf1a6c83c89293de5f8840437f86cbe8f1` |
+| Fibril picker | `b117bc514785f845bb3064770ff7b69c87697c02af9fd42ddffd4c3b29ac775d` |
+| Fibril CLI | `edf92c3ff9b707de0cdfddd42222064cc6e1a972f1ce8be0c0f87ee2a87fc00b` |
+
 ## Membership names and delayed lookup · observed, desktop hold
 
 Linux x86-64, Blood 0.0.26, desktop tree

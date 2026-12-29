@@ -138,10 +138,16 @@ priv fn current_tags(config: Picker, id: str, timeout: u64) -> Option<str> needs
 priv fn ambiguous_name(name: str) -> bool {
     let non_ascii = false
     let joining = false
+    let start_or_letter = true
     for c in name.chars() {
         if std.text.is_term_hazard(c) || (c != 32 && std.text.is_whitespace(c)) ||
-            c == 0xad || c == 0x200b || c == 0x2060 || c == 0xfeff ||
-            c == 0x3164 || c == 0x2800 || (c >= 0xe0000 && c <= 0xe007f) { return true }
+            c == 0xad || c == 0x34f || c == 0x115f || c == 0x1160 || c == 0x200b ||
+            (c >= 0x2060 && c <= 0x206f) || c == 0x2800 || c == 0x3164 || c == 0xfeff ||
+            c == 0xffa0 || (c >= 0x1d173 && c <= 0x1d17a) || (c >= 0xe0000 && c <= 0xe007f) { return true }
+        // Keep variation selectors on emoji, keycaps and script bases.
+        if start_or_letter && ((c >= 0x17b4 && c <= 0x17b5) || (c >= 0x180b && c <= 0x180f) ||
+            (c >= 0xfe00 && c <= 0xfe0f) || (c >= 0xe0100 && c <= 0xe01ef)) { return true }
+        start_or_letter = c < 128 && std.text.is_ascii_alpha(c.to_u8())
         let joiner = c == 0x200c || c == 0x200d
         if (joining && (c < 128 || joiner)) || (joiner && !non_ascii) { return true }
         joining = joiner
