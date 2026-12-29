@@ -5,6 +5,34 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Delayed snapshots and restore faults · Linux x86-64, Blood 0.0.26
+
+**Proved within the model.** At source tree
+`19f762a8bdfa59af1e95071b83f9da3eb6b9c5a0`, a duplicate delivery
+must preserve local changes and must never restore a trashed copy.
+The [delivery model](marrow/import_protocol_tests.blood) assumes one
+sender, one receiver, one source ID and two immutable revisions. It
+exhausted 41 states and 287 edges. Either revision may arrive repeatedly,
+each local copy may be edited once and trashed, and the journal may replay.
+Conformance checks the actual owner and replay. This excludes authentication,
+multi-item transactions, transport and automatic synchronization.
+
+**Observed at adfa2af.** [Three temporary profiles](cli/offline_tests.blood)
+exercised separate approvals, a wrong recipient, reversed arrival, concurrent
+edits, duplicate delivery, Trash and receipt lookup. An older copy appeared
+first in Inbox. Its source revision remained identifiable. The [SimFs
+disk quota](marrow/backup_fault_tests.blood) left a zero-byte database
+after restore failed. Retry refused that directory. The backup was unchanged
+and another directory recovered the capture. This was simulated exhaustion,
+without process termination or power loss.
+
+**Build checks.** With `BLOOD_CC` pointing to a nonexistent executable,
+offline checking and eight [owner tests](marrow/owner_tests.blood) on the
+VM passed. The native CLI build refused even at `--opt 0`. The VM Inbox
+proof exceeded the step budget and was inconclusive. The built CLI ran
+`init` and `library` in a fresh directory with an empty environment
+apart from an unusable PATH. This does not test a standalone desktop install.
+
 ## Local library and writing · be51446
 
 Linux x86-64, Blood 0.0.26, invented profiles on stable private paths.
