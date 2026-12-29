@@ -110,6 +110,13 @@ priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent 
     .Stay
 }
 
+// Cap the length before adding it so even the last u64 page fits.
+priv fn page_bounds(cursor: u64, count: u64) -> (u64,u64) {
+    if cursor >= count { return (count,count) }
+    let start = cursor / 6 * 6
+    (start,start + page_rows(count-start))
+}
+
 priv fn draw_inbox(b: Browser, mut v: ui.View<u8>) {
     if v.width() >= 800.0 && v.height() >= 420.0 && !b.stale && b.list.len() > 0 {
         desk(b, mut v)
@@ -120,8 +127,7 @@ priv fn draw_inbox(b: Browser, mut v: ui.View<u8>) {
         let count = b.list.len()
         let folder = b.list.folder()
         let title = match folder { .Inbox => "Inbox", .Archive => "Archive", .Trash => "Trash" }
-        let start = b.cursor / 6 * 6
-        let end = std.num.min(start+6, count)
+        let (start,end) = page_bounds(b.cursor,count)
         let range = if count == 0 { "Empty" } else if start+1 == end { "$end of $count" }
             else { "${start+1} to $end of $count" }
         let press = b.look.mode is .Press
@@ -231,8 +237,8 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
                 .Edit => {
                     if b.list.open(b.cursor) is .Some(session) && b.list.row(b.cursor) is .Some((id, _)) {
                         let context: Vec<(u64, str)> = []
-                        let start = b.cursor / 6 * 6
-                        for i in start..std.num.min(start+6, b.list.len()) {
+                        let (start,end) = page_bounds(b.cursor,b.list.len())
+                        for i in start..end {
                             if b.list.row(i) is .Some(row) { context.push(row.clone()) }
                         }
                         return window(mut sh, mut session, .Saved(id), .None, false, mut appearance, move context)?

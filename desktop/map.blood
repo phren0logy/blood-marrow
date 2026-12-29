@@ -92,8 +92,8 @@ priv fn index_panel(b: Browser, mut v: ui.View<u8>, name: str, h: f32) {
             stripes(l, mut v, false)
         }
         divider(l, mut v, "top")
-        let start = b.cursor/6*6
-        for i in start..std.num.min(start+6,b.list.len()) {
+        let (start,end) = page_bounds(b.cursor,b.list.len())
+        for i in start..end {
             let .Some((id,label)) = b.list.row(i) else { break }
             let active = i == b.cursor
             let fill = if active { ui.Color.mix_srgb(l.bg, l.accent, 0.10) } else { ui.Color.mix_srgb(l.bg,l.selection,0.5) }

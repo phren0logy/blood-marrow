@@ -1,5 +1,14 @@
 namespace desktop
 
+test "Inbox pages cap the final row without overflowing the count" {
+    assert page_bounds(0,0) == (0,0)
+    assert page_bounds(5,7) == (0,6)
+    assert page_bounds(6,7) == (6,7)
+    assert page_bounds(11,12) == (6,12)
+    assert page_bounds(12,12) == (12,12)
+    assert page_bounds(std.u64.MAX-1,std.u64.MAX) == (std.u64.MAX-3,std.u64.MAX)
+}
+
 priv fn sample_list(count: u64) -> Option<marrow.Inbox> needs { std.sys.Fs, std.sys.Random } {
     for i in 0..count {
         let session = marrow.open_session("/lab", false)?

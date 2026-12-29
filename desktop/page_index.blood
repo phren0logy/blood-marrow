@@ -1,0 +1,10 @@
+namespace desktop
+
+priv fn page_rows(remaining: u64) -> u64
+    ensures { n => n <= remaining }
+    ensures { n => n <= 6 }
+    ensures { n => n == remaining || n == 6 }
+{
+    if remaining < 6 { return remaining }
+    6
+}

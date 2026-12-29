@@ -87,7 +87,8 @@ source, skill files and applicable dependency locks.
   workflow. Require `assert_proved()` and finite exhaustion for bounded proofs.
   Assert known state and edge counts and review changes. Leave missing proofs,
   cutoffs and sampled runs open as proof gaps.
-- Use Blood Oath for supported pure contracts when the compiler and IR match.
+- Use Blood Oath 0.7.4 (Blood 0.0.26, BIR 32) for supported pure contracts.
+  See [the Inbox proof](CLAIMS.md#inbox-page-length--proved) for commands.
   Replay certificates against the same source. Include a failing negative
   control. For mutation tests, require the intended assertion to fail.
   Compilation failures and timeouts do not count.

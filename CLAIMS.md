@@ -5,6 +5,41 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Inbox page length · proved
+
+On Linux x86-64 (beefmarchy, Codex), Blood Oath 0.7.4 with embedded
+Blood 0.0.26 `5e39bf1`, BIR 32, proved and replayed
+[page_rows](desktop/page_index.blood) blob `1d3f75c`. For every unsigned
+64-bit count of remaining rows, the result is at most six, at most the
+remaining count and equal to one of those bounds. All 2^64 inputs were
+admitted. [Compact Inbox and editor context](desktop/inbox.blood) and
+[wide Relay](desktop/map.blood) share this cap before adding the start
+offset. The certificate covers only the cap. The two-input reverse index
+exceeded the verifier's 64 input bits. [Tests](desktop/browser_tests.blood)
+cover page boundaries including the final partial page at u64 maximum.
+
+From the repository root with a fresh private directory in `out`, use
+the release's bundled standard library.
+
+```sh
+unset BLOOD_STD_STORE
+blood-oath --version --json
+blood-oath prove desktop/page_index.blood desktop.page_rows --out "$out/page.ocp"
+blood-oath replay desktop/page_index.blood desktop.page_rows "$out/page.ocp"
+```
+
+For the negative control, copy the file to `$out/wrong.blood` and
+change only the final return value from 6 to 7. Use that copy for both
+commands and `$out/wrong.ocv` for evidence. Both exited 1 with
+`ensures_violation` at `n <= 6` for 18446744073709551614. Unknown
+results, compiler errors and timeouts do not count as refutations.
+
+The Linux workflow passed 122 uncached tests. The private Sway trial
+failed in the fifth round during concurrent arrival while that workflow
+ran. This phase covers mapping the window, opening the pad and submitting
+it. The failing step is unknown. A serial rerun passed all five rounds.
+Concurrent reliability remains inconclusive.
+
 ## Matching picker and Press review · sampled on Linux
 
 On beefmarchy, Codex built Marrow `33a32d8` and Fibril `818c8a3` with
