@@ -35,6 +35,12 @@ are previews. Search and filing are desktop features. Neither headless
 tests nor installation establish physical keyboard, touch or screen reader
 behavior. The desktop hold below still applies.
 
+Private installations of `ded2795` passed CLI help, graphics dependency
+and single-launcher checks on beefmarchy, Strix and Mac. The Mac reported
+build 5 and passed signature verification. On the physical iPhone,
+build 3 was running during the check. Build 4 was signed and staged
+separately to avoid interrupting that session. No live UI was exercised.
+
 ## One Marrow application · sampled
 
 On the desktop change after `145ed63`, Blood 0.0.26 passed 134 uncached
