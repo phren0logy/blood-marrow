@@ -5,6 +5,34 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Folder navigation and writing focus · observed at 3d97187
+
+Linux x86-64, stock Blood 0.0.26. The workflow passed 99 uncached
+headless tests, lint and the CLI build. Clang 23.1.5 emitted its warning
+about vectorization at O2 and O3. No installed editor or profile changed.
+
+The [browser tests](desktop/browser_tests.blood) check the 560 × 340
+layout at 0, 1, 6, 7 and 13 rows. They check stale revision refusal,
+cancellation, modified confirmation, filing the last row on page two,
+read-only Archive and explicit restore. [Writing focus](desktop/caret_tests.blood)
+checks the larger field and caret, selection, preedit, unchanged document
+revision and recovery controls. [Shortcut tests](desktop/document.blood)
+check status-dependent hints for three surfaces, including oversize edits.
+
+Three uncached private Sway tests passed serially with development builds,
+an isolated display, software rendering and the input method SDK. The
+[Inbox test](desktop/inbox_tests.blood) ran five disposable profiles.
+Each checked immediate Unicode input after opening a draft, concurrent
+arrival, reorder, cancellation, Trash, Archive, both restores, exact
+history readback, clipboard editing after Ctrl+J and blank refusal.
+The [conflict test](desktop/recovery_tests.blood) retained the winning
+stash and copied the losing buffer to a new pad. The [input method
+trial](desktop/ime_tests.blood) exercised cancellation and Unicode commit.
+Sway reported a missing wallpaper helper. No visual inspection, macOS
+window test, hardware keyboard replacement or physical power cut was
+performed. Cancellation on blur depends on the host reporting the event.
+The keyboard loss hold below still applies.
+
 ## Delayed snapshots and restore faults · Linux x86-64, Blood 0.0.26
 
 **Proved within the model.** At source tree
