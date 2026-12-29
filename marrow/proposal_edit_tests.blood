@@ -226,7 +226,7 @@ priv layer RaceFs: std.sys.Fs needs { std.sys.Fs } {
 priv struct Raced { code: Option<u8>, steps: u64, dest: Option<str>, others: Vec<str> }
 
 // Run one replacement under a schedule and collect every file left behind.
-priv fn raced(plan: Vec<(str, str)>) -> Raced needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+priv fn raced(plan: Vec<(str, str)>) -> Raced fails { std.sys.IoError, std.Malformed } {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         std.sys.Fs.make_dir_all("/race")?
         std.sys.Fs.make_dir_all("/vault")?
