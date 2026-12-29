@@ -431,3 +431,47 @@ across restarts or exercise a hung executable.
 
 All 35 uncached headless tests, lint, CLI build, the two-CLI trial and
 the focused restart trial passed. The Strix desktop hold remains separate.
+
+## Burst preedit delivery · observed failure and negative control
+
+The invariant for the integrated picker is an untagged draft at revision
+4 during delivered preedit and after cancellation or commit, even with
+Enter, Down, Enter, Enter during composition and two further Enters
+afterward. Only a fresh Down and Enter may attach the reviewed result
+at revision 5. A cancelled chooser must allow R to retry tagging on the
+same saved draft. Assume one private Sway seat, one input method and
+one focused text input at a time.
+
+With Fibril 90baa574e689915b483c79144ec0b1e43fa14e69 the original
+Ctrl+K, cafe and Down burst reproduced an unexpected cafe assignment
+at revision 5 before the planned commit. The [ordered trace excerpt](desktop/ime_tests.blood)
+shows the fourth input-method done before commit(3). No text-input
+preedit reached the picker before Return. The fixture had counted the
+final query cursor movement as a preedit response. This explains this
+reproduction. No trace survives from the original cancellation failure.
+
+The [seat fixture](desktop/seat_tests.blood) now records server events
+only inside its disposable compositor directory. The test requires an
+outgoing preedit with its done event, then the corresponding empty
+preedit or committed text with done before further keys. It resends an
+undelivered preedit once if the serial advanced. A missing delivery
+fails the trial. The catalogue assertions are unchanged. The negative
+control on b41b078 still attached cafe at revision 5 during confirmed
+preedit and failed the intended assertion.
+
+**Final observation.** Desktop tree `4be92fcd7acbe317acf15b8670a0a5cb864b66a7`,
+Linux x86-64, Blood 0.0.26, Fibril 90baa57, optional text-input-v3 SDK.
+All 36 uncached headless tests, lint and CLI build passed. With one
+worker both picker tests passed. With eight workers all eight private
+desktop tests passed. Each run used 20 burst and 20 paced profiles,
+half cancellation and half commit. Half of each group cancelled the
+chooser and retried with R before composing. Nine concurrent burst
+trials resent an undelivered preedit from serial 3 at serial 4.
+All 80 profiles retained revision 4 through repeated confirmation and
+ended with the expected single tag at revision 5 after reselection,
+one unchanged local draft and keyboard return to Foot.
+
+These are sampled schedules using a protocol client and server debug
+output. They do not show what a physical IME does after a stale serial.
+A picker cannot guard composition it never receives. No product code
+changed. The separate Strix assignment investigation remains open.

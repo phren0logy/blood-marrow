@@ -140,8 +140,58 @@ priv fn composition_trial(dir: str, display: str, ipc: str, binary: str, cli: st
     s.text() == "仮名" && status.stdout.ends_with("\"inbox\":[]}\n") && app.wait_within(5000000000)? == .Some(.Code(0))
 }
 
-priv fn compose_picker(dir: str, display: str, tool: str, store: str, commit: bool) -> bool
-    needs { std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Unix, std.sys.Net }
+priv fn report_ime(dir: str) needs { std.sys.Fs, std.sys.Stdio } {
+    let log = std.sys.Fs.read_text("$dir/protocol.log") ?? { return }
+    let events: Vec<str> = []
+    for line in std.text.lines(log) {
+        if line.contains("zwp_text_input_v3") || line.contains("zwp_input_method_v2") ||
+            (line.contains("wl_keyboard") && line.contains(".key(")) { events.push(line.clone()) }
+    }
+    let start = if events.len() > 80 { events.len() - 80 } else { 0 }
+    for i in start..events.len() { std.sys.Stdio.eprintln(events[i]) }
+}
+
+// Only the compositor's outgoing text-input events establish delivery.
+// The input method's own request and unrelated cursor updates do not.
+priv fn forwarded(log: str, event: str) -> bool {
+    let marked = false
+    for line in std.text.lines(log) {
+        if !line.contains("-> zwp_text_input_v3") { continue }
+        if line.contains(event) { marked = true }
+        if marked && line.contains(".done(") { return true }
+    }
+    false
+}
+
+test "burst cursor done before stale preedit is not a delivery acknowledgement" {
+    // Ordered excerpts from the failing private Sway run on Fibril
+    // 90baa57. The fourth done raced the IME client's third serial.
+    let stale = r#"[01:00:37.951593] zwp_text_input_v3#17.set_cursor_rectangle(53, 51, 2, 26)
+[01:00:37.951595] zwp_text_input_v3#17.commit()
+[01:00:37.951599]  -> zwp_input_method_v2#6.done()
+[01:00:37.955214] zwp_input_method_v2#6.set_preedit_string("かな", 6, 6)
+[01:00:37.955220] zwp_input_method_v2#6.commit(3)
+[01:00:37.965266]  -> wl_keyboard#13.key(181, 0, 1, 1)"#
+    let event = ".preedit_string(\"かな\""
+    assert !forwarded(stale, event)
+    let pending = " -> zwp_text_input_v3#17.preedit_string(\"かな\", 6, 6)\n"
+    assert !forwarded(pending, event)
+    assert forwarded("${pending} -> zwp_text_input_v3#17.done(5)", event)
+}
+
+priv fn delivered(path: str, offset: u64, event: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, .Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let end = std.sys.Fs.stat_fd(fd)?.len
+    if end <= offset || end - offset > 1048576 { return false }
+    let bytes = std.sys.Fs.read_exact_at(fd, offset, end - offset)?
+    let text = std.bytes.Bytes.new()
+    text.push_bytes(bytes.view_of())
+    forwarded(text.to_str() ?? "", event)
+}
+
+priv fn compose_picker(dir: str, display: str, tool: str, store: str, commit: bool, burst: bool) -> bool
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Unix, std.sys.Net }
     fails { std.sys.IoError, std.sys.Nonzero } {
     let fd = std.sys.Unix.connect("$dir/$display")?
     defer std.sys.Net.close_quiet(move fd)
@@ -149,23 +199,33 @@ priv fn compose_picker(dir: str, display: str, tool: str, store: str, commit: bo
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-M", "ctrl", "k", "-m", "ctrl"]))?
     let serial = ime_wait(fd, .Active)?
     if serial == 0 { std.sys.Stdio.eprintln("picker IME inactive"); return false }
-    // A single wtype burst can span multiple frames. Wait for each
-    // changed cursor so a delayed letter cannot acknowledge preedit.
-    for letter in ["c", "a", "f", "e"] {
-        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [letter.clone()]))?
+    if burst {
+        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["cafe", "-k", "Down"]))?
         serial = ime_wait(fd, .Cursor, serial)?
-        if serial == 0 { std.sys.Stdio.eprintln("missing cursor after $letter"); return false }
+        if serial == 0 { return false }
+    } else {
+        for letter in ["c", "a", "f", "e"] {
+            let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [letter.clone()]))?
+            serial = ime_wait(fd, .Cursor, serial)?
+            if serial == 0 { std.sys.Stdio.eprintln("missing cursor after $letter"); return false }
+        }
+        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Down"]))?
     }
-    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Down"]))?
     serial = ime_wait(fd, .Sync(7), serial)?
     if serial == 0 { return false }
-    compose(fd, serial, "かな", false)?
-    // Wait for the picker to report its changed cursor, then drain
-    // every queued done event before sending the next IME request.
-    serial = ime_wait(fd, .Cursor, serial)?
-    if serial == 0 { std.sys.Stdio.eprintln("missing preedit cursor update"); return false }
-    serial = ime_wait(fd, .Sync(8), serial)?
-    if serial == 0 { return false }
+    let log = "$dir/protocol.log"
+    for attempt in 0..2 {
+        let sent = serial
+        let offset = std.sys.Fs.stat(log)?.len
+        compose(fd, sent, "かな", false)?
+        serial = ime_wait(fd, .Cursor, sent)?
+        if serial == 0 { std.sys.Stdio.eprintln("missing preedit cursor update"); return false }
+        serial = ime_wait(fd, .Sync(8), serial)?
+        if serial == 0 { return false }
+        if delivered(log, offset, ".preedit_string(\"かな\"")? { break }
+        if attempt != 0 || serial <= sent { return false }
+        std.sys.Stdio.eprintln("undelivered preedit serial $sent, resending at $serial")
+    }
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Return", "-k", "Down", "-k", "Return", "-k", "Return"]))?
     let pending = catalogue(tool, dir, display, store, "get 1\nquit\n")?
     if !pending.ends_with(" 1 []\nrev 4\n") || !pending.contains("#1 draft marrow ") {
@@ -174,9 +234,11 @@ priv fn compose_picker(dir: str, display: str, tool: str, store: str, commit: bo
     }
     serial = ime_wait(fd, .Sync(9), serial)?
     if serial == 0 { std.sys.Stdio.eprintln("picker closed during preedit"); return false }
+    let offset = std.sys.Fs.stat(log)?.len
     compose(fd, serial, if commit { "仮名" } else { "" }, commit)?
     serial = ime_wait(fd, .Sync(10), serial)?
     if serial == 0 { return false }
+    if !delivered(log, offset, if commit { ".commit_string(\"仮名\"" } else { ".preedit_string(\"\"" })? { return false }
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Return", "-k", "Return"]))?
     let cleared = catalogue(tool, dir, display, store, "get 1\nquit\n")?
     if cleared != pending { std.sys.Stdio.eprintln("attachment before reselection: $cleared"); return false }

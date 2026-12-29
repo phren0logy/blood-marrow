@@ -190,6 +190,14 @@ expose them on the include path as
 outside the checkout. Without them the composition trial reports an
 inactive input method. Dead keys and the headless tests work independently.
 
+The picker tests run both a single typing burst and a paced query.
+They check the private Sway server trace for delivery of marked text
+before sending Enter. This requires Wayland server debug logging in
+the standard text format. The temporary trace is deleted with the seat.
+For serial verification set `BLOOD_JOBS=1` and add
+`-k "picker burst" -k "picker composition"` to the full desktop command.
+Repeat the full command with `BLOOD_JOBS=8` for concurrent coverage.
+
 ## License
 
 [MIT](LICENSE) © 2026 Andrew Nanton. The bundled Blood skill carries its

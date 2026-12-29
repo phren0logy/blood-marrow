@@ -1,17 +1,19 @@
 namespace desktop
 
-priv fn isolated(binary: str, dir: str, display: str, move args: Vec<str>) -> std.sys.Command {
+priv fn isolated(binary: str, dir: str, display: str, move args: Vec<str>, trace: bool = false) -> std.sys.Command {
     let cmd = std.sys.command(binary)
     cmd.args = move args
     cmd.cwd = dir.clone()
     cmd.stderr = .Inherit
     cmd.timeout_ns = 5000000000
-    cmd.env = .Some([
+    let env: Vec<str> = [
         "HOME=$dir", "XDG_RUNTIME_DIR=$dir", "PATH=/usr/bin", "LANG=C.UTF-8",
         "LD_LIBRARY_PATH=/usr/local/lib",
         "WLR_BACKENDS=headless", "WLR_HEADLESS_OUTPUTS=1", "WLR_RENDERER=pixman",
         "WLR_LIBINPUT_NO_DEVICES=1", "WAYLAND_DISPLAY=$display", "MARROW_ISOLATED=1",
-    ])
+    ]
+    if trace { env.push("WAYLAND_DEBUG=server") }
+    cmd.env = .Some(move env)
     cmd
 }
 
@@ -84,8 +86,15 @@ test "missing Fibril preserves a native capture across restart and retries only 
     provide { std.sys.Host } { assert exercise_seat(.Unavailable)? }
 }
 
+@target(os: "linux")
+@tag("desktop")
+@timeout(ms: 180000)
+test "picker burst keeps revision four until explicit IME reselection" {
+    provide { std.sys.Host } { assert exercise_seat(.Burst)? }
+}
+
 @derive(Copy)
-priv enum Trial { Cold, Picker, Resident, Composition, PickerComposition, Inbox, Unavailable }
+priv enum Trial { Cold, Picker, Resident, Composition, PickerComposition, Inbox, Unavailable, Burst }
 
 priv fn resident_trial(dir: str, display: str, ipc: str, binary: str, cli: str) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio }
@@ -137,7 +146,10 @@ priv fn exercise_seat(trial: Trial) -> bool
         let _ = std.sys.Process.run(build)?
         let config = temp.join("config")?
         std.sys.write_text(config, "xwayland disable\nfocus_follows_mouse no\nfor_window [app_id=\"io.github.phren0logy.marrowlab\"] floating enable\n")?
-        let sway = launch_child(isolated("/usr/bin/sway", dir, "", ["-c", config]))?
+        let trace = trial is .Burst || trial is .PickerComposition
+        let options = std.sys.SpawnOptions.piped()
+        options.stderr = if trace { std.sys.Stream.File { path: "$dir/protocol.log" } } else { std.sys.Stream.Inherit }
+        let sway = std.sys.spawn_io(isolated("/usr/bin/sway", dir, "", ["-c", config], trace), options)?
         defer std.sys.IoChild.abort(move sway)
         let display = socket(dir, "wayland-", "")?
         let ipc = socket(dir, "sway-ipc.", ".sock")?
@@ -168,10 +180,12 @@ priv fn exercise_seat(trial: Trial) -> bool
                 _ => ?
             }
         }
-        if trial is .PickerComposition {
+        if trace {
             for i in 0..20 {
                 let commit = i % 2 == 1
-                if !test_picker(dir, display, ipc, binary, cli, .Compose(commit), i)? {
+                let burst = trial is .Burst
+                if !test_picker(dir, display, ipc, binary, cli, .Compose { commit, burst }, i)? {
+                    report_ime(dir)
                     std.sys.Stdio.eprintln("picker composition failed at $i, commit=$commit")
                     return false
                 }

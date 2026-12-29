@@ -25,7 +25,7 @@ priv fn catalogue(tool: str, dir: str, display: str, store: str, input: str) -> 
 }
 
 @derive(Copy)
-priv enum PickerTrace { Single, Repeated, Compose(bool) }
+priv enum PickerTrace { Single, Repeated, Compose { commit: bool, burst: bool } }
 
 priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, trace: PickerTrace, trial: u64 = 0) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.sys.Unix, std.sys.Net }
@@ -36,11 +36,11 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
     }
     let .Some(picker) = std.sys.Env.var("MARROW_PICKER") else { return false }
     let repeated = trace is .Repeated
-    let suffix = match trace { .Single => "single", .Repeated => "repeated", .Compose(_) => "ime-$trial" }
+    let suffix = match trace { .Single => "single", .Repeated => "repeated", .Compose { .. } => "ime-$trial" }
     let store = "$dir/catalogue-$suffix"
     std.sys.Fs.make_dir_all(store)?
     let _ = std.sys.Process.run(isolated(tool, dir, display, ["--init", store.clone()]))?
-    let tags = if trace is .Compose(_) { "create-tag 1 0 cafe\ncreate-tag 2 0 cafe仮名" }
+    let tags = if trace is .Compose { .. } { "create-tag 1 0 cafe\ncreate-tag 2 0 cafe仮名" }
         else { "create-tag 1 0 kitchen/a\ncreate-tag 2 0 kitchen/b" }
     let seed = catalogue(tool, dir, display, store, "create 0 file fs - seed\n$tags\nquit\n")?
     if !seed.ends_with("rev 3\n") { return false }
@@ -60,8 +60,18 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
     if !mapped(dir, display, ipc, "fibrilpicker")? { return false }
     let saved = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "draft", "1"]))?
     if !saved.stdout.contains("tile samples") { return false }
-    if trace is .Compose(commit) {
-        if !compose_picker(dir, display, tool, store, commit)? {
+    if trace is .Compose { commit, burst } {
+        // Exercise each composition outcome both at first launch and
+        // after reopening the picker on the existing saved binding.
+        if trial % 4 >= 2 {
+            let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Escape"]))?
+            if !expect_line(mut app, "Saved to Inbox. Tagging cancelled.\n")? { return false }
+            let untagged = catalogue(tool, dir, display, store, "get 1\nquit\n")?
+            if !untagged.ends_with(" 1 []\nrev 4\n") { return false }
+            let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["r"]))?
+            if !mapped(dir, display, ipc, "fibrilpicker")? { return false }
+        }
+        if !compose_picker(dir, display, tool, store, commit, burst)? {
             std.sys.Stdio.eprintln(catalogue(tool, dir, display, store, "get 1\nquit\n")?)
             return false
         }
@@ -72,8 +82,8 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["back", "-k", "Return"]))?
     if prior.wait_within(5000000000)? != .Some(.Code(0)) { return false }
     let (tag, revision) = match trace {
-        .Compose(true) => ("cafe仮名", 5u64),
-        .Compose(false) => ("cafe", 5u64),
+        .Compose { commit: true, .. } => ("cafe仮名", 5u64),
+        .Compose { commit: false, .. } => ("cafe", 5u64),
         _ => ("kitchen/b", 6u64),
     }
     let found = catalogue(tool, dir, display, store, "find $tag\nquit\n")?
