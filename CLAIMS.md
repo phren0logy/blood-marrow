@@ -436,6 +436,31 @@ the API get at revision 5. The intended seat assertion failed. Desktop
 tree `0e3c687397e2060de202aed027c13313df8858e2` removes the forced
 failure. No new Strix run or production instrumentation.
 
+## Keyboard replacement after blur · sampled, live rollout on hold
+
+Desktop tree `cbccaaf225a21e2636df9efc13e4dc975be0104c`, Linux x86-64,
+Blood 0.0.26. On Fibril a516c59, preselecting afé/Δ before a scratchpad
+hide and reveal followed by keyboard replacement and Return attached
+that stale selection. The confirmation probe and editor API agreed on
+the suffix ID at displayed revision 4 and stored revision 5.
+
+The [five focused cases](desktop/tagging_tests.blood) passed once each
+with both ordinary and diagnostic Fibril b4739d1. Without activation,
+the suffix and empty queries followed by Down and Return cancelled.
+After blur, Return on a previously selected suffix and a new suffix
+burst also cancelled. The intact immediate chord attached with the
+probe and cancelled on the ordinary build. All cancellations left
+revision 4 before retry. All ten trials ended with one Inbox draft,
+café/Δ at revision 5 and Foot focus restored. All five probe rows
+matched the query and both opaque IDs on readback.
+
+**Open control.** In the suffix case, prepend Ctrl+K to the replacement
+keys while still omitting the initial c. The diagnostic build attached
+afé/Δ on Down and Return. The probe, API and lookup agreed. This injects
+a valid shorter query. It does not establish real input loss or explain
+the earlier Strix mismatch. Keep the active-query case separate from
+the verified focus-loss fix.
+
 ## Competing capture and copy recovery · observed locally
 
 Desktop tree `dc0aa9fe8df4079485f7046cdf2f63207699fca6`, Linux

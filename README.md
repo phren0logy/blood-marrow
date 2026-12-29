@@ -87,7 +87,7 @@ desktop experiment, recovery tests and integration boundaries. The
 
 ## Optional editor integration trial
 
-Build both CLIs first. The [Fibril contract](https://github.com/phren0logy/blood-fibril/blob/90baa574e689915b483c79144ec0b1e43fa14e69/docs/editor-api.md)
+Build both CLIs first. The [Fibril contract](https://github.com/phren0logy/blood-fibril/blob/b4739d1a2b2935602b77329ff8709a6f9655bc76/docs/editor-api.md)
 is exercised separately from normal capture. With sibling checkouts, run
 
 ```sh
@@ -197,7 +197,7 @@ This mode needs no Fibril binaries.
 
 To include the [picker trial](desktop/tagging_tests.blood), build
 `cli.main` as `blood-fibril` and `desktop.main` as `fibril-picker` in
-the sibling Fibril checkout at `90baa574e689915b483c79144ec0b1e43fa14e69`.
+the sibling Fibril checkout at `b4739d1a2b2935602b77329ff8709a6f9655bc76`.
 For the full suite, build the picker and run Marrow's tests with the
 optional Wayland text-input-v3 SDK described below.
 
@@ -213,6 +213,14 @@ for the search field, type, check the canonical name, select with Down
 and confirm with Enter. After cancelling or committing an IME composition,
 check the name and select it again. R reopens tagging and Escape closes the saved
 view. Normal capture works without either Fibril binary.
+
+After keyboard focus loss, resume with Ctrl+K and select again.
+For the five focused keyboard replacement cases use
+`-k "private replacement loss"`. With the [diagnostic build](https://github.com/phren0logy/blood-fibril/blob/b4739d1a2b2935602b77329ff8709a6f9655bc76/lab/README.md#picker-confirmation-probe)
+check for five confirmation rows in the output. Use invented data only.
+The test covers a lost activation chord and observed focus loss. A
+truncated query after successful activation can still identify a valid
+different tag. Live desktop rollout remains on hold.
 
 ### Optional input method SDK
 
