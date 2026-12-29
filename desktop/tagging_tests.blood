@@ -32,7 +32,14 @@ priv fn query(cmd: std.sys.Command, input: str) -> str needs { std.sys.Process }
 priv enum Composition { Cancel, Commit, CancelThenDown }
 
 @derive(Copy)
-priv enum PickerTrace { Single, Repeated, Resume, Compose { outcome: Composition, burst: bool } }
+priv enum PickerTrace { Single, Repeated, Resume, Delayed, Compose { outcome: Composition, burst: bool } }
+
+@target(os: "linux")
+@tag("desktop")
+@timeout(ms: 120000)
+test "delayed membership readback preserves the exact attachment and one saved draft" {
+    provide { std.sys.Host } { assert exercise_seat(.Delayed)? }
+}
 
 @target(os: "linux")
 @tag("desktop")
@@ -50,12 +57,12 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
     }
     let .Some(picker) = std.sys.Env.var("MARROW_PICKER") else { return false }
     let repeated = trace is .Repeated
-    let suffix = match trace { .Single => "single", .Repeated => "repeated", .Resume => "resume", .Compose { .. } => "ime-$trial" }
+    let suffix = match trace { .Single => "single", .Repeated => "repeated", .Resume => "resume", .Delayed => "delayed", .Compose { .. } => "ime-$trial" }
     let store = "$dir/catalogue-$suffix"
     std.sys.Fs.make_dir_all(store)?
     let _ = std.sys.Process.run(isolated(tool, dir, display, ["--init", store.clone()]))?
     let tags = if trace is .Compose { .. } { "create-tag 1 0 cafe\ncreate-tag 2 0 cafe仮名\ncreate-tag 3 0 cafex\ncreate-tag 4 0 cafe仮名x" }
-        else if trace is .Resume { "create-tag 1 0 cafe\ncreate-tag 2 0 cafeteria" }
+        else if trace is .Resume || trace is .Delayed { "create-tag 1 0 cafe\ncreate-tag 2 0 cafeteria" }
         else { "create-tag 1 0 kitchen/a\ncreate-tag 2 0 kitchen/b" }
     let seed = catalogue(tool, dir, display, store, "create 0 file fs - seed\n$tags\nquit\n")?
     let seeded = if trace is .Compose { 5u64 } else { 3u64 }
@@ -65,7 +72,9 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
     let prior = launch_child(isolated("/usr/bin/foot", dir, display, ["-d", "error", "-a", "marrowlabprior", binary.clone(), "control"]))?
     defer std.sys.IoChild.abort(move prior)
     if !mapped(dir, display, ipc, "marrowlabprior")? { return false }
-    let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--tag", tool.clone(), picker, store.clone()]))?
+    let endpoint = if trace is .Delayed { "$dir/editor-api" } else { tool.clone() }
+    if trace is .Delayed { std.sys.Fs.symlink(tool, endpoint)? }
+    let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--tag", endpoint.clone(), picker, store.clone()]))?
     defer std.sys.IoChild.abort(move app)
     if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
     let submit: Vec<str> = ["tile samples", "-M", "ctrl", "-k", "Return"]
@@ -76,23 +85,40 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
     if !mapped(dir, display, ipc, "fibrilpicker")? { return false }
     let saved = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "draft", "1"]))?
     if !saved.stdout.contains("tile samples") { return false }
-    if trace is .Resume {
+    if trace is .Resume || trace is .Delayed {
         let account = std.json.Cursor.new(init.stdout).field("account") ?? { std.sys.Stdio.eprintln("missing profile account"); return false }
         let api = isolated(tool, dir, display, ["--api", store.clone()])
         let raw = query(api, r#"{"version":1,"op":"resolve_tag","name":"cafe"}"#)?
         let target = std.json.decode<Resolution>(raw) ?? { std.sys.Stdio.eprintln("invalid tag resolution"); return false }
         if target.code != "ok" || target.revision != 4 || target.tag.name != "cafe" || target.tag.id.is_empty() { std.sys.Stdio.eprintln(raw); return false }
-        let log = "$dir/protocol.log"
-        let offset = std.sys.Fs.stat(log)?.len
-        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-M", "ctrl", "k", "-m", "ctrl", "caf", "-k", "Down", "-k", "Down"]))?
-        for action in ["move scratchpad", "scratchpad show"] {
-            let _ = std.sys.Process.run(isolated("/usr/bin/swaymsg", dir, display, ["-s", "$dir/$ipc", action.clone()]))?
+        if trace is .Delayed {
+            // Registration and the chooser use real Fibril. Only Marrow's
+            // next API call goes to the delayed process.
+            let token = account.as_str() ?? { return false }
+            let ack = ""
+            hotplug_line(mut app, mut ack)?
+            if ack != "{\"account\":\"$token\",\"id\":1}\n" { return false }
+            std.sys.Fs.remove(endpoint)?
+            std.sys.Fs.symlink("$dir/slow-api", endpoint)?
+            let start = std.sys.Clock.now()
+            let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-M", "ctrl", "k", "-m", "ctrl", "cafe", "-k", "Down", "-M", "ctrl", "-k", "Return", "-m", "ctrl"]))?
+            let status = ""
+            hotplug_line(mut app, mut status, start + 2500000000)?
+            if status != "Saved to Inbox. Shared tag added.\n" { return false }
+            std.sys.Stdio.eprintln("delayed attachment reply ms ${(std.sys.Clock.now() - start) / 1000000}")
+        } else {
+            let log = "$dir/protocol.log"
+            let offset = std.sys.Fs.stat(log)?.len
+            let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-M", "ctrl", "k", "-m", "ctrl", "caf", "-k", "Down", "-k", "Down"]))?
+            for action in ["move scratchpad", "scratchpad show"] {
+                let _ = std.sys.Process.run(isolated("/usr/bin/swaymsg", dir, display, ["-s", "$dir/$ipc", action.clone()]))?
+            }
+            let setup = presses(protocol_since(log, offset)?, true)
+            std.sys.Stdio.eprintln("before resume $setup")
+            if !mapped(dir, display, ipc, "fibrilpicker")? || setup != "+1 2 3 4 5 5 leave" { keyboard_events(dir); return false }
+            let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-M", "ctrl", "k", "-m", "ctrl", "e", "-k", "Down", "-M", "ctrl", "-k", "Return", "-m", "ctrl"]))?
+            if !expect_line(mut app, "Saved to Inbox. Shared tag added.\n")? { keyboard_events(dir); return false }
         }
-        let setup = presses(protocol_since(log, offset)?, true)
-        std.sys.Stdio.eprintln("before resume $setup")
-        if !mapped(dir, display, ipc, "fibrilpicker")? || setup != "+1 2 3 4 5 5 leave" { keyboard_events(dir); return false }
-        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-M", "ctrl", "k", "-m", "ctrl", "e", "-k", "Down", "-M", "ctrl", "-k", "Return", "-m", "ctrl"]))?
-        if !expect_line(mut app, "Saved to Inbox. Shared tag added.\n")? { keyboard_events(dir); return false }
         std.sys.Stdio.eprintln("attachment acknowledged, checking membership")
         let actual = assignment(tool, dir, display, store, account.as_str() ?? { std.sys.Stdio.eprintln("invalid account"); return false })?
         std.sys.Stdio.eprintln("expected ${target.tag.id}, read $actual")
@@ -100,6 +126,11 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
         if result.revision != 5 || result.objects.len() != 1 || result.objects[0].tags.len() != 1 ||
             result.objects[0].tags[0].id != target.tag.id || result.objects[0].tags[0].name != "cafe" || result.code != "ok" {
             return false
+        }
+        if trace is .Delayed {
+            let request = std.sys.Fs.read_regular_bounded_nofollow("$dir/delayed-get", 1024)?.to_str() ?? { return false }
+            if request != "{\"version\":1,\"op\":\"get\",\"id\":${std.json.encode(result.objects[0].id)}}" { return false }
+            std.sys.Stdio.eprintln("delayed get matched the registered draft")
         }
         std.sys.Stdio.eprintln("membership verified")
     } else if trace is .Compose { outcome, burst } {
@@ -124,7 +155,7 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["back", "-k", "Return"]))?
     if prior.wait_within(5000000000)? != .Some(.Code(0)) { std.sys.Stdio.eprintln("Foot return failed"); return false }
     let (tag, revision) = match trace {
-        .Resume => ("cafe", 5u64),
+        .Resume | .Delayed => ("cafe", 5u64),
         .Compose { outcome: .Commit, .. } => ("cafe仮名x", 7u64),
         .Compose { outcome: .Cancel, .. } => ("cafex", 7u64),
         .Compose { outcome: .CancelThenDown, .. } => ("cafe", 7u64),

@@ -7,10 +7,18 @@ test "membership shows only whole quoted names and never reinterprets separators
     let exact = "é".repeat(23)
     reply.objects[0].tags[0].name = exact.clone()
     assert membership(reply, "draft1") == .Some("Current tags: \"$exact\"")
-    for name in ["${exact}x", "a\u{a0}b", "a\u{2028}b", "a\u{202e}b", "a\nb"] {
+    for name in ["café Δ", "東京", "👩‍💻", "می‌روم"] {
+        reply.objects[0].tags[0].name = name.clone()
+        assert membership(reply, "draft1") == .Some("Current tags: \"$name\"")
+    }
+    for name in ["a\u{200b}b", "a\u{202f}b", "a\u{2003}b", "a\u{3000}b", "a\u{ad}b",
+        "a\u{feff}b", "a\u{2060}b", "a\u{e0041}b", "a\u{3164}b", "a\u{2800}b",
+        "a\u{200d}b", "\u{200c}京", "京\u{200d}", "京\u{200d}a", "京\u{200d}\u{200d}京",
+        "${exact}x", "a\u{a0}b", "a\u{2028}b", "a\u{202e}b", "a\nb"] {
         reply.objects[0].tags[0].name = name.clone()
         assert membership(reply, "draft1") == .Some("Current tags: 1 (names omitted)")
         assert reply.objects[0].tags[0].name == name
+        assert reply.objects[0].tags[0].id == "1"
     }
     reply.objects[0].tags.push(Tag { id: "", name: "invalid" })
     assert membership(reply, "draft1").is_none()

@@ -1,7 +1,7 @@
 namespace cli.tag_fixture
 
 // One invented picker and its editor API for the saved-view process test.
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Clock, std.sys.Fs } fails { std.sys.IoError } {
     let args = std.os.args()
     if args.len() != 2 { return 2 }
     std.sys.Stdio.eprintln("private fixture diagnostic")
@@ -11,6 +11,13 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Clock } fails { 
         return 0
     }
     let input = std.sys.Stdio.read_all_bytes(1024)?.to_str() ?? { return 2 }
+    if args[1].ends_with("/catalogue-delayed") {
+        // Only the seat fixture uses this working directory. Record the
+        // exact get before stalling so a missing lookup cannot pass.
+        std.sys.write_text("delayed-get", input)?
+        std.sys.Clock.sleep(std.time.millis(3000))
+        return 1
+    }
     if input != r#"{"version":1,"op":"get","id":"draft1"}"# { return 2 }
     if args[1] == "slow" { std.sys.Clock.sleep(std.time.millis(3000)) }
     if args[1] == "invalid" { std.sys.Stdio.write_out("invalid\n")?; return 0 }

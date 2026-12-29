@@ -1,5 +1,42 @@
 # Capture evidence
 
+## Membership names and delayed lookup · observed, desktop hold
+
+Linux x86-64, Blood 0.0.26, desktop tree
+`d8af2fd65f4e013c6e62605ec27e6e83ae2403ca`, CLI tree
+`36fb69c64cbba87155c584fd6626a94161ca97b7`.
+The [membership test](desktop/membership_tests.blood) failed on the
+count assertion for U+200B before the display change. It now checks
+U+200B, U+202F, other blanks, format characters and malformed joiner
+contexts while retaining the original name and ID. Café with Greek,
+Japanese, Persian and a joined emoji retain their quoted names.
+This is a display heuristic. Joiners between non-ASCII characters can
+still be invisible. The tests do not establish visual uniqueness.
+Headless layout uses estimated character widths. Neither the Linux
+geometry checks nor the reported Mac arm64 headless checks on
+`ef4f41d` measure fonts, wrapping on a real display or pixels.
+
+One [delayed lookup trial](desktop/tagging_tests.blood) used the
+optimized Marrow `ef4f41d` editor below and CLI SHA-256
+`ba699b9924fc9f87e3921db57d2354d5025b447e56f6ed62b08a035b06947d8d`
+with the same Fibril `9440e29` picker and CLI listed below.
+In private Sway the [fixture](cli/tag_fixture.blood) recorded the
+exact get for draft `7010830645118746920:4` and requested a 3 s sleep.
+The exact success line arrived 553 ms after starting picker input
+(2.5 s test bound). The real API returned just `cafe` with ID
+`7010830645118746920:2` at revision 5. Foot regained focus and the
+original draft was unchanged and alone in the Inbox. This injected
+delay tests the prior optimized editor, before the Unicode change.
+
+The updated development editor passed the private Sway cancellation
+and stale-selection test with Fibril `9440e29` in a serial run.
+An overlapping headless run superseded the first verdict despite
+passing assertions. Only the serial result counts. Sway lacked the
+optional background helper. This checks the attachment flow with
+ordinary names. Unicode display checks are headless. The workflow
+passed 57 uncached tests, lint and CLI build with the Clang 23.1.5
+vectorization warning. No live desktop or rollout approval.
+
 ## Bounded membership display · observed, desktop hold
 
 Linux x86-64, Blood 0.0.26, desktop tree
@@ -13,7 +50,7 @@ The [native tests](desktop/membership_tests.blood) reproduced zero
 draft height at 56 tags and a 3.002 second completion for a three-second
 lookup on the previous implementation. The new layout checks passed
 for 56 short and four 256-byte names in Attached and Review. They
-check scene geometry and accessibility text. Quoted names at 48 bytes
+check estimated scene geometry and accessibility text. Quoted names at 48 bytes
 fit the display policy. At 49 bytes, or with a no-break space, line
 separator, bidi override or newline, only a count appears.
 

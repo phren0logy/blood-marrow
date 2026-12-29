@@ -252,7 +252,9 @@ After a successful attachment the local saved view reads current tags
 by the saved reference. This optional lookup has a 500 ms timeout.
 This is a snapshot. Other writers can change it.
 Long lists and names with unsafe formatting show a count instead of
-names. The full names remain in Fibril.
+names. This includes zero-width spaces and narrow no-break spaces.
+Marrow allows joiners between non-ASCII characters for scripts and
+emoji. The full names and IDs remain unchanged in Fibril.
 An empty list shows **No shared tags**. A failed lookup shows **Current
 tags unavailable** and leaves the acknowledged attachment successful.
 Names stay out of the command reply. Close with Escape.
@@ -282,7 +284,10 @@ existing optimized builds, set `MARROW_RELEASE_DIR` to a trusted absolute
 directory containing `desktop.main` built as `probe` and `cli.main` built
 as `blood-marrow`. Record the revisions and hashes of all four programs.
 Use `-k "resuming a picker"` for the cafe versus cafeteria selection.
-Use `BLOOD_JOBS=1` on a busy host. Replacement, resume and picker IME
+Use `-k "delayed membership readback"` to stall only the optional
+lookup after a real attachment. The test builds a disposable Blood
+fixture and checks the saved ID through the original Fibril API.
+Use `BLOOD_JOBS=1` on a busy host. Replacement, resume, delayed and picker IME
 trials print the private Sway trace path and retain traces on failure.
 Keep logs private. On a watchdog kill inspect the printed path.
 The unpaced test reports elapsed time after each complete readback and

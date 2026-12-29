@@ -103,7 +103,7 @@ test "picker burst keeps the draft untagged until explicit IME reselection" {
 }
 
 @derive(Copy)
-priv enum Trial { Cold, Picker, Replacements, Resident, Composition, PickerComposition, Inbox, Unavailable, Burst, Conflict, Loss, ActiveDetach, Resume }
+priv enum Trial { Cold, Picker, Replacements, Resident, Composition, PickerComposition, Inbox, Unavailable, Burst, Conflict, Loss, ActiveDetach, Resume, Delayed }
 
 priv fn resident_trial(dir: str, display: str, ipc: str, binary: str, cli: str) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio }
@@ -153,7 +153,7 @@ priv fn exercise_seat(trial: Trial) -> bool
         // so even an outer watchdog kill leaves the named path available.
         let replacement = trial is .Replacements || trial is .Loss || trial is .ActiveDetach
         let composition = trial is .Burst || trial is .PickerComposition
-        let trace = composition || replacement || trial is .Resume
+        let trace = composition || replacement || trial is .Resume || trial is .Delayed
         let temp = if trace { std.r#test.TempDir.new_in("/tmp", "marrow-seat")? }
             else { std.r#test.TempDir.with_prefix("marrow-seat")? }
         defer std.r#test.TempDir.close_quiet(move temp)
@@ -175,6 +175,12 @@ priv fn exercise_seat(trial: Trial) -> bool
             let _ = std.sys.Process.run(build)?
         }
         let config = temp.join("config")?
+        if trial is .Delayed {
+            let build = std.sys.command("blood")
+            build.args = ["--db", temp.join("build-store")?, "build", "--dev", "cli.tag_fixture.main", "-o", temp.join("slow-api")?]
+            build.stderr = .Inherit
+            let _ = std.sys.Process.run(build)?
+        }
         std.sys.write_text(config, "xwayland disable\nfocus_follows_mouse no\nfor_window [app_id=\"io.github.phren0logy.marrowlab\"] floating enable\n")?
         let keep = trace
         defer {
@@ -233,8 +239,9 @@ priv fn exercise_seat(trial: Trial) -> bool
         let seat = launch_child(isolated("/usr/bin/wtype", dir, display, ["-s", "240000"]))?
         defer std.sys.IoChild.abort(move seat)
         if trial is .Inbox { return inbox_trial(dir, display, ipc, binary, cli)? }
-        if trial is .Resume {
-            let ok = test_picker(dir, display, ipc, binary, cli, .Resume)?
+        if trial is .Resume || trial is .Delayed {
+            let mode: PickerTrace = if trial is .Resume { .Resume } else { .Delayed }
+            let ok = test_picker(dir, display, ipc, binary, cli, mode)?
             keep = !ok
             return ok
         }

@@ -134,6 +134,22 @@ priv fn current_tags(config: Picker, id: str, timeout: u64) -> Option<str> needs
     membership(read_reply(config, request, timeout)?, id)
 }
 
+// Display only. Joiners can be meaningful inside words and emoji.
+priv fn ambiguous_name(name: str) -> bool {
+    let non_ascii = false
+    let joining = false
+    for c in name.chars() {
+        if std.text.is_term_hazard(c) || (c != 32 && std.text.is_whitespace(c)) ||
+            c == 0xad || c == 0x200b || c == 0x2060 || c == 0xfeff ||
+            c == 0x3164 || c == 0x2800 || (c >= 0xe0000 && c <= 0xe007f) { return true }
+        let joiner = c == 0x200c || c == 0x200d
+        if (joining && (c < 128 || joiner)) || (joiner && !non_ascii) { return true }
+        joining = joiner
+        non_ascii = c >= 128
+    }
+    joining
+}
+
 priv fn membership(reply: Response, id: str) -> Option<str> {
     if reply.code != "ok" || reply.objects.len() != 1 || reply.objects[0].id != id || reply.objects[0].kind != "draft" { return .None }
     let count = reply.objects[0].tags.len()
@@ -143,7 +159,7 @@ priv fn membership(reply: Response, id: str) -> Option<str> {
     for tag in reply.objects[0].tags {
         if tag.id.is_empty() || tag.name.is_empty() { return .None }
         if omit { continue }
-        if tag.name.len() > 48 || tag.name.contains("\u{a0}") || std.text.escape_term_hazards(tag.name) != tag.name {
+        if tag.name.len() > 48 || ambiguous_name(tag.name) {
             omit = true
             continue
         }
