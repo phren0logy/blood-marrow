@@ -1,0 +1,31 @@
+namespace desktop.tray
+
+// The bar owns polling and click dispatch. Only these three strings can
+// cross its stdout boundary, even if the profile cannot be opened.
+@derive(std.Json)
+priv struct Badge {
+    text: str,
+    tooltip: str,
+    class: str,
+}
+
+priv fn badge(profile: str) -> Badge needs { std.sys.Fs } {
+    let .Some((count, unfinished)) = marrow.tray_state(profile) else {
+        return Badge { text: "M ?", tooltip: "Marrow unavailable", class: "unavailable" }
+    }
+    let mark = if unfinished { " ▪" } else { "" }
+    let action = if unfinished { "Resume capture" } else { "Quick Capture" }
+    Badge {
+        text: "M $count$mark",
+        tooltip: "Left click   $action\nRight click   Inbox",
+        class: if unfinished { "active" } else { "idle" },
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    let args = std.os.args()
+    if std.sys.Env.var("MARROW_ISOLATED") != .Some("1") || args.len() != 2 ||
+        args[0] != "--profile" || !args[1].starts_with("/") || args[1] == "/" { return 2 }
+    std.sys.Stdio.write_out("${std.json.encode(badge(args[1]))}\n")?
+    0
+}

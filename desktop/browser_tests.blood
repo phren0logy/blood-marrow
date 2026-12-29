@@ -68,7 +68,7 @@ test "Inbox shows aligned selection range confirmation and reachable controls on
             let help = ui.snapshot_rects(scene, [root.child("help")])[0].rect
             assert help.h > 0.0 && help.bottom() <= 340.0
             if b.list.len() == 0 { continue }
-            let rows = root.child("rows")
+            let rows = root.child("panels").child("rows")
             let row = rows.child("row$index")
             assert scene.a11y.speak(row.child("id").child("number")).contains(">  #1")
             let rect = ui.snapshot_rects(scene, [row])[0].rect
@@ -82,5 +82,47 @@ test "Inbox shows aligned selection range confirmation and reachable controls on
             let _ = scene.step_host_with(b, mut sh, draw_inbox)
             assert scene.a11y.speak(root.child("actions")).contains("Move draft #1 to Trash?")
         }
+    }
+}
+
+test "wide Inbox follows only explicit local links and returns by ID after reordering" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test, ui.WindowHost } {
+        for arg in ["--profile", "/lab", "init"] { std.sys.Env.Test.push_arg(arg) }
+        assert marrow.run_cli() == 0
+        let .Some(first) = sample_list(3) else { assert false; return }
+        assert first.change(0, .Archive)
+        let .Some(s) = marrow.open_session("/lab", false) else { assert false; return }
+        let body = "Reef Δ\n[[draft:2]] [[draft:3]] [[draft:4]] [[draft:2]] [[draft:01]] [[draft:8]] [[draft:1]] [[draft:"
+        assert s.sync(body, .Submit) is .Saved { id: 4, .. }
+        let .Some(list) = marrow.inbox("/lab") else { assert false; return }
+        let b = Browser { list, wide: true, look: Look { mode: .Sonar } }
+        assert b.list.neighbors(0) == [1u64, 2u64]
+        assert b.list.excerpt(0) == .Some(body.clone())
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(920.0, 520.0)
+        let root = ui.key("inbox").child("panels")
+        let detail = root.child("detail")
+        let _ = scene.step_host_with(b, mut sh, draw_inbox)
+        let panes = ui.snapshot_rects(scene, [root.child("rows"), detail])
+        assert panes[0].rect.w > 300.0 && panes[1].rect.x > panes[0].rect.right()
+        assert scene.a11y.speak(detail.child("map").child("targets").child("target0").child("draft")).contains("#2")
+        press_list(mut b, .Char('2'))
+        assert b.list.row(b.cursor) == .Some((1, "wing 0"))
+        assert b.list.change(0, .Down)
+        refresh(mut b, true)
+        press_list(mut b, .Left)
+        assert b.cursor == 1 && b.list.excerpt(b.cursor) == .Some(body.clone())
+        b.look.mode = .Relay
+        scene.invalidate()
+        let _ = scene.step_host_with(b, mut sh, draw_inbox)
+        // Access.speak substitutes question marks for non-ASCII bytes.
+        let decl = scene.slab.v.decl
+        let node = decl.find(detail.child("excerpt").child("body")) ?? { fail NotFound {} }
+        let at = decl.text_at[node.to_u64()].to_u64()
+        assert decl.text_len[node.to_u64()].to_u64() == body.len()
+        for i in 0..body.len() { assert decl.bytes.view_of()[at+i] == body.byte(i) }
+        press_list(mut b, .Char('1'))
+        assert b.cursor == 1 && b.trail.is_empty()
     }
 }

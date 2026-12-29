@@ -1,0 +1,8 @@
+namespace marrow
+
+// Derive both indicators from one replay. A concurrent submit cannot
+// appear in the count and still be marked as an unfinished capture.
+pub fn tray_state(dir: str) -> Option<(u64, bool)> needs { std.sys.Fs } {
+    let owner = inspect(profile_path(dir)?) ?? { return .None }
+    .Some((owner.inbox.len(), !owner.stash.text.is_empty()))
+}

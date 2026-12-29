@@ -4,6 +4,8 @@ priv struct Browser {
     look: Look = Look {},
     list: marrow.Inbox,
     cursor: u64 = 0,
+    trail: Vec<u64> = [],
+    wide: bool = false,
     stale: bool = false,
     pending: Option<marrow.InboxAction> = .None,
     notice: str = "",
@@ -60,9 +62,23 @@ priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent 
         _ if b.stale => (),
         .Tab => {
             let next: marrow.Folder = match folder { .Inbox => .Archive, .Archive => .Trash, .Trash => .Inbox }
-            if b.list.show(next) { b.cursor = 0 } else { b.stale = true }
+            if b.list.show(next) { b.cursor = 0; b.trail.clear() } else { b.stale = true }
         },
         _ if b.list.len() == 0 => (),
+        .Char(c) if b.wide && b.look.mode == .Sonar && c >= '1' && c <= '6' => {
+            let links = b.list.neighbors(b.cursor)
+            let slot = c.to_u64() - 49
+            if slot < links.len() && b.list.row(b.cursor) is .Some((id, _)) {
+                b.trail.push(id)
+                b.cursor = links[slot]
+            }
+        },
+        .Left if b.look.mode == .Sonar => {
+            if (try b.trail.pop()) is .Ok(id) {
+                if b.list.locate(id) is .Some(index) { b.cursor = index }
+                else { b.notice = "Previous draft is no longer available" }
+            }
+        },
         .Char('a') if folder == .Inbox => { b.pending = .Some(.Archive) },
         .Char('d') if folder == .Inbox => { b.pending = .Some(.Remove) },
         .Char('u') if folder != .Inbox => { b.pending = .Some(.Restore) },
@@ -106,6 +122,8 @@ priv fn draw_inbox(b: Browser, mut v: ui.View<u8>) {
             v.text("heading", heading, if press { strong } else { marker })
             v.text("range", "${layout_hint(b.look)}      $range", muted)
         }
+        let split = v.width() >= 800.0 && v.height() >= 420.0
+        let panels = v.open_row("panels", ui.Box { h: .Fill, gap: 16.0 })
         v.col("rows", ui.Box { h: .Fill, gap: 3.0 }) { mut v =>
             if count == 0 { v.text("empty", "No drafts in $title", muted) }
             for i in start..end {
@@ -127,6 +145,8 @@ priv fn draw_inbox(b: Browser, mut v: ui.View<u8>) {
                 }
             }
         }
+        if split && !b.stale { detail_panel(b, mut v) }
+        v.end(move panels)
         let enter = if std.os.macos() { "Return" } else { "Enter" }
         if b.stale {
             v.text("actions", "List changed or unavailable", strong)
@@ -152,10 +172,10 @@ priv fn ignore_list(mut _b: Browser, move _msg: u8, move cmds: ui.Cmds<u8>) -> u
 
 priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance: Appearance) -> u8
     needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
-    let b = Browser { list: move list }
+    let b = Browser { list: move list, wide: true }
     let focused = false
     let next_refresh = std.sys.Clock.now() + 1000000000
-    let scene = ui.Scene.new<u8>(560.0, 340.0)
+    let scene = ui.Scene.new<u8>(920.0, 520.0)
     // Leave input following Enter in the host queue for the editor.
     let events: [ui.engine.HostEvent; 1] = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }]
     loop {
@@ -177,7 +197,10 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
             next_refresh = 0
         }
         let .Some(input) = sh.event_input(event, 0.0, 0.0) else { continue }
-        if input is .Resize { .. } {
+        if input is .Wheel { .. } || input is .Pan { .. } {
+            scene.input_with(mut b, input, draw_inbox, ignore_list)
+        } else if input is .Resize { width, height } {
+            b.wide = width >= 800.0 && height >= 420.0
             scene.input_with(mut b, input, draw_inbox, ignore_list)
         } else if focused && input is .Key { key, mods } {
             if b.pending.is_none() && layout_key(mut appearance, mut b.look, .Browse, input) {
@@ -188,7 +211,12 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
                 .Close => { return 0 },
                 .Edit => {
                     if b.list.open(b.cursor) is .Some(session) && b.list.row(b.cursor) is .Some((id, _)) {
-                        return window(mut sh, mut session, .Saved(id), .None, false, mut appearance)?
+                        let context: Vec<(u64, str)> = []
+                        let start = b.cursor / 6 * 6
+                        for i in start..std.num.min(start+6, b.list.len()) {
+                            if b.list.row(i) is .Some(row) { context.push(row.clone()) }
+                        }
+                        return window(mut sh, mut session, .Saved(id), .None, false, mut appearance, move context)?
                     }
                     b.stale = true
                 },

@@ -2,10 +2,12 @@ namespace desktop
 
 priv fn ignore(mut _p: Page, move _msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> { cmds }
 
-priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface, picker: Option<Picker>, resident: bool, mut appearance: Appearance) -> u8
+priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface, picker: Option<Picker>, resident: bool,
+    mut appearance: Appearance, move context: Vec<(u64, str)>) -> u8
     needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
-    let scene = ui.Scene.new<u8>(560.0, 340.0)
+    let scene = if context.is_empty() { ui.Scene.new<u8>(560.0, 340.0) } else { ui.Scene.new<u8>(920.0, 520.0) }
     let p = page(session.text(), surface)
+    p.context = move context
     appearance.next = 0
     let binding: Option<Binding> = .None
     let launch = false
@@ -133,7 +135,7 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
     }
 }
 
-priv enum Start { Browse(marrow.Inbox), Edit(marrow.Session) }
+priv enum Start { Browse(marrow.Inbox), Edit(marrow.Session), Review(u64) }
 
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
     if std.sys.Env.var("MARROW_ISOLATED") != .Some("1") { return 2 }
@@ -146,25 +148,31 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Rand
     let pad = args.len() == 3 && args[2] == "--pad"
     let resident = args.len() == 3 && args[2] == "--resident"
     let browse = args.len() == 3 && args[2] == "--inbox"
+    let review = args.len() == 5 && args[2] == "--review"
     let picker: Option<Picker> = .None
     if args.len() == 6 && args[2] == "--tag" {
         for i in 3..6 { if !args[i].starts_with("/") { return 2 } }
         picker = .Some(Picker { api: args[3].clone(), binary: args[4].clone(), store: args[5].clone() })
     }
-    if (args.len() != 2 && !pad && !resident && !browse && picker.is_none()) || args[0] != "--profile" { return 2 }
-    let start = if browse {
+    if (args.len() != 2 && !pad && !resident && !browse && !review && picker.is_none()) || args[0] != "--profile" { return 2 }
+    let start = if review {
+        Start.Review(std.num.parse_u64(args[3]) ?? { return 2 })
+    } else if browse {
         Start.Browse(marrow.inbox(args[1]) ?? { return 4 })
     } else {
         Start.Edit(marrow.open_session(args[1], pad) ?? { return 4 })
     }
     let appearance = Appearance { path: "${args[1]}/layouts.json", palette: theme_path() }
     provide { ui.WindowHost } {
-        let sh = ui.Window.open(560.0, 340.0, "io.github.phren0logy.MarrowLab", .Dark, .Standard {})
+        let wide = browse || review
+        let sh = ui.Window.open(if wide { 920.0 } else { 560.0 }, if wide { 520.0 } else { 340.0 },
+            "io.github.phren0logy.MarrowLab", .Dark, .Standard {})
         defer sh.close()
         if !sh.is_open() { return 3 }
         match move start {
+            .Review(id) => review_window(mut sh, args[1], id, args[4], mut appearance),
             .Browse(list) => browse_inbox(mut sh, move list, mut appearance)?,
-            .Edit(session) => window(mut sh, mut session, if pad { Surface.Pad } else { Surface.Capture }, picker, resident, mut appearance)?,
+            .Edit(session) => window(mut sh, mut session, if pad { Surface.Pad } else { Surface.Capture }, picker, resident, mut appearance, [])?,
         }
     }
 }

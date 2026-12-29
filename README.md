@@ -112,6 +112,9 @@ retrying, including after lost output.
 The [isolated desktop trial](docs/trials.md) also supports filing.
 [Choose Relay, Sonar or Press](docs/trials.md#choose-a-desktop-layout)
 for each task with Ctrl+L, or use Ctrl+Shift+L to match all tasks.
+The [wide workspace and proposal review](docs/trials.md#browse-linked-drafts-and-review-a-proposal)
+use the same local journal. [Omarchy tray setup](docs/tray.md) and the
+[mobile capture library](docs/mobile.md) are isolated trials.
 In `--inbox`, Tab switches folders. A archives, D moves to Trash and U
 restores a filed draft. Check the ID and press Y to confirm or Esc to cancel.
 

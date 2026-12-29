@@ -1,0 +1,71 @@
+namespace mobile
+
+// One owned session per main-thread presentation. Paths come from the host,
+// never from a document or a restored UI snapshot.
+@export("marrow_open")
+pub fn open_capture(directory: [u8], create: bool, layout: u8) -> u64 {
+    let mode: Layout = match layout { 0 => .Relay, 1 => .Sonar, 2 => .Press, _ => { return 0 } }
+    let path = std.text.from_utf8_slice(directory) ?? { return 0 }
+    if path.contains("\0") { return 0 }
+    provide { std.sys.Host } {
+        if create && !marrow.create_profile(path) { return 0 }
+        let s = marrow.open_session(path, false) ?? { return 0 }
+        let .Ok(handle) = std.hot.try_box_new(Capture.new(move s, mode)) else { return 0 }
+        handle
+    }
+}
+
+@export("marrow_close")
+pub fn close_capture(handle: u64) -> bool { std.hot.try_box_drop<Capture>(handle) }
+
+// A marked range blocks submission. It never replaces the saved text.
+@export("marrow_input")
+pub fn capture_input(handle: u64, base: u64, bytes: [u8], anchor: u64, caret: u64, marked: bool) -> bool {
+    let text = std.text.from_utf8_slice(bytes) ?? { return false }
+    let c = std.hot.try_box_take<Capture>(handle) ?? { return false }
+    let ok = false
+    if marked {
+        if !c.done() && base == c.revision() && c.model.outcome != .Failed {
+            c.composition(true)
+            ok = true
+        }
+    } else {
+        provide { std.sys.Host } {
+            ok = c.commit(base, move text, ui.doc.Selection { anchor, caret })
+        }
+    }
+    std.hot.try_box_put(handle, move c).is_none() && ok
+}
+
+// The size includes no terminator. A short buffer receives no partial UTF-8.
+// The return value distinguishes empty text from an invalid handle.
+@export("marrow_read")
+pub fn read_capture(handle: u64, mut out: [u8], mut size: u64, mut revision: u64, mut anchor: u64, mut caret: u64,
+    mut layout: u8) -> u8 {
+    let c = std.hot.try_box_take<Capture>(handle) ?? { return 0 }
+    size = c.model.text.len()
+    if out.len() >= size {
+        for i in 0..size { out[i] = c.model.text.byte(i) }
+    }
+    revision = c.revision()
+    anchor = c.model.selection.anchor
+    caret = c.model.selection.caret
+    layout = match c.layout() { .Relay => 0u8, .Sonar => 1u8, .Press => 2u8 }
+    let state = match c.model.outcome {
+        .Current => 1u8, .Hidden => 2u8, .Saved { .. } => 3u8, .Failed => 4u8, .TooLarge => 5u8, .Empty => 6u8,
+    }
+    if std.hot.try_box_put(handle, move c).is_some() { return 0 }
+    state
+}
+
+@export("marrow_event")
+pub fn capture_event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, t_ns: u64) -> u32 {
+    let c = std.hot.try_box_take<Capture>(handle) ?? { return 0 }
+    provide { std.sys.Host, ui.WindowHost } {
+        c.route(ui.engine.HostEvent { kind, mods, a, b, t_ns })
+        c.frame(handle)
+    }
+    let requests = c.surface.requests(0, false)
+    if std.hot.try_box_put(handle, move c).is_some() { return 0 }
+    requests
+}

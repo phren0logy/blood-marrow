@@ -199,3 +199,23 @@ test "caret tracks an undo and a hard break without treating trailing spaces as 
         assert scene.slab.shown.field_paints.is_empty()
     }
 }
+
+test "Relay split editor preserves the focused UTF-16 selection through layout changes" {
+    provide { ui.WindowHost } {
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(920.0, 520.0)
+        let p = page("café", .Saved(7))
+        p.context = [(7, "café"), (6, "pond")]
+        p.selection = ui.doc.Selection { anchor: 1, caret: 5 }
+        let split = redraw(mut p, mut scene, mut sh)
+        assert split.active == 1 && split.sel_start == 1 && split.sel_end == 4
+        assert split.x > 228.0
+        assert scene.a11y.speak(ui.key("workspace").child("index").child("row6")).contains("pond")
+        p.look.mode = .Press
+        let full = redraw(mut p, mut scene, mut sh)
+        assert full.active == 1 && full.sel_end == 4 && full.x < 228.0
+        p.look.mode = .Relay
+        assert redraw(mut p, mut scene, mut sh) == split
+    }
+}

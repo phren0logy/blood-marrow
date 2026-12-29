@@ -1,0 +1,37 @@
+namespace desktop.tray
+
+test "tray exposes only Inbox count and unfinished capture across submit and filing" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test } {
+        for arg in ["--profile", "/private-trial"] { std.sys.Env.Test.push_arg(arg) }
+        assert main()? == 2
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+        std.sys.Env.Test.set("MARROW_ISOLATED", "1")
+        assert main()? == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == "{\"text\":\"M ?\",\"tooltip\":\"Marrow unavailable\",\"class\":\"unavailable\"}\n"
+        assert !std.sys.Fs.exists("/private-trial/marrow-lab.db")?
+        std.sys.Env.Test.push_arg("init")
+        assert marrow.run_cli() == 0
+        std.sys.Env.Test.clear_args()
+        for arg in ["--profile", "/private-trial"] { std.sys.Env.Test.push_arg(arg) }
+        std.sys.Stdio.Capture.clear_stdout()
+        let idle = "{\"text\":\"M 0\",\"tooltip\":\"Left click   Quick Capture\\nRight click   Inbox\",\"class\":\"idle\"}\n"
+        assert main()? == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == idle
+        let .Some(capture) = marrow.open_session("/private-trial", false) else { assert false; return }
+        let text = "δ lagoon\n{\"class\":\"override\"}\n[don’t open](../private)"
+        assert capture.sync(text, .Flush) == .Current
+        std.sys.Stdio.Capture.clear_stdout()
+        assert main()? == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == "{\"text\":\"M 0 ▪\",\"tooltip\":\"Left click   Resume capture\\nRight click   Inbox\",\"class\":\"active\"}\n"
+        assert capture.sync(text, .Submit) is .Saved { id: 1, .. }
+        std.sys.Stdio.Capture.clear_stdout()
+        assert main()? == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == idle.replace("M 0", "M 1")
+        let .Some(list) = marrow.inbox("/private-trial") else { assert false; return }
+        assert list.change(0, .Archive)
+        std.sys.Stdio.Capture.clear_stdout()
+        assert main()? == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == idle
+        assert std.sys.Stdio.Capture.stderr_text()?.is_empty()
+    }
+}

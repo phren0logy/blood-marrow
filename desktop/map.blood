@@ -1,0 +1,53 @@
+namespace desktop
+
+priv fn detail_panel(b: Browser, mut v: ui.View<u8>) {
+    let .Some((id, _)) = b.list.row(b.cursor) else { return }
+    let title = v.style(ui.Style { font: ui.Font { face: ui.FACE_SEMIBOLD, size_pt: 16.0 }, color: .Some(b.look.accent) })
+    let ink = v.style(ui.Style { color: .Some(b.look.ink) })
+    let hint = v.style(hint_style(b.look))
+    let paper = v.style(ui.Style { bg: .Some(ui.Color.mix_srgb(b.look.bg, b.look.ink, 0.045)), clip_children: true })
+    v.col("detail", ui.Box { h: .Fill, gap: 12.0, style: paper }.with_pad_all(16.0)) { mut v =>
+        let label = match b.look.mode { .Sonar => "SONAR", .Relay => "PREVIEW", .Press => "Proof" }
+        v.text("selected", "$label    /    #$id", title)
+        if b.look.mode == .Sonar && b.list.folder() == .Inbox {
+            let links = b.list.neighbors(b.cursor)
+            if links.is_empty() {
+                v.text("empty", "No linked drafts   ·   Link with [[draft:42]]", hint)
+            } else {
+                let n = links.len()
+                let color = b.look.accent
+                v.row("map", ui.Box { gap: 8.0 }) { mut v =>
+                    v.canvas("edges", ui.Size.new(90.0, n.to_f32()*32.0)) { mut ctx, _ =>
+                        let line = ui.canvas.StrokeStyle { ink: color, width: 1.5 }
+                        let center = n.to_f32()*16.0
+                        let origin = ui.canvas.Pt { x: 10.0, y: center }
+                        for i in 0..n {
+                            let y = 16.0 + i.to_f32()*32.0
+                            let bend = ui.canvas.Pt { x: 64.0, y }
+                            ctx.line(origin, bend, line)
+                            ctx.line(bend, ui.canvas.Pt { x: 84.0, y }, line)
+                        }
+                        ctx.line(ui.canvas.Pt { x: 5.0, y: center }, ui.canvas.Pt { x: 15.0, y: center },
+                            ui.canvas.StrokeStyle { ink: color, width: 10.0 })
+                    }
+                    v.col("targets", ui.Box {}) { mut v =>
+                        for i in 0..n {
+                            let .Some((target, name)) = b.list.row(links[i]) else { break }
+                            v.row("target$i", ui.Box { h: .Fixed(32.0), gap: 8.0, align: .Center,
+                                style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+                                v.text("slot", "${i+1}", title)
+                                v.text("draft", "#$target   $name", ink)
+                            }
+                        }
+                    }
+                }
+                v.text("follow", "Number   Follow link      ←   Back", hint)
+            }
+        }
+        if b.list.excerpt(b.cursor) is .Some(body) {
+            v.scroll("excerpt", ui.Box { h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+                v.text("body", body, ink)
+            }
+        }
+    }
+}

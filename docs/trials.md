@@ -121,7 +121,7 @@ leave physical power loss untested.
 
 In a disposable profile, press **Ctrl+L** to cycle Relay, Sonar and
 Press for the current task. Press **Ctrl+Shift+L** to apply the displayed
-layout to all four tasks. Use Command in place of Ctrl on macOS.
+layout to all five tasks. Use Command in place of Ctrl on macOS.
 Leave text composition or a filing confirmation before switching.
 
 | Task | Initial layout |
@@ -130,6 +130,7 @@ Leave text composition or a filing confirmation before switching.
 | Scratchpad | Press |
 | Browsing Inbox, Archive and Trash | Sonar |
 | Editing a saved draft | Press |
+| Reviewing a new proposal | Press |
 
 Relay keeps the compact editor and an aligned ID column. Sonar shows
 row distances from the selected draft and marks the caret or selection
@@ -148,6 +149,31 @@ then the XDG config directory if the state location is absent at startup.
 The four required keys are `background`, `foreground`, `accent` and
 `selection`, each a double-quoted `#RRGGBB` value on its own line.
 Missing or incomplete palettes leave the previous colors in place.
+
+## Browse linked drafts and review a proposal
+
+In the isolated session below, open `--profile DIR --inbox`. At 800 × 420
+or larger the second pane previews up to 420 graphemes. Relay keeps the
+six-row index from opening time beside the editor. It is a snapshot.
+Use Ctrl+J to hide the index and focus on writing.
+
+Sonar draws up to six distinct outgoing references. Type a literal
+`[[draft:42]]` in a note to refer to local Inbox ID 42. Numbers 1–6
+follow displayed connections. Left returns by stable ID, even after
+reordering. Switching folders clears the route. The scanner treats
+examples and code as plain text too. References are profile-local and
+can point to different notes when text is copied between profiles.
+No link opens an external document or grants access.
+
+For a new proposal, open the desktop binary with
+`--profile DIR --review 42 /absolute/disposable/Proposals/Pond.md`.
+Inspect the destination, draft ID, revision and Markdown. Tab toggles
+escaped text so trailing whitespace and line endings can be checked.
+Ctrl+Enter arms publication. Press Y to confirm or Escape to close.
+After a conflict, retain the local and outside copies and review again.
+An uncertain result requires checking the destination before retry.
+The new file has `status: draft`. Only the user promotes it in the source
+editor. This view cannot replace an existing passage.
 
 ## Isolated Linux input trials
 

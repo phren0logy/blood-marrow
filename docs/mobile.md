@@ -1,0 +1,47 @@
+# Mobile capture trial
+
+The [Blood surface](../mobile/lib.blood) implements Quick Capture with
+Relay, Sonar and Press, 48-point layout controls, Keep for later, Send
+to Inbox and a separate retry after an unresolved save. A presentation
+retains one Marrow session. The [host interface](../mobile/host.blood)
+exports a library. There is no installable phone app in this checkpoint.
+
+Build in a disposable checkout with Blood 0.0.26. On Linux use a shared
+library because the UI package supplies desktop linker flags.
+
+```sh
+blood build mobile --dev --emit cdylib --emit-header /tmp/Marrow.h -o /tmp/libMarrow.so
+```
+
+On a Mac with the simulator SDK selected for the build, the archive
+command is
+
+```sh
+blood build mobile --target ios-sim-arm64 --emit staticlib --emit-header /tmp/Marrow.h -o /tmp/libMarrow.a
+```
+
+Use private output paths. The host must keep calls on one thread and
+check Blood's trap indicator after each call.
+
+* Pass an absolute disposable directory to `marrow_open`. Set create
+  only for a new profile. Zero indicates failure. The host supplies the
+  remembered layout, 0 Relay, 1 Sonar or 2 Press.
+* Send resize, touch and frame events through `marrow_event` with the
+  Blood UI host's event fields. Bind the renderer to the same handle.
+* Read `marrow_read` for the current revision, selection, layout and
+  required byte count. A short buffer receives no text. States are 0
+  invalid handle, 1 current, 2 kept, 3 submitted, 4 unresolved, 5 too
+  large and 6 blank refusal. Persist the selected layout in host settings.
+* Pass marked input to `marrow_input` with marked set. Finish composition
+  with the complete committed UTF-8 text, its original revision and
+  selection in UTF-8 byte offsets. On cancellation send the unchanged
+  snapshot. An accepted input still requires checking the save state.
+  Preserve local text on refusal and never turn a failed save into a
+  second submission.
+* Close with `marrow_close` only after resolving any unsaved text.
+  Do not reuse the handle.
+
+The stock iOS controller in the pinned UI package only mirrors a
+single-line field. A multiline host, app bundle, signing, device
+keyboard and filesystem behavior remain unverified. The
+[touch and host tests](../mobile/surface_tests.blood) run headlessly.

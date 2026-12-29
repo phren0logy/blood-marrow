@@ -9,6 +9,7 @@ priv enum SaveState { Current, TooLarge, Failed }
 priv struct Page {
     look: Look = Look {},
     opening_size: u64,
+    context: Vec<(u64, str)> = [],
     doc: ui.doc.Document,
     surface: Surface,
     selection: ui.doc.Selection,
@@ -60,6 +61,25 @@ priv fn sonar_position(p: Page, mut v: ui.View<u8>) {
 }
 
 priv fn paint(p: Page, mut v: ui.View<u8>) {
+    if !p.context.is_empty() && p.look.mode == .Relay && !p.writing && p.save == .Current && v.width() >= 800.0 {
+        let muted = v.style(hint_style(p.look))
+        let active = v.style(heading_style(p.look))
+        let rail = v.style(ui.Style { bg: .Some(p.look.selection), clip_children: true })
+        v.row("workspace", ui.Box { h: .Fill }) { mut v =>
+            v.col("index", ui.Box { w: .Fixed(228.0), h: .Fill, gap: 16.0, style: rail }.with_pad_all(14.0)) { mut v =>
+                v.text("heading", "INBOX   /   At open", active)
+                for (id, title) in p.context {
+                    let here = p.surface is .Saved(selected) && selected == id
+                    let prefix = if here { "> " } else { "" }
+                    v.text("row$id", "$prefix#$id   $title", if here { active } else { muted })
+                }
+            }
+            editor_body(p, mut v)
+        }
+    } else { editor_body(p, mut v) }
+}
+
+priv fn editor_body(p: Page, mut v: ui.View<u8>) {
     let paper = v.style(ui.Style { bg: .Some(p.look.bg) })
     v.col("capture", ui.Box { h: .Fill, gap: 12.0, style: paper }.with_pad_all(16.0)) { mut v =>
         let heading = match p.surface {

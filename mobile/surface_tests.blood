@@ -1,0 +1,99 @@
+namespace mobile
+
+priv fn wire(kind: u32, x: f32, y: f32, ns: u64) -> ui.engine.HostEvent {
+    ui.engine.HostEvent { kind, a: (x*16.0).to_i32(), b: (y*16.0).to_i32(), t_ns: ns, mods: 0 }
+}
+
+priv fn tap(mut c: Capture, id: ui.Id, ns: u64) needs { std.sys.Fs, std.sys.Random, ui.WindowHost } {
+    c.frame(0)
+    let r = c.surface.window.rect_of(id) ?? { assert false; return }
+    assert r.w >= 44.0 && r.h >= 44.0 && r.bottom() <= 420.0 && r.right() <= 360.0
+    let x = r.x + r.w * 0.5
+    let y = r.y + r.h * 0.5
+    c.route(wire(ui.engine.EV_DOWN, x, y, ns))
+    c.frame(0)
+    c.route(wire(ui.engine.EV_UP, x, y, ns+1))
+    c.frame(0)
+}
+
+test "mobile touches cycle layouts and submit one exact multiline capture after composition" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test, ui.WindowHost } {
+        for arg in ["--profile", "/lab", "init"] { std.sys.Env.Test.push_arg(arg) }
+        assert marrow.run_cli() == 0
+        let .Some(s) = marrow.open_session("/lab", false) else { assert false; return }
+        let c = Capture.new(move s, .Relay)
+        c.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 10))
+        let root = ui.key("capture")
+        let send = root.child("actions").child("send")
+        tap(mut c, send, 20)
+        assert !c.done() && c.model.outcome == .Empty
+        let text = "café  \nΔ"
+        assert !c.commit(0, text.clone(), ui.doc.Selection { caret: 4 })
+        assert c.commit(0, text.clone(), ui.doc.Selection { caret: text.len() })
+        assert !c.commit(0, "wrong", ui.doc.Selection {})
+        assert c.text() == text && c.revision() == 1
+        c.composition(true)
+        c.frame(0)
+        assert c.surface.window.rect_of(send).is_none()
+        c.composition(false)
+        tap(mut c, root.child("head").child("layout"), 30)
+        assert c.layout() == .Sonar
+        tap(mut c, root.child("head").child("layout"), 40)
+        assert c.layout() == .Press
+        tap(mut c, send, 50)
+        assert c.done() && c.model.outcome is .Saved { id: 1, .. }
+        assert !c.commit(1, "late", ui.doc.Selection {})
+        let .Some(list) = marrow.inbox("/lab") else { assert false; return }
+        assert list.len() == 1 && list.open(0) is .Some(saved) && saved.text() == text
+    }
+}
+
+test "mobile keep restores the stash and refuses an outside edit without losing local text" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test, ui.WindowHost } {
+        for arg in ["--profile", "/lab", "init"] { std.sys.Env.Test.push_arg(arg) }
+        assert marrow.run_cli() == 0
+        let .Some(s) = marrow.open_session("/lab", false) else { assert false; return }
+        let .Some(old) = marrow.open_session("/lab", false) else { assert false; return }
+        let c = Capture.new(move s, .Press)
+        c.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 10))
+        assert c.commit(0, "pond", ui.doc.Selection {})
+        tap(mut c, ui.key("capture").child("actions").child("keep"), 20)
+        assert c.done() && c.model.outcome == .Hidden
+        let other = Capture.new(move old, .Sonar)
+        other.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 30))
+        assert other.commit(0, "losing edit", ui.doc.Selection {})
+        assert other.model.outcome == .Failed
+        tap(mut other, ui.key("capture").child("retry"), 40)
+        assert !other.done() && other.text() == "losing edit"
+        assert marrow.open_session("/lab", false) is .Some(reopened) && reopened.text() == "pond"
+        assert marrow.inbox("/lab") is .Some(list) && list.len() == 0
+    }
+}
+
+test "mobile host binds one profile to each handle and rejects stale or closed updates" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-mobile")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let path = std.bytes.of_str(dir.path())
+        let h = open_capture(path, true, 1)
+        assert h != 0 && open_capture(path, true, 0) == 0
+        let text = std.bytes.of_str("pond\nΔ")
+        assert capture_input(h, 0, text, 7, 7, true)
+        assert marrow.open_session(dir.path(), false) is .Some(stash) && stash.text().is_empty()
+        assert capture_input(h, 0, text, 7, 7, false)
+        assert !capture_input(h, 0, [], 0, 0, false)
+        let size = 0u64
+        let rev = 0u64
+        let anchor = 0u64
+        let caret = 0u64
+        let layout = 0u8
+        let out = Vec.filled(7, 0u8)
+        assert read_capture(h, mut out.items.slice_mut(0, 2), mut size, mut rev, mut anchor, mut caret, mut layout) == 1
+        assert size == 7 && rev == 1 && anchor == 7 && caret == 7 && layout == 1 && out[0] == 0
+        assert read_capture(h, mut out.items.slice_mut(0, 7), mut size, mut rev, mut anchor, mut caret, mut layout) == 1
+        assert std.text.from_utf8(out)? == "pond\nΔ"
+        assert close_capture(h) && !close_capture(h)
+        assert !capture_input(h, 1, [], 0, 0, false)
+        assert marrow.open_session(dir.path(), false) is .Some(after) && after.text() == "pond\nΔ"
+    }
+}

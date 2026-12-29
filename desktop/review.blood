@@ -1,0 +1,126 @@
+namespace desktop
+
+priv struct Proof {
+    look: Look = Look { mode: .Press },
+    draft: u64,
+    revision: u64,
+    destination: str,
+    body: str,
+    escaped: bool = false,
+    armed: bool = false,
+    result: Option<u8> = .None,
+}
+
+priv fn proof_help(p: Proof) -> str {
+    match p.result {
+        .Some(0) => "Draft bytes verified at destination   ·   Esc   Close",
+        .Some(4) => "Uncertain write   ·   Check destination before retrying   ·   Esc   Close",
+        .Some(_) => "Source or destination changed   ·   Esc   Close and review again",
+        .None if p.armed => "Y   Publish this draft file      Esc   Cancel",
+        .None => "Tab   Toggle escaped text      ${modifier()}+Enter   Review publication      Esc   Close",
+    }
+}
+
+priv fn draw_proof(p: Proof, mut v: ui.View<u8>) {
+    let paper = v.style(ui.Style { bg: .Some(p.look.bg) })
+    let strong = v.style(heading_style(p.look))
+    let hint = v.style(hint_style(p.look))
+    let ink = v.style(ui.Style { color: .Some(p.look.ink) })
+    let accent = v.style(ui.Style { color: .Some(p.look.accent), font: ui.Font { face: ui.FACE_SEMIBOLD, size_pt: 15.0 } })
+    let title = match p.look.mode { .Press => "The Marrow Press", .Relay => "RELAY / OUT", .Sonar => "(( SONAR ))" }
+    v.col("review", ui.Box { h: .Fill, gap: 10.0, style: paper }.with_pad_all(16.0)) { mut v =>
+        v.row("header", ui.Box { justify: .SpaceBetween, align: .Center }) { mut v =>
+            v.text("title", title, accent)
+            if !p.armed && p.result.is_none() { v.text("layout", layout_hint(p.look), hint) }
+        }
+        v.text("source", "Inbox #${p.draft}    /    revision ${p.revision}    /    ${p.body.len()} bytes    /    new file", strong)
+        v.scroll("preview", ui.Box { h: .Fill, gap: 8.0, style: v.style(ui.Style { bg: .Some(p.look.selection), clip_children: true }) }.with_pad_all(10.0)) { mut v =>
+            v.text("destination", std.json.encode(p.destination), strong)
+            v.text("markdown", if p.escaped { std.json.encode(p.body) } else { p.body.clone() }, ink)
+        }
+        v.text("help", proof_help(p), strong)
+    }
+}
+
+priv fn ignore_proof(mut _p: Proof, move _msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> { cmds }
+
+@derive(Copy, Eq)
+priv enum ProofAction { Stay, Close, Publish }
+
+priv fn proof_key(mut p: Proof, key: ui.KeyIn, mods: ui.Mods) -> ProofAction {
+    if key == .Escape { return .Close }
+    if p.result.is_some() { return .Stay }
+    let plain = !mods.cmd && !mods.ctrl && !mods.opt && !mods.shift
+    if p.armed {
+        p.armed = false
+        return if plain && key == .Char('y') { .Publish } else { .Stay }
+    }
+    if plain && key == .Tab { p.escaped = !p.escaped }
+    if key == .Enter && mods.cmd && !mods.shift && !mods.opt { p.armed = true }
+    .Stay
+}
+
+priv fn review_window(mut sh: ui.Window, profile: str, id: u64, destination: str, mut appearance: Appearance) -> u8
+    needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Clock } {
+    let .Some(review) = marrow.review_new(profile, id, destination) else {
+        std.sys.Stdio.eprintln("Select a nonempty Inbox draft and an absolute Markdown destination.")
+        return 3
+    }
+    let p = Proof { draft: id, revision: review.revision(), destination: destination.clone(), body: review.markdown() }
+    let scene = ui.Scene.new<u8>(920.0, 520.0)
+    let focused = false
+    let events: [ui.engine.HostEvent; 1] = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }]
+    loop {
+        if update_look(mut appearance, mut p.look, .Review, std.sys.Clock.now()) { scene.invalidate() }
+        let kind = scene.step_host_with(p, mut sh, draw_proof)
+        let active = scene.wants_frame()
+        if !(kind is .Idle) || sh.has_pending_submit() { let _ = sh.present(mut scene, kind, active) }
+        if sh.poll_window(16, mut events, mut scene, ui.OutlineText {}) == 0 { continue }
+        let event = events[0]
+        if event.kind == ui.engine.EV_QUIT { return p.result ?? 0 }
+        if event.kind == ui.engine.EV_BLUR || event.kind == ui.engine.EV_FOCUS {
+            focused = event.kind == ui.engine.EV_FOCUS
+            p.armed = false
+            scene.invalidate()
+            continue
+        }
+        let .Some(input) = sh.event_input(event, 0.0, 0.0) else { continue }
+        if focused && input is .Key { key, mods } {
+            if !p.armed && p.result.is_none() && layout_key(mut appearance, mut p.look, .Review, input) {
+                scene.invalidate()
+                continue
+            }
+            match proof_key(mut p, key, mods) {
+                .Stay => (),
+                .Close => { return p.result ?? 0 },
+                .Publish => { p.result = .Some(review.publish()) },
+            }
+            scene.invalidate()
+        } else {
+            scene.input_with(mut p, input, draw_proof, ignore_proof)
+        }
+    }
+}
+
+test "proposal window requires a distinct plain confirmation and keeps the exact preview" {
+    provide { ui.WindowHost } {
+        let p = Proof { draft: 4, revision: 2, destination: "/notes/Proposals/Pond.md", body: "---\nstatus: draft\n---\npond  \r\n" }
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(560.0, 340.0)
+        let root = ui.key("review")
+        let _ = scene.step_host_with(p, mut sh, draw_proof)
+        assert scene.a11y.speak(root.child("preview").child("markdown")).contains("pond")
+        assert scene.a11y.speak(root.child("preview").child("destination")).contains("/notes/Proposals/Pond.md")
+        assert proof_key(mut p, .Char('y'), ui.Mods {}) == .Stay
+        assert proof_key(mut p, .Enter, ui.Mods {}) == .Stay && !p.armed
+        assert proof_key(mut p, .Enter, ui.Mods { cmd: true }) == .Stay && p.armed
+        assert proof_key(mut p, .Char('y'), ui.Mods { shift: true }) == .Stay && !p.armed
+        assert proof_key(mut p, .Tab, ui.Mods {}) == .Stay && p.escaped
+        assert proof_key(mut p, .Enter, ui.Mods { cmd: true }) == .Stay
+        assert proof_key(mut p, .Char('y'), ui.Mods {}) == .Publish && !p.armed
+        p.result = .Some(3)
+        assert proof_key(mut p, .Enter, ui.Mods { cmd: true }) == .Stay && !p.armed
+        assert proof_key(mut p, .Escape, ui.Mods {}) == .Close
+    }
+}

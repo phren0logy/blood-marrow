@@ -1,0 +1,138 @@
+namespace mobile
+
+@derive(Copy, Eq)
+pub enum Layout { Relay, Sonar, Press }
+
+@derive(Copy, Eq)
+priv enum Action { Layout, Keep, Send, Retry }
+
+pub struct Capture {
+    priv surface: ui.ios.Surface<Action>,
+    priv model: Model,
+}
+
+priv struct Model {
+    session: marrow.Session,
+    mode: Layout,
+    text: str,
+    selection: ui.doc.Selection,
+    rev: u64 = 0,
+    composing: bool = false,
+    outcome: marrow.Outcome = .Current,
+    pending: Option<Action> = .None,
+}
+
+// One capture per presentation. The host supplies the selected layout and
+// an already-open profile session. No filesystem path comes from the view.
+pub fn Capture.new(move session: marrow.Session, mode: Layout) -> Capture {
+    let text = session.text()
+    let selection = ui.doc.Selection { anchor: text.len(), caret: text.len() }
+    Capture {
+        surface: ui.ios.Surface.new<Action>(128, .Dark),
+        model: Model { session: move session, mode, text: move text, selection },
+    }
+}
+
+pub fn Capture.layout(c: Capture) -> Layout { c.model.mode }
+pub fn Capture.revision(c: Capture) -> u64 { c.model.rev }
+pub fn Capture.text(c: Capture) -> str { c.model.text.clone() }
+pub fn Capture.done(c: Capture) -> bool { c.model.outcome is .Saved { .. } || c.model.outcome == .Hidden }
+
+// The native multiline editor owns marked text. Accept only a committed
+// snapshot based on the current revision, with UTF-8 byte offsets.
+pub fn Capture.commit(mut c: Capture, base: u64, move text: str, selection: ui.doc.Selection) -> bool
+    needs { std.sys.Fs, std.sys.Random } {
+    if c.done() || c.model.outcome == .Failed || base != c.model.rev { return false }
+    for offset in [selection.anchor, selection.caret] {
+        if offset > text.len() || ui.doc.boundary(text, offset, .Before) != offset { return false }
+    }
+    c.model.composing = false
+    c.model.selection = selection
+    if c.model.text != text {
+        c.model.text = move text
+        c.model.rev += 1
+        c.model.outcome = c.model.session.sync(c.model.text, .Flush)
+    }
+    c.surface.window.invalidate()
+    true
+}
+
+pub fn Capture.composition(mut c: Capture, active: bool) {
+    c.model.composing = active
+    c.surface.window.invalidate()
+}
+
+priv fn status(m: Model) -> str {
+    match m.outcome {
+        .Failed => "Save unresolved · Keep open",
+        .TooLarge => "Not saved · Shorten the note",
+        .Empty => "Write something before sending",
+        .Saved { id, .. } => "Saved to Inbox · #$id",
+        .Hidden => "Kept locally",
+        .Current => if m.composing { "Finish composing" } else { "Saved locally" },
+    }
+}
+
+priv fn draw(m: Model, mut v: ui.View<Action>) {
+    let green = ui.Color.srgb(130, 251, 156, 1.0)
+    let ink = ui.Color.srgb(11, 12, 22, 1.0)
+    let paper = v.style(ui.Style { bg: .Some(ink) })
+    let active = v.style(ui.Style { bg: .Some(green), color: .Some(ink) })
+    let secondary = v.style(ui.Style { bg: .Some(ui.Color.srgb(31, 37, 58, 1.0)), color: .Some(green) })
+    v.col("capture", ui.Box { h: .Fill, gap: 10.0, style: paper }.with_pad_all(14.0)) { mut v =>
+        let title = match m.mode { .Relay => "RELAY", .Sonar => "(( SONAR ))", .Press => "Press" }
+        v.row("head", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+            v.text("title", "Quick Capture", v.style(ui.Style { font: ui.Font { face: ui.FACE_SEMIBOLD, size_pt: if m.mode == .Press { 21.0 } else { 16.0 } } }))
+            v.button_box("layout", title, .Fixed(116.0), .Fixed(48.0), secondary, .Layout)
+        }
+        if m.mode == .Sonar {
+            v.row("radar", ui.Box { gap: 3.0 }) { mut v =>
+                let pos = m.selection.caret * 23 / std.num.max(1u64, m.text.len())
+                for i in 0..24 {
+                    v.rect("tick$i", ui.Box { h: .Fixed(6.0), style: if pos == i { active } else { secondary } })
+                }
+            }
+        }
+        if m.mode == .Press { v.rect("rule", ui.Box { h: .Fixed(2.0), style: active }) }
+        if m.outcome == .Failed || m.outcome is .Saved { .. } || m.outcome == .Hidden {
+            v.scroll("review", ui.Box { h: .Fill }) { mut v => v.text("body", m.text, ui.StyleId.none()) }
+        } else {
+            v.platform_field_with_hint("body", "Draft text", "Write a note…", m.text, m.selection, m.rev, true,
+                ui.FieldSpec { h: .Fill, follow_caret: true, swipe_dismiss: true, smooth_ime_step: true,
+                    font: .Some(ui.Font { size_pt: if m.mode == .Press { 19.0 } else { 16.0 } }) })
+        }
+        v.text("status", status(m), ui.StyleId.none())
+        if m.outcome == .Failed {
+            v.button_box("retry", "Retry save", .Fill, .Fixed(52.0), active, .Retry)
+        } else if !m.composing && (m.outcome == .Current || m.outcome == .Empty) {
+            v.row("actions", ui.Box { gap: 10.0 }) { mut v =>
+                v.button_box("keep", "Keep for later", .Fill, .Fixed(52.0), secondary, .Keep)
+                v.button_box("send", "Send to Inbox", .Fill, .Fixed(52.0), active, .Send)
+            }
+        }
+    }
+}
+
+priv fn on(mut m: Model, move action: Action, move cmds: ui.Cmds<Action>) -> ui.Cmds<Action> {
+    m.pending = .Some(action)
+    cmds
+}
+
+pub fn Capture.route(mut c: Capture, event: ui.engine.HostEvent) needs { std.sys.Fs, std.sys.Random } {
+    if c.done() { return }
+    ui.ios.route_with(mut c.surface.window, mut c.model, event, draw, on)
+    let .Some(action) = c.model.pending else { return }
+    c.model.pending = .None
+    if c.model.composing { return }
+    if action == .Layout {
+        c.model.mode = match c.model.mode { .Relay => .Sonar, .Sonar => .Press, .Press => .Relay }
+        return
+    }
+    if (c.model.outcome == .Failed) != (action == .Retry) || c.model.outcome == .TooLarge { return }
+    let gesture: marrow.Gesture = match action { .Send => .Submit, .Keep => .Escape, .Retry => .Retry, .Layout => { return } }
+    c.model.outcome = c.model.session.sync(c.model.text, gesture)
+}
+
+pub fn Capture.frame(mut c: Capture, handle: u64) needs { ui.WindowHost } {
+    c.surface.frame_with(c.model, handle, draw)
+}

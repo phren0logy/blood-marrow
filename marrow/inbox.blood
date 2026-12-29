@@ -60,7 +60,7 @@ priv fn arrange(mut owner: Owner, id: u64, revision: u64, order: u64, action: In
 }
 
 @derive(Eq)
-priv struct Row { id: u64, revision: u64, label: str }
+priv struct Row { id: u64, revision: u64, text: str }
 
 priv fn preview(text: str) -> str {
     let s = text.trim()
@@ -87,7 +87,7 @@ priv fn snapshot(path: str, folder: Folder) -> Option<Inbox> needs { std.sys.Fs 
     }
     let rows: Vec<Row> = []
     for entry in entries {
-        rows.push(Row { id: entry.id, revision: entry.revision, label: preview(owner.drafts[entry.id-1].note.text) })
+        rows.push(Row { id: entry.id, revision: entry.revision, text: owner.drafts[entry.id-1].note.text.clone() })
     }
     .Some(Inbox { path: path.clone(), account: owner.account.clone(), folder, rows, order: ordering(owner) })
 }
@@ -136,7 +136,7 @@ pub fn Inbox.len(list: Inbox) -> u64 { list.rows.len() }
 pub fn Inbox.row(list: Inbox, index: u64) -> Option<(u64, str)> {
     if index >= list.len() { return .None }
     let row = list.rows[index]
-    .Some((row.id, row.label.clone()))
+    .Some((row.id, preview(row.text)))
 }
 
 priv fn saved_buffer(owner: Owner, id: u64) -> Option<Buffer> {
@@ -153,4 +153,38 @@ pub fn Inbox.open(list: Inbox, index: u64) -> Option<Session> needs { std.sys.Fs
     let buffer = saved_buffer(owner, row.id)?
     if buffer.version != (.Inbox { id: row.id, revision: row.revision }) { return .None }
     .Some(Session { path: list.path.clone(), account: list.account.clone(), state: editor(buffer), empty_stash: .None })
+}
+
+pub fn Inbox.excerpt(list: Inbox, index: u64) -> Option<str> {
+    if index >= list.len() { return .None }
+    let text = list.rows[index].text
+    let end = 0u64
+    for _ in 0..420 {
+        if end == text.len() { return .Some(text.clone()) }
+        end = std.text.next_grapheme(text, end)
+    }
+    .Some(if end == text.len() { text.clone() } else { "${text[..end]}…" })
+}
+
+pub fn Inbox.locate(list: Inbox, id: u64) -> Option<u64> {
+    for i in 0..list.len() { if list.rows[i].id == id { return .Some(i) } }
+    .None
+}
+
+// Literal local references only. Never resolve a path, URL or another profile.
+pub fn Inbox.neighbors(list: Inbox, index: u64) -> Vec<u64> {
+    let found: Vec<u64> = []
+    if index >= list.len() || list.folder != .Inbox { return found }
+    let text = list.rows[index].text
+    let at = 0u64
+    while at < text.len() && found.len() < 6 {
+        let start = text.find_from("[[draft:", at) ?? { break }
+        at = start + 8
+        let end = at
+        while end < text.len() && end-at < 20 && text.byte(end) >= 48 && text.byte(end) <= 57 { end += 1 }
+        if end == at || text.byte(at) == 48 || !text[end..].starts_with("]]") { continue }
+        let id = std.num.parse_u64(text[at..end]) ?? { continue }
+        if list.locate(id) is .Some(i) && i != index && !found.contains(i) { found.push(i) }
+    }
+    found
 }

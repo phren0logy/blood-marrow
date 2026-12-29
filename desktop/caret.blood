@@ -38,7 +38,8 @@ priv fn caret_rows(host: ui.engine.HostText, decl: ui.engine.Decl, i: u64, lengt
 
 priv fn place_caret(mut p: Page, decl: ui.engine.Decl, mut shown: ui.engine.Shown, host: ui.engine.HostText)
     needs { ui.WindowHost } {
-    let .Some(node) = decl.find(ui.key("capture").child("body")) else { return }
+    let key = ui.key("capture").child("body")
+    let node = decl.find(key) ?? (decl.find(ui.key("workspace").child("capture").child("body")) ?? { return })
     let i = node.to_u64()
     let field = shown.presented[i]
     let viewport = ui.engine.editor_text_rect(field, shown.style[i].pad)

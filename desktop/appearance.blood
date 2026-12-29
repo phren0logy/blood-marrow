@@ -4,7 +4,7 @@ namespace desktop
 priv enum Layout { Relay, Sonar, Press }
 
 @derive(Copy, Eq)
-priv enum Task { Capture, Pad, Browse, Edit }
+priv enum Task { Capture, Pad, Browse, Edit, Review }
 
 @derive(Copy, Eq, std.Json)
 priv struct Layouts {
@@ -12,10 +12,11 @@ priv struct Layouts {
     pad: Layout = .Press,
     browse: Layout = .Sonar,
     edit: Layout = .Press,
+    review: Layout = .Press,
 }
 
 priv fn Layouts.for_task(l: Layouts, task: Task) -> Layout {
-    match task { .Capture => l.capture, .Pad => l.pad, .Browse => l.browse, .Edit => l.edit }
+    match task { .Capture => l.capture, .Pad => l.pad, .Browse => l.browse, .Edit => l.edit, .Review => l.review }
 }
 
 priv fn task_for(surface: Surface) -> Task {
@@ -83,10 +84,13 @@ priv fn choose(a: Appearance, task: Task, current: Layout, all: bool) -> Option<
     defer std.sys.Fs.Lock.release(move lock)
     let l = layouts(a.path)?
     if all {
-        l = Layouts { capture: current, pad: current, browse: current, edit: current }
+        l = Layouts { capture: current, pad: current, browse: current, edit: current, review: current }
     } else {
         let next: Layout = match current { .Relay => .Sonar, .Sonar => .Press, .Press => .Relay }
-        match task { .Capture => l.capture = next, .Pad => l.pad = next, .Browse => l.browse = next, .Edit => l.edit = next }
+        match task {
+            .Capture => l.capture = next, .Pad => l.pad = next, .Browse => l.browse = next,
+            .Edit => l.edit = next, .Review => l.review = next,
+        }
     }
     std.sys.write_text(a.path, std.json.encode(l)) ?? { return .None }
     if layouts(a.path) != .Some(l) { return .None }

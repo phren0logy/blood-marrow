@@ -1,13 +1,20 @@
 namespace marrow
 
 // The review stays local. Only markdown goes to the destination.
-@derive(std.Json)
+@derive(Eq, std.Json)
 priv struct Proposal {
     account: str,
     id: u64,
     revision: u64,
     destination: str,
     markdown: str,
+}
+
+priv fn proposal_snapshot(owner: Owner, id: u64, revision: u64, destination: str, text: str) -> Proposal {
+    Proposal {
+        account: owner.account.clone(), id, revision, destination: destination.clone(),
+        markdown: "---\nstatus: draft\n---\n$text",
+    }
 }
 
 priv fn proposal_path(path: str) -> bool needs { std.sys.Fs } {
@@ -41,10 +48,7 @@ priv fn proposal(path: str, id: u64, destination: str, publish: bool) -> u8
     let .Some(buffer) = saved_buffer(owner, id) else { return report(3, "missing_draft", "Select a saved Inbox draft.") }
     let .Inbox { revision, .. } = buffer.version else { return 3 }
     if empty_submission(buffer.note.text) { return report(3, "empty", "Choose a nonempty saved draft.") }
-    let review = Proposal {
-        account: owner.account.clone(), id, revision, destination: destination.clone(),
-        markdown: "---\nstatus: draft\n---\n${buffer.note.text}",
-    }
+    let review = proposal_snapshot(owner, id, revision, destination, buffer.note.text)
     let bytes = "${std.json.encode(review)}\n"
     if !publish {
         std.sys.Stdio.write_out(bytes)?

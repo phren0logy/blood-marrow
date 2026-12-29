@@ -31,6 +31,16 @@ pub fn open_session(dir: str, pad: bool) -> Option<Session> needs { std.sys.Fs }
     .Some(Session { path, account: owner.account.clone(), state: editor(buffer), empty_stash })
 }
 
+// The host supplies a new private app directory. Never reset an existing journal.
+pub fn create_profile(dir: str) -> bool needs { std.sys.Fs, std.sys.Random } {
+    if !dir.starts_with("/") || dir == "/" { return false }
+    let path = std.path.join(dir, "marrow-lab.db")
+    if std.sys.Fs.exists(path) ?? true { return false }
+    let token = std.text.to_hex(std.sys.Random.bytes(16) ?? { return false })
+    initialize(path, token) ?? { return false }
+    true
+}
+
 // Input already in the event batch after the submit chord belongs to a
 // fresh capture. Never replace an existing stash or another writer's edit.
 pub fn Session.keep_later(mut s: Session, text: str) -> Outcome needs { std.sys.Fs, std.sys.Random } {

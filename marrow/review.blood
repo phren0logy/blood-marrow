@@ -1,0 +1,64 @@
+namespace marrow
+
+// Keep the local account, database and review binding opaque to the UI.
+pub struct Review {
+    priv path: str,
+    priv frozen: Proposal,
+}
+
+priv fn selected_proposal(owner: Owner, id: u64, destination: str) -> Option<Proposal> {
+    let buffer = saved_buffer(owner, id)?
+    let .Inbox { revision, .. } = buffer.version else { return .None }
+    if empty_submission(buffer.note.text) { return .None }
+    .Some(proposal_snapshot(owner, id, revision, destination, buffer.note.text))
+}
+
+pub fn review_new(profile: str, id: u64, destination: str) -> Option<Review> needs { std.sys.Fs } {
+    if !proposal_path(destination) { return .None }
+    let path = profile_path(profile)?
+    let owner = inspect(path) ?? { return .None }
+    let frozen = selected_proposal(owner, id, destination)?
+    .Some(Review { path, frozen })
+}
+
+pub fn Review.markdown(r: Review) -> str { r.frozen.markdown.clone() }
+pub fn Review.revision(r: Review) -> u64 { r.frozen.revision }
+
+// The CLI and window both hold the journal lease only during confirmation.
+// A nonzero result requires fresh review, including after an uncertain link.
+pub fn Review.publish(r: Review) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    let expected = r.frozen
+    if !proposal_path(expected.destination) { return 2 }
+    let db = bsqlite.Database.open_rw(r.path) ?? { return 4 }
+    defer bsqlite.Database.close(move db)
+    let _ = db.exec("BEGIN IMMEDIATE") ?? { return 4 }
+    let owner = recover(mut db) ?? { return 4 }
+    let .Some(now) = selected_proposal(owner, expected.id, expected.destination) else { return 3 }
+    if now != expected { return 3 }
+    publish_new(expected.destination, expected.markdown) ?? 4
+}
+
+test "desktop review binds the exact saved revision and preserves competing files" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let path = "/lab/marrow-lab.db"
+        seed_transfer(path)?
+        std.sys.Fs.make_dir_all("/notes/Proposals")?
+        let dest = "/notes/Proposals/Pond.md"
+        assert review_new("/lab", 999, dest).is_none()
+        assert review_new("/lab", 1, "../Pond.md").is_none()
+        let old = review_new("/lab", 1, dest) ?? { fail NotFound {} }
+        assert old.markdown() == "---\nstatus: draft\n---\npond"
+        assert !std.sys.Fs.exists(dest)?
+        let body = "café  \r\n[source](../Pond.md)\n"
+        let _ = transact(path, .Edit { base: .Inbox { id: 1, revision: 0 }, note: plain(body) })?
+        assert old.publish() == 3 && !std.sys.Fs.exists(dest)?
+        let latest = review_new("/lab", 1, dest) ?? { fail NotFound {} }
+        assert latest.revision() == 1
+        let before = inspect(path)?
+        assert latest.publish() == 0
+        assert std.sys.Fs.read_text(dest)? == "---\nstatus: draft\n---\ncafé  \r\n[source](../Pond.md)\n"
+        std.sys.write_text(dest, "outside")?
+        assert latest.publish() == 3 && std.sys.Fs.read_text(dest)? == "outside"
+        assert inspect(path)? == before
+    }
+}
