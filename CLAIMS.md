@@ -291,3 +291,39 @@ The uncached workflow passed 29 headless tests, lint and CLI build.
 The two-CLI editor trial and all five private desktop tests passed,
 including 100 cold profiles, 100 resident reveals and ten keyboard
 replacements. Sway logged an unavailable wallpaper helper.
+
+## Replacement keyboard lifetime · sampled
+
+Assume one replacement keyboard remains attached through retry. Its
+immediate input must never assign afé/Δ for café/Δ. After cancellation,
+the catalogue must still be at revision 4 and one R must reopen the
+picker. The final tag must be café/Δ at revision 5 with one local Inbox
+ID and keyboard focus restored to Foot.
+
+Strix reported failures at iterations 0 and 2 on Marrow `4b7135e`.
+Both traces required cancellation and retry. The original diagnostics
+did not identify which check failed. With stage diagnostics and the
+original keyboard lifetime, the [private trial](desktop/tagging_tests.blood)
+passed 100 replacements locally with normal scheduling. Constraining
+the same test and its children to CPU 3 reproduced a failure at iteration
+4. Cancellation and revision 4 passed, then the picker did not map
+after R. No incorrect assignment was observed.
+
+The fixture previously disconnected the replacement after Escape and
+started another idle keyboard asynchronously before retry. Now the
+replacement stays connected through retry and focus return. The hold
+starts after the immediate keys. No priming, retry keystroke repetition
+or extra delay precedes them. No application behavior changed.
+
+Linux x86-64, Blood 0.0.26 (#9278c48e), desktop tree
+`5b3f617b81c4103297c54e7c6332d21f308dc9f1`, Fibril
+`90baa574e689915b483c79144ec0b1e43fa14e69`. The revised
+[seat test](desktop/seat_tests.blood) passed all 100 replacements on
+CPU 3. This supports a fixture timing explanation locally. The exact
+Strix cause, physical devices and input during a second disconnection
+remain unverified.
+
+A second run passed 100 replacements under normal scheduling. Both runs
+also exercised the single and repeated stale-tag retries. The uncached
+workflow passed 29 headless tests, lint and CLI build. Other desktop
+trials were outside this fixture-only recheck.

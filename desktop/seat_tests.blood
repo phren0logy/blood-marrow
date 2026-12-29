@@ -137,7 +137,7 @@ priv fn exercise_seat(trial: Trial) -> bool
         if display.is_empty() || ipc.is_empty() { return false }
         if trial is .Resident { return resident_trial(dir, display, ipc, binary, cli)? }
         if trial is .Picker {
-            for i in 0..10 {
+            for i in 0..100 {
                 if !hotplug_picker(dir, display, ipc, binary, cli, i)? {
                     std.sys.Stdio.eprintln("hotplug failure $i")
                     return false
