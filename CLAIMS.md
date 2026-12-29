@@ -5,6 +5,27 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## iOS controller link · observed at 435fa80
+
+The [Blood adapter](mobile/ios.blood) and stock Blood 0.0.26 UIKit
+controller and Metal renderer linked successfully as libraries in two
+clean Mac checkouts. Each frozen fetch verified 13 dependencies.
+Xcode 27.3, minimum iOS 17.4, all archive objects included. Both targets
+exported nine functions and the controller class with no unresolved
+symbols. Archive SHA-256 digests were
+
+* `ios-sim-arm64` · `1749db520fd7eb7d99405dfa18ce651557499d6918a61a6a03828095552d3e70`
+* `ios-arm64` · `c0ba5f237422c15419e36ae7802a7ecc3f6f396f08964dea3b696ea967d77c29`
+
+Linux passed the workflow with 111 uncached tests, lint, CLI build and
+the same Clang warning. The shared mobile library also built. The
+[line input test](mobile/surface_tests.blood) checked whole-line
+replacement, marked text, Return, Unicode readback and reopening after
+submission. It used synthetic events. The controller needs an app entry,
+a writable snapshot URL and an isolated launch environment. There was
+no simulator or device launch. Completed lines remain read-only and the
+controller rejects multiline paste.
+
 ## Linked drafts, review, tray and mobile · observed at 9254222
 
 Linux x86-64 with pinned Blood 0.0.26 passed 110 uncached headless

@@ -17,7 +17,7 @@ On a Mac with the simulator SDK selected for the build, the archive
 command is
 
 ```sh
-blood build mobile --target ios-sim-arm64 --emit staticlib --emit-header /tmp/Marrow.h -o /tmp/libMarrow.a
+blood build mobile --target ios-sim-arm64 --emit staticlib --emit-header ../BloodApp.h -o ../libMarrow.a
 ```
 
 Use private output paths. The host must keep calls on one thread and
