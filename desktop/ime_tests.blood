@@ -194,7 +194,7 @@ priv fn protocol_since(path: str, offset: u64) -> str needs { std.sys.Fs } fails
     text.to_str() ?? ""
 }
 
-priv fn compose_picker(dir: str, display: str, tool: str, store: str, commit: bool, burst: bool) -> bool
+priv fn compose_picker(dir: str, display: str, tool: str, store: str, outcome: Composition, burst: bool) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Unix, std.sys.Net }
     fails { std.sys.IoError, std.sys.Nonzero } {
     let fd = std.sys.Unix.connect("$dir/$display")?
@@ -239,10 +239,12 @@ priv fn compose_picker(dir: str, display: str, tool: str, store: str, commit: bo
     serial = ime_wait(fd, .Sync(9), serial)?
     if serial == 0 { std.sys.Stdio.eprintln("picker closed during preedit"); return false }
     let offset = std.sys.Fs.stat(log)?.len
+    let commit = outcome is .Commit
     compose(fd, serial, if commit { "仮名" } else { "" }, commit)?
     serial = ime_wait(fd, .Sync(10), serial)?
     if serial == 0 { return false }
     if !delivered(log, offset, if commit { ".commit_string(\"仮名\"" } else { ".preedit_string(\"\"" })? { return false }
+    if outcome is .CancelThenDown { return select_first(dir, display)? }
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-M", "ctrl", "-k", "Return", "-k", "Return", "-m", "ctrl"]))?
     // A late write of the old selection can race a catalogue read. Require
     // a distinct final target reachable only after these rejected chords.
@@ -252,6 +254,10 @@ priv fn compose_picker(dir: str, display: str, tool: str, store: str, commit: bo
     let cleared = catalogue(tool, dir, display, store, "get 1\nquit\n")?
     if cleared != pending { std.sys.Stdio.eprintln("attachment before reselection: $cleared"); return false }
     std.sys.Stdio.eprintln("commit=$commit, untagged at revision 6 before reselection, IME serial $serial")
+    select_first(dir, display)?
+}
+
+priv fn select_first(dir: str, display: str) -> bool needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Down", "-M", "ctrl", "-k", "Return", "-m", "ctrl"]))?
     true
 }

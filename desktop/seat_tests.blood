@@ -235,12 +235,13 @@ priv fn exercise_seat(trial: Trial) -> bool
             }
         }
         if composition {
-            for i in 0..20 {
-                let commit = i % 2 == 1
+            for i in 0..24 {
+                let outcome: Composition = if i >= 20 { .CancelThenDown }
+                    else if i % 2 == 1 { .Commit } else { .Cancel }
                 let burst = trial is .Burst
-                if !test_picker(dir, display, ipc, binary, cli, .Compose { commit, burst }, i)? {
+                if !test_picker(dir, display, ipc, binary, cli, .Compose { outcome, burst }, i)? {
                     report_ime(dir)
-                    std.sys.Stdio.eprintln("picker composition failed at $i, commit=$commit")
+                    std.sys.Stdio.eprintln("picker composition failed at $i")
                     return false
                 }
             }

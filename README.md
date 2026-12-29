@@ -93,7 +93,7 @@ desktop experiment, recovery tests and integration boundaries. The
 
 ## Optional editor integration trial
 
-Build both CLIs first. The [Fibril contract](https://github.com/phren0logy/blood-fibril/blob/4b38960f9b30fb07d1311f4a8b72442db51b0481/docs/editor-api.md)
+Build both CLIs first. The [Fibril contract](https://github.com/phren0logy/blood-fibril/blob/b6873cf5b4dbdc74e0ab3828f0a7ed88f38e13da/docs/editor-api.md)
 is exercised separately from normal capture. With sibling checkouts, run
 
 ```sh
@@ -142,7 +142,7 @@ command after a lost reply. `created` reports publication and
 `matching_bytes` reports identical content without asserting authorship
 or durability. A differing, partial or unverifiable file returns
 `occupied`. An interrupted command can leave a private staging file
-containing the full draft. It may be a second name for the published
+containing part or all of the draft. It may be a second name for the published
 file, so editing it can change the proposal too. Retry the original
 approval and inspect the directory before sharing it. Marrow leaves
 earlier staging files untouched. This grants no search access.
@@ -181,15 +181,17 @@ connections or grants are involved.
 
 On x86-64 Linux with KVM, QEMU, mkfs.ext4 and glibc under `/usr/lib`,
 use a trusted kernel with built-in virtio PCI, virtio block, ext4, devtmpfs
-and serial console support. The [drill](workflow/power.blood) creates two
+and serial console support. The [drill](workflow/power.blood) creates eight
 temporary disk images and boots each twice with networking disabled.
 
 ```sh
 blood run workflow.main -- power /absolute/path/to/vmlinuz
 ```
 
-It terminates QEMU at a guest marker before or after commit, then boots
-the same disk to check recovery and replay. It never powers down the host.
+It terminates QEMU before and after pad and paired import commits.
+Four more cuts cover an open Markdown prefix, a flushed staging file,
+an unsynced link and a completed directory sync. Each reboot checks
+the recovered state before retry. The host stays powered.
 
 ## Isolated Linux input trials
 
@@ -220,7 +222,7 @@ This mode needs no Fibril binaries.
 
 To include the [picker trial](desktop/tagging_tests.blood), build
 `cli.main` as `blood-fibril` and `desktop.main` as `fibril-picker` in
-the sibling Fibril checkout at `4b38960f9b30fb07d1311f4a8b72442db51b0481`.
+the sibling Fibril checkout at `b6873cf5b4dbdc74e0ab3828f0a7ed88f38e13da`.
 For the full suite, build the picker and run Marrow's tests with the
 optional Wayland text-input-v3 SDK described below.
 
@@ -242,7 +244,7 @@ view. Normal capture works without either Fibril binary.
 After window or query field focus loss, resume with Ctrl+K and select again.
 For the idle keyboard recovery control and eight focused replacement cases use
 `-k "private replacement loss"`. Set `MARROW_REQUIRE_TRACE=1` with the
-[diagnostic build](https://github.com/phren0logy/blood-fibril/blob/4b38960f9b30fb07d1311f4a8b72442db51b0481/lab/README.md#picker-confirmation-probe)
+[diagnostic build](https://github.com/phren0logy/blood-fibril/blob/b6873cf5b4dbdc74e0ab3828f0a7ed88f38e13da/lab/README.md#picker-confirmation-probe)
 to require one matching confirmation per profile. Use invented data only.
 Each focused case restores the seat with an idle keyboard and waits for
 Sway to send a fresh keyboard enter with no held keys before injecting
@@ -281,6 +283,8 @@ inactive input method. Dead keys and the headless tests work independently.
 The picker tests run both a single typing burst and a paced query.
 After testing a disarmed confirmation, they append x and select a
 different target so a delayed write of the earlier choice fails readback.
+Separate cancellation cases press Down immediately, then Ctrl+Enter,
+and require the original suggested tag on the one saved draft.
 They check the private Sway server trace for delivery of marked text
 before testing Ctrl+Enter. This requires Wayland server debug logging in
 the standard text format. The temporary trace is deleted with the seat.

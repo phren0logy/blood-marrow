@@ -29,7 +29,10 @@ priv fn query(cmd: std.sys.Command, input: str) -> str needs { std.sys.Process }
 }
 
 @derive(Copy)
-priv enum PickerTrace { Single, Repeated, Compose { commit: bool, burst: bool } }
+priv enum Composition { Cancel, Commit, CancelThenDown }
+
+@derive(Copy)
+priv enum PickerTrace { Single, Repeated, Compose { outcome: Composition, burst: bool } }
 
 priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, trace: PickerTrace, trial: u64 = 0) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.sys.Unix, std.sys.Net }
@@ -65,7 +68,7 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
     if !mapped(dir, display, ipc, "fibrilpicker")? { return false }
     let saved = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "draft", "1"]))?
     if !saved.stdout.contains("tile samples") { return false }
-    if trace is .Compose { commit, burst } {
+    if trace is .Compose { outcome, burst } {
         // Exercise each composition outcome both at first launch and
         // after reopening the picker on the existing saved binding.
         if trial % 4 >= 2 {
@@ -76,7 +79,7 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
             let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["r"]))?
             if !mapped(dir, display, ipc, "fibrilpicker")? { return false }
         }
-        if !compose_picker(dir, display, tool, store, commit, burst)? {
+        if !compose_picker(dir, display, tool, store, outcome, burst)? {
             std.sys.Stdio.eprintln(catalogue(tool, dir, display, store, "get 1\nquit\n")?)
             return false
         }
@@ -87,8 +90,9 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["back", "-k", "Return"]))?
     if prior.wait_within(5000000000)? != .Some(.Code(0)) { return false }
     let (tag, revision) = match trace {
-        .Compose { commit: true, .. } => ("cafe仮名x", 7u64),
-        .Compose { commit: false, .. } => ("cafex", 7u64),
+        .Compose { outcome: .Commit, .. } => ("cafe仮名x", 7u64),
+        .Compose { outcome: .Cancel, .. } => ("cafex", 7u64),
+        .Compose { outcome: .CancelThenDown, .. } => ("cafe", 7u64),
         _ => ("kitchen/b", 6u64),
     }
     let found = catalogue(tool, dir, display, store, "find $tag\nquit\n")?

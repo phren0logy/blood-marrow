@@ -41,15 +41,16 @@ test "terminate pad and two-note writers around commit and proposal writers arou
         build.stderr = .Inherit
         build.timeout_ns = 90000000000
         let _ = std.sys.Process.run(build)?
-        for phase in ["proposal-before", "proposal-after", "proposal-occupied"] {
+        for phase in ["proposal-partial", "proposal-before", "proposal-after", "proposal-occupied"] {
             interrupted_proposal(binary, dir.join(phase)?, phase)?
         }
         for phase in ["before", "after", "pair-before", "pair-after"] {
             let pair = phase.starts_with("pair-")
             let profile = dir.join(phase)?
             let path = std.path.join(profile, "marrow-drill.db")
-            fixture_profile(path)?
-            if !pair {
+            if pair { initialize(path, "00000000000000000000000000000002")? }
+            else {
+                fixture_profile(path)?
                 let _ = transact(path, .OpenPad)?
                 let _ = transact(path, .Edit { base: .Pad { id: 1, revision: 0 }, note: fixture() })?
             }
@@ -77,20 +78,11 @@ test "terminate pad and two-note writers around commit and proposal writers arou
                 std.sys.Process.kill(child.pid().to_u64(), std.sys.SIGKILL)?
                 assert child.wait_within(5000000000)? == .Some(.Signal(9))
             }
-            let recovered = inspect(path)?
             if pair {
-                if phase == "pair-before" {
-                    assert recovered == (Owner { account: "00000000000000000000000000000001" })
-                } else {
-                    assert recovered.inbox == [1, 2] && recovered.receipts.len() == 2
-                }
-                assert receive_selected(path, APPROVED)?
-                let final = inspect(path)?
-                assert final.inbox == [1, 2] && final.receipts.len() == 2 && final.generation == 4
-                assert final.drafts[0].note.text == "pond" && final.drafts[1].note.text == "willow"
-                if phase == "pair-after" { assert final == recovered }
+                assert replay_pair(path, phase == "pair-after")?
                 continue
             }
+            let recovered = inspect(path)?
             assert recovered.drafts.len() == 1
             assert recovered.drafts[0].note == fixture()
             assert recovered.drafts[0].history == [plain("")]

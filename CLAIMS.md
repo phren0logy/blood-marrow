@@ -1,5 +1,60 @@
 # Capture evidence
 
+## Paired import and proposal cut points · observed
+
+Linux x86-64, Blood 0.0.26, marrow tree
+`d2850000bbf4dc9c9dbc0e97a4fdcc30b74c4a0b`, workflow tree
+`64d13060013ec479a884c68bdd937737c2c52b43`. A single writer imports
+the reviewed pair together. Only a complete proposal may appear at the
+destination. The new name must survive a successful directory sync.
+
+The [guest drill](workflow/power.blood) used eight fresh 128 MiB ext4
+images under KVM, guest Linux 7.3.11-1-omarchy, virtio and cache=none.
+Each image booted once to the cut and once to check recovery and retry.
+Pad and pair cuts bracketed commit. The [reader](marrow/drill.blood)
+found an empty receiver before pair commit and both notes after it.
+Replay retained both IDs, tags, flags and receipts at generation four.
+The proposal was absent after a 14-byte write, after file sync before
+link, and after link before directory sync. Retry created it in each
+case. After directory sync the exact proposal survived and retry reported
+`matching_bytes`. The source owner stayed unchanged on retry.
+
+The [native kill test](marrow/proposal_tests.blood) also retained the
+14-byte orphan unchanged across a fresh approved publish. The cut is
+between a deliberate prefix write and the next operation. These samples
+leave interruption inside a syscall, physical power loss and volatile
+device caches open.
+
+On Marrow `77427cf`, the local consumer ran once on the 296 bytes
+recovered by Circulation `ad5f82a` after its post-link process kill.
+The original export matched before and after. Replay preserved divergent
+edits and required review. This was a local release, with no independent
+device acceptance.
+
+## Fibril b6873cf candidate · sampled, desktop hold
+
+Desktop tree `f971f45fd6e3090de7449217a6d4046ca406b315`, Fibril
+`b6873cf5b4dbdc74e0ab3828f0a7ed88f38e13da`, Linux x86-64, Blood 0.0.26.
+Five uncached tests passed on private Sway with the optional IME SDK
+and four workers. The [replacement trial](desktop/tagging_tests.blood)
+requires immediate attachment for an intact focused query, the resolved
+tag ID and canonical name, one original draft and focus returned to Foot.
+The idle control and eight focused controls passed, including intentional
+afé/Δ versus café/Δ. Of 100 unpaced replacements, 46 attached immediately,
+40 cancelled while inactive and 14 partial deliveries cancelled safely.
+All cancellations retried successfully. The 14 remain inconclusive for
+complete delivery. Both stale selection retries passed.
+
+Of 48 [composition profiles](desktop/ime_tests.blood), 40 required an
+unchanged binding through rejected confirmations and a distinct tag after
+typing x. Eight pressed Down and Ctrl+Enter directly after delivered
+cancellation, four paced and four burst. All eight attached only cafe at
+revision seven. This covers the attachment picker, not standalone search.
+The editor CLI trial passed with the same Fibril CLI. These are functional
+observations, with no timing claim or live desktop deployment.
+
+## Initial capture baseline
+
 Linux x86-64, Blood 0.0.26 (#9278c48e), marrow source tree
 `7d0d8f71379dd4a4ae0320179dcaee3ca1deb5c2` (Git subtree, including tests).
 The uncached workflow passed 15 headless tests, lint and CLI build.

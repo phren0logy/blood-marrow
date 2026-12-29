@@ -47,7 +47,7 @@ priv fn interrupted_proposal(binary: str, profile: str, phase: str)
     let linked = phase == "proposal-after"
     let cmd = std.sys.command(binary)
     cmd.cwd = profile.clone()
-    cmd.args = [if linked { "proposal-after" } else { "proposal-before" }]
+    cmd.args = [if phase == "proposal-occupied" { "proposal-before" } else { phase.clone() }]
     {
         let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
         defer std.sys.IoChild.abort(move child)
@@ -65,7 +65,8 @@ priv fn interrupted_proposal(binary: str, profile: str, phase: str)
     for entry in entries {
         if entry.name != "Proposal.md" { stage = std.path.join(vault, entry.name) }
     }
-    assert !stage.is_empty() && std.sys.Fs.read_text(stage)? == expected
+    let orphan = if phase == "proposal-partial" { "---\nstatus: dr" } else { expected.clone() }
+    assert !stage.is_empty() && std.sys.Fs.read_text(stage)? == orphan
     assert std.sys.Fs.exists(dest)? == linked
     if linked { assert std.sys.Fs.read_text(dest)? == expected }
     let occupied = phase == "proposal-occupied"
@@ -81,7 +82,7 @@ priv fn interrupted_proposal(binary: str, profile: str, phase: str)
         }
     }
     assert std.sys.Fs.read_text(dest)? == if occupied { "outside decision" } else { expected }
-    assert std.sys.Fs.list(vault)?.len() == 2 && std.sys.Fs.read_text(stage)? == expected
+    assert std.sys.Fs.list(vault)?.len() == 2 && std.sys.Fs.read_text(stage)? == orphan
     assert inspect(path)? == before
 }
 

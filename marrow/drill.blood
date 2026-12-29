@@ -1,13 +1,52 @@
 namespace marrow
 
+priv fn pause_writer(signal: str) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(signal)?
+    let input = std.bytes.Bytes.new()
+    let _ = std.sys.Stdio.read_in(mut input)?
+    1
+}
+
+priv fn replay_pair(path: str, committed: bool) -> bool needs { std.sys.Fs } fails { bsqlite.Error, Rejection } {
+    let original = inspect(path)?
+    if original.account != "00000000000000000000000000000002" { return false }
+    if !committed && original != (Owner { account: original.account.clone() }) { return false }
+    if !receive_selected(path, APPROVED)? { return false }
+    let final = inspect(path)?
+    if committed && original != final { return false }
+    if final.inbox != [1, 2] || final.receipts.len() != 2 || final.generation != 4 || final.drafts.len() != 2 { return false }
+    if final.drafts[0].note != (Note { text: "pond", tags: ["lake"], flagged: true }) ||
+        final.drafts[1].note != (Note { text: "willow", tags: ["tree"], flagged: false }) { return false }
+    receive_selected(path, APPROVED)? && inspect(path)? == final
+}
+
 // Test child. The parent supplies a disposable working directory, then
 // terminates us while stdin is still open, without a submission reply.
-pub fn pause_at_commit() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } fails { bsqlite.Error, Rejection, std.sys.IoError } {
+pub fn pause_at_commit() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } fails { bsqlite.Error, Rejection, std.sys.IoError, std.Malformed } {
     let args = std.os.args()
     let path = "marrow-drill.db"
     let guest = args.len() == 2 && args[0] == "guest" && std.sys.Fs.exists("/marrow-guest")?
     let phase = if guest { args[1].clone() } else if args.len() == 1 { args[0].clone() } else { return 2 }
+    let pair = phase == "pair-before" || phase == "pair-after"
+    let publishing = phase == "proposal-before" || phase == "proposal-after" || phase == "proposal-partial" || phase == "proposal-synced"
+    let dest = "vault/Proposal.md"
+    let signal = if guest { "cut-$phase\n" } else { "!" }
     if guest {
+        if phase == "read-pair-before" || phase == "read-pair-after" {
+            if !replay_pair(path, phase == "read-pair-after")? { return 3 }
+            return pause_writer("verified-$phase\n")?
+        }
+        if phase.starts_with("read-proposal-") {
+            let owner = inspect(path)?
+            let .Some(buffer) = saved_buffer(owner, 1) else { return 3 }
+            if buffer.version != (Version.Inbox { id: 1, revision: 0 }) || buffer.note.text != "pond" { return 3 }
+            let expected = "---\nstatus: draft\n---\npond"
+            let visible = std.sys.Fs.exists(dest)?
+            if phase != "read-proposal-after" && visible != (phase == "read-proposal-synced") { return 3 }
+            if visible && std.sys.Fs.read_text(dest)? != expected { return 3 }
+            if publish_new(dest, expected)? != 0 || std.sys.Fs.read_text(dest)? != expected || inspect(path)? != owner { return 3 }
+            return pause_writer("verified-$phase\n")?
+        }
         let note = Note { text: "lake Δ", tags: ["pond"], flagged: true }
         if phase == "read-before" || phase == "read-after" {
             let o = inspect(path)?
@@ -19,18 +58,16 @@ pub fn pause_at_commit() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } 
             if transact(path, .Submit { request: 94, displayed })? != .Saved(1) { return 3 }
             let final = inspect(path)?
             if final.inbox != [1] || final.receipts.len() != 1 || final.active.is_some() { return 3 }
-            std.sys.Stdio.write_out("verified-$phase\n")?
-            let input = std.bytes.Bytes.new()
-            let _ = std.sys.Stdio.read_in(mut input)?
-            return 0
+            return pause_writer("verified-$phase\n")?
         }
-        if phase != "before" && phase != "after" { return 2 }
-        initialize(path, "00000000000000000000000000000001")?
-        let _ = transact(path, .OpenPad)?
-        let _ = transact(path, .Edit { base: .Pad { id: 1, revision: 0 }, note })?
+        if publishing { seed_transfer(path)? }
+        else if pair { initialize(path, "00000000000000000000000000000002")? }
+        else if phase == "before" || phase == "after" {
+            initialize(path, "00000000000000000000000000000001")?
+            let _ = transact(path, .OpenPad)?
+            let _ = transact(path, .Edit { base: .Pad { id: 1, revision: 0 }, note })?
+        }
     }
-    let pair = !guest && (phase == "pair-before" || phase == "pair-after")
-    let publishing = !guest && (phase == "proposal-before" || phase == "proposal-after")
     if !publishing && !pair && phase != "before" && phase != "after" { return 2 }
     if !std.sys.Fs.exists(path)? { return 2 }
     let db = bsqlite.Database.open_rw(path)?
@@ -39,8 +76,19 @@ pub fn pause_at_commit() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } 
         let _ = db.exec("BEGIN IMMEDIATE")?
         let owner = recover(mut db)?
         let .Some(buffer) = saved_buffer(owner, 1) else { return 3 }
-        let dest = "vault/Proposal.md"
-        let temp = stage_markdown(dest, "---\nstatus: draft\n---\n${buffer.note.text}")?
+        let markdown = "---\nstatus: draft\n---\n${buffer.note.text}"
+        if phase == "proposal-partial" {
+            let staged = std.sys.AtomicFile.create(dest, 384)?
+            let (_, fd) = std.sys.AtomicFile.into_parts(move staged)
+            defer std.sys.Fs.close_quiet(move fd)
+            std.sys.Fs.write_all(fd, std.bytes.of_str(markdown[..14]))?
+            return pause_writer(signal)?
+        }
+        if phase == "proposal-synced" {
+            if publish_new(dest, markdown)? != 0 { return 3 }
+            return pause_writer(signal)?
+        }
+        let temp = stage_markdown(dest, markdown)?
         if phase == "proposal-after" { std.sys.Fs.link_os(temp, std.path.OsPath.from_str(dest))? }
     } else if pair {
         if !stage_selected(mut db, APPROVED)? { return 3 }
@@ -50,8 +98,5 @@ pub fn pause_at_commit() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } 
         let _ = stage(mut db, .Submit { request: 94, displayed: pad })?
     }
     if phase == "after" || phase == "pair-after" { let _ = db.exec("COMMIT")? }
-    std.sys.Stdio.write_out(if guest { "cut-$phase\n" } else { "!" })?
-    let input = std.bytes.Bytes.new()
-    let _ = std.sys.Stdio.read_in(mut input)?
-    1
+    pause_writer(signal)?
 }
