@@ -153,8 +153,11 @@ compiler compatibility before claiming coverage.
   protect existing destinations and test offline retries. Importing a proposal
   into Inbox leaves the source files untouched. Obsidian remains the durable
   note editor.
-- **Optional exchange** · Evaluate Circulation with two disposable libraries
-  and then a third. Exchange admitted saved revisions with stable IDs and
+- **Optional exchange** · The [three-profile exercise](cli/offline_tests.blood)
+  preserves distinct snapshots even on reordered delivery. Use the source
+  receipt to distinguish arrival from revision order. This local exercise
+  leaves multi-peer Circulation delivery open. Before adding automatic
+  sync, model admitted saved revisions with stable IDs and
   parent links. Keep the stash, active pointer, grants and external files
   out of draft sync. Preserve both branches on concurrent rewrites. Exercise
   edit versus Trash, delayed peers after deletion, duplicates and reordered

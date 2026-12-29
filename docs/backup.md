@@ -39,5 +39,7 @@ occupied directory. On exit 4 or interruption, preserve the backup, any
 staging file and the new directory. Check the destination before retrying.
 An interrupted restore may leave a partial directory. Use another fresh
 directory for a new attempt. The [tests](../marrow/backup_tests.blood)
-exercise real local files and simulated refusals. Power loss, concurrent
-directory replacement and restoration across releases remain untested.
+exercise real local files and simulated refusals. A [full disk test](../marrow/backup_fault_tests.blood)
+leaves a zero-byte database and checks recovery into another directory.
+Power loss, concurrent directory replacement and restoration across
+releases remain untested.

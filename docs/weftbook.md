@@ -30,7 +30,9 @@ out of shared notes, logs and error reports.
   fresh account only. Never share a backup as a selected-note export.
 * `library` lists IDs and revisions by location. Filing changes visibility,
   never permission. Search covers the current Inbox. Quick Open and
-  Markdown preview disclose the selected body. Passage review includes
+  Markdown preview disclose the selected body. The `origin` command
+  discloses private source identifiers for a selected import. They confer
+  no right to read the source. Passage review includes
   the resulting note and native metadata. Keep all previews private.
 * `status` exposes the account, stash, active pad and Inbox IDs. `draft ID`
   includes prior versions. Keep both outputs private. Neither is a

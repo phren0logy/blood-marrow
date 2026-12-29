@@ -1,0 +1,33 @@
+namespace marrow
+
+test "full disk interrupts restore and only a fresh directory can recover the backup" {
+    provide { std.sim.SimDisk, std.sys.SimFs, std.sys.Random.Fixed, std.sys.Stdio.Capture } {
+        let source = "/lab/marrow-lab.db"
+        let file = "/lab/full.json"
+        fixture_profile(source)?
+        let _ = transact(source, .Edit { base: .Capture(0), note: fixture() })?
+        assert launch(["--profile", "/lab", "backup", file.clone()])? == 0
+        let bytes = std.sys.Fs.read(file)?
+        let used = std.sys.Fs.read(source)?.len() + bytes.len()
+        let restore: Vec<str> = ["--profile", "/lab/partial", "restore", file.clone()]
+        std.sys.Stdio.Capture.clear_stdout()
+        std.sim.Disk.faults(std.sim.SimFsFaults { eio_at: 0, space: used })
+        assert try {
+            let _ = launch(restore)?
+            false
+        } catch { bsqlite.Error.Full => true, _ => ? }
+        std.sim.Disk.faults(std.sim.SimFsFaults { eio_at: 0, space: 0 })
+        let partial = "/lab/partial/marrow-lab.db"
+        assert std.sys.Fs.read(partial)?.is_empty()
+        assert std.sys.Fs.read(file)? == bytes
+        assert launch(restore)? == 3
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("occupied")
+        assert std.sys.Fs.read(partial)?.is_empty()
+        assert launch(["--profile", "/lab/fresh", "restore", file.clone()])? == 0
+        let recovered = inspect("/lab/fresh/marrow-lab.db")?
+        assert capture(recovered) == Buffer { version: .Capture(1), note: fixture() }
+        assert recovered.account != inspect(source)?.account
+        assert std.sys.Fs.read(file)? == bytes && std.sys.Fs.read(partial)?.is_empty()
+    }
+}

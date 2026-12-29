@@ -1,0 +1,65 @@
+namespace cli.transfer
+
+priv fn offer(source: str, token: str, file: str) needs { std.sys.Fs, std.sys.Random }
+    fails { std.sys.IoError, std.Malformed } {
+    let review = invoke(["--profile", source.clone(), "preview-export", file.clone(), token.clone(), "1"], "", 0)?
+    assert !review.contains("unfinished")
+    let _ = invoke(["--profile", source.clone(), "export", file.clone(), token.clone(), "1"], review, 0)?
+}
+
+priv fn deliver(profile: str, file: str, expected: u64) needs { std.sys.Fs, std.sys.Random }
+    fails { std.sys.IoError, std.Malformed } {
+    let review = invoke(["--profile", profile.clone(), "preview-import", file.clone()], "", 0)?
+    let ids = invoke(["--profile", profile.clone(), "import", file.clone()], review, if expected == 0 { 3u8 } else { 0u8 })?
+    if expected != 0 { assert ids == "{\"ids\":[$expected]}\n" }
+}
+
+test "three profiles preserve concurrent edits and identify delayed revisions independently of arrival" {
+    provide { std.sys.Host } {
+        let root = if std.sys.Fs.exists("/private/tmp")? { "/private/tmp" } else { "/tmp" }
+        let dir = std.r#test.TempDir.new_in(root, "marrow-offline")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let a = dir.join("a")?
+        let b = dir.join("b")?
+        let c = dir.join("c")?
+        let origin = invoke(["--profile", a.clone(), "init"], "", 0, false)?.split("\"")[3].clone()
+        let second = invoke(["--profile", b.clone(), "init"], "", 0, false)?.split("\"")[3].clone()
+        let third = invoke(["--profile", c.clone(), "init"], "", 0, false)?.split("\"")[3].clone()
+        let b0 = dir.join("b0.json")?
+        let b1 = dir.join("b1.json")?
+        let c0 = dir.join("c0.json")?
+        let c1 = dir.join("c1.json")?
+        let note = r#"{"text":"pond","tags":[],"flagged":false}"#
+        let _ = invoke(["--profile", a.clone(), "apply"], "{\"Edit\":{\"base\":{\"Capture\":{\"generation\":0}},\"note\":$note}}", 0, false)?
+        let _ = invoke(["--profile", a.clone(), "apply"], "{\"Submit\":{\"request\":1,\"displayed\":{\"version\":{\"Capture\":{\"generation\":1}},\"note\":$note}}}", 0, false)?
+        let _ = invoke(["--profile", a.clone(), "apply"], r#"{"Edit":{"base":{"Capture":{"generation":2}},"note":{"text":"unfinished","tags":[],"flagged":false}}}"#, 0, false)?
+        offer(a, second, b0)?
+        offer(a, third, c0)?
+        deliver(b, b0, 1)?
+        let _ = invoke(["--profile", c.clone(), "preview-import", b0.clone()], "", 3)?
+        let edit = r#"{"Edit":{"base":{"Inbox":{"id":1,"revision":0}},"note":{"text":"east","tags":[],"flagged":false}}}"#
+        let _ = invoke(["--profile", a.clone(), "apply"], edit, 0, false)?
+        let _ = invoke(["--profile", b.clone(), "apply"], edit.replace("east", "west"), 0, false)?
+        offer(a, second, b1)?
+        offer(a, third, c1)?
+        let _ = invoke(["--profile", b.clone(), "trash", second.clone(), "1", "1", "1"], "", 0, false)?
+        deliver(b, b0, 0)?
+        let _ = invoke(["--profile", b.clone(), "origin", "1", "1"], "", 3, false)?
+        deliver(b, b1, 2)?
+        deliver(c, c1, 1)?
+        deliver(c, c0, 2)?
+        deliver(c, c1, 1)?
+        assert invoke(["--profile", b.clone(), "library"], "", 0, false)?.contains("\"trash\":[{\"id\":1,\"revision\":1}]")
+        let _ = invoke(["--profile", b.clone(), "return-to-inbox", second.clone(), "3", "1", "1"], "", 0, false)?
+        assert invoke(["--profile", b.clone(), "quick-open", "1", "1"], "", 0, false)? == "\"west\"\n"
+        assert invoke(["--profile", b.clone(), "quick-open", "2", "0"], "", 0, false)? == "\"east\"\n"
+        assert invoke(["--profile", c.clone(), "quick-open", "2", "0"], "", 0, false)? == "\"pond\"\n"
+        assert invoke(["--profile", c.clone(), "search", ""], "", 0, false)? == "[{\"id\":2,\"revision\":0},{\"id\":1,\"revision\":0}]\n"
+        for (profile, id, revision, source) in [(b.clone(),"1","1",0u64), (b.clone(),"2","0",1u64), (c.clone(),"1","0",1u64), (c.clone(),"2","0",0u64)] {
+            let output = invoke(["--profile", profile.clone(), "origin", id.clone(), revision.clone()], "", 0, false)?
+            assert output == "{\"account\":\"$origin\",\"id\":1,\"revision\":$source}\n"
+        }
+        assert invoke(["--profile", a.clone(), "origin", "1", "1"], "", 0, false)? == "null\n"
+        let _ = invoke(["--profile", b.clone(), "origin", "1", "0"], "", 3, false)?
+    }
+}

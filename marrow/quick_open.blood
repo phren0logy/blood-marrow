@@ -1,14 +1,36 @@
 namespace marrow
 
-priv fn quick_open(path: str, id: u64, revision: u64, preview: bool) -> u8
+@derive(Copy)
+priv enum View { Text, Markdown, Origin }
+
+@derive(std.Json)
+priv struct Origin { account: str, id: u64, revision: u64 }
+
+// The receipt identifies the imported snapshot, even after a local edit.
+priv fn origin(owner: Owner, id: u64) -> str {
+    for receipt in owner.imports {
+        if receipt.local == id {
+            let source = Origin { account: receipt.account.clone(), id: receipt.source, revision: receipt.revision }
+            return "${std.json.encode(source)}\n"
+        }
+    }
+    "null\n"
+}
+
+priv fn quick_open(path: str, id: u64, revision: u64, view: View) -> u8
     needs { std.sys.Fs, std.sys.Stdio } fails { bsqlite.Error, std.sys.IoError } {
-    let .Some(buffer) = saved_buffer(inspect(path)?, id) else {
+    let owner = inspect(path)?
+    let .Some(buffer) = saved_buffer(owner, id) else {
         return report(3, "missing_draft", "Select a saved Inbox draft.")
     }
     if buffer.version != (.Inbox { id, revision }) {
         return report(3, "stale", "Review the current draft before opening.")
     }
-    let body = if preview { markdown_preview(buffer.note.text) } else { "${std.json.encode(buffer.note.text)}\n" }
+    let body = match view {
+        .Text => "${std.json.encode(buffer.note.text)}\n",
+        .Markdown => markdown_preview(buffer.note.text),
+        .Origin => origin(owner, id),
+    }
     std.sys.Stdio.write_out(body)?
     0
 }

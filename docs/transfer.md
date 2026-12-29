@@ -1,6 +1,6 @@
 # Reviewed Inbox snapshots
 
-Use only invented notes and two distinct, initialized disposable profiles.
+Use only invented notes and distinct, initialized disposable profiles.
 The existing two-argument [Circulation trial](trials.md#selected-note-transfer-lab)
 still uses its exact fixed pair. These profile commands are a separate local
 exercise. They do not release files to a peer or authenticate a sender.
@@ -53,6 +53,29 @@ submission receipts stay intact. Replay compares the original imported
 note and preserves subsequent local edits. Different content under the
 same identity or removal from the Inbox refuses the batch. Keep the
 reviewed packet for provenance. Sender identity is assumed.
+
+## Compare delayed copies
+
+Use `./blood-marrow --profile B origin ID REV` with a local Inbox ID
+and its current local revision. This prints the original source account,
+ID and revision recorded at import, or `null` for a locally created row.
+Keep those identifiers private. A local edit leaves the receipt intact.
+A stale revision or a filed draft returns exit 3 without a receipt.
+
+When comparing two copies from the same source account and ID, check
+their source revisions. Inbox order reflects arrival and manual moves.
+Even an older snapshot can appear first. Compare the bodies privately
+with `quick-open ID REV`. Keep both until you have reviewed local changes.
+An explicitly accepted different source revision gets a new local ID even
+when a previous copy is in Trash. Replaying that trashed revision refuses.
+Sending a copy onward starts from the forwarding profile's own ID and
+revision. A receipt authenticates no sender and implies no access grant.
+
+The [three-profile test](../cli/offline_tests.blood) sends separately
+reviewed snapshots to two recipients in different orders. This exercises
+local file exchange without automatic merge or deletion propagation.
+
+## Earlier checks
 
 Blood 0.0.26 [CLI examples](../cli/transfer_tests.blood) exercise two
 real temporary stores, stale reviews, changed files and replay after edits.

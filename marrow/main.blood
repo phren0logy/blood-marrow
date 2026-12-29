@@ -44,10 +44,16 @@ priv fn run(path: str, args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs }
     if args.get_view(0) == .Some("preview-passage") || args.get_view(0) == .Some("apply-passage") {
         return passage_cli(path, args)?
     }
-    if args.len() == 3 && (args[0] == "preview-markdown" || args[0] == "quick-open") {
+    let view: Option<View> = match args.get_view(0) ?? "" {
+        "preview-markdown" => .Some(.Markdown),
+        "quick-open" => .Some(.Text),
+        "origin" => .Some(.Origin),
+        _ => .None,
+    }
+    if args.len() == 3 && view is .Some(selected) {
         let id = std.num.parse_u64(args[1]) ?? { return report(2, "invalid_id", "Use a draft ID.") }
         let revision = std.num.parse_u64(args[2]) ?? { return report(2, "invalid_revision", "Use the displayed revision.") }
-        return quick_open(path, id, revision, args[0] == "preview-markdown")?
+        return quick_open(path, id, revision, selected)?
     }
     if args == ["apply"] {
         let body = std.sys.Stdio.read_all_bytes(INPUT_LIMIT)?.to_str() ?? { return report(2, "invalid_utf8", "Use UTF-8 input.") }
@@ -98,7 +104,7 @@ priv fn run(path: str, args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs }
         let id = std.num.parse_u64(args[1]) ?? { return report(2, "invalid_id", "Use a numeric draft ID.") }
         return proposal_edit(path, id, args[2], args[0] == "publish-edit")?
     }
-    report(2, "usage", "Use --profile /absolute/lab-dir with init, fork, backup, restore, status, apply, draft, library, archive, trash, return-to-inbox, search, quick-open, preview-markdown, preview-passage, apply-passage, preview, publish, preview-edit or publish-edit.")
+    report(2, "usage", "Use --profile /absolute/lab-dir with init, fork, backup, restore, status, apply, draft, library, archive, trash, return-to-inbox, search, quick-open, origin, preview-markdown, preview-passage, apply-passage, preview, publish, preview-edit or publish-edit.")
 }
 
 priv fn launch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Random } fails { std.sys.IoError, bsqlite.Error, std.os.Errno } {
