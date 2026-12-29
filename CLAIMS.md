@@ -547,6 +547,13 @@ clipboard managers.
 
 ## Paired receive interruption · observed locally
 
+CLI tree `6c2bd8a6204d698a8019a5fb39086c9890c60a7a`, Linux x86-64,
+Blood 0.0.26. The [lab command test](cli/transfer.blood) checks the
+temporary-store notice and unchanged payload on one native round trip.
+An extra newline must fail without success output. The command requires
+successful temporary directory cleanup before reporting success. Cleanup
+failure and process termination during cleanup were not injected.
+
 Marrow tree `4dd3238f1c0a0e7ebe164c4fd6a4ff76dff4886c`, Linux x86-64,
 Blood 0.0.26. Both notes and receipts must recover together in the
 disposable store. The [process drill](marrow/store_tests.blood) killed

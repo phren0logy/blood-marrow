@@ -149,7 +149,8 @@ Check the directory before sharing it. This grants no search access.
 This optional fixture selects invented Inbox IDs 1 and 3 for Circulation.
 It emits one ordered JSON array without a trailing newline. Draft 2,
 the active pad and capture stash stay private.
-Each command creates a fresh temporary native store. The file path is
+Each command discards its temporary store before reporting success.
+Receiving leaves no saved drafts in an app profile. The file path is
 the payload only. Use a new file in a disposable directory.
 
 ```sh

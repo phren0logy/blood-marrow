@@ -7,14 +7,42 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } fails { std
         std.sys.Stdio.eprintln("usage: marrow-transfer export|receive /absolute/lab-file.json")
         return 2
     }
+    trial(args[1], args[0] == "export")?
+}
+
+priv fn trial(file: str, export: bool) -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
     let temp = std.r#test.TempDir.with_prefix("marrow-transfer")?
-    defer std.r#test.TempDir.close_quiet(move temp)
-    let path = temp.join("lab.db")?
-    if !marrow.transfer_trial(path, args[1], args[0] == "export") {
+    let path = {
+        errdefer std.r#test.TempDir.close_quiet(move temp)
+        temp.join("lab.db")?
+    }
+    let passed = marrow.transfer_trial(path, file, export)
+    std.r#test.TempDir.close(move temp)?
+    if !passed {
         std.sys.Stdio.eprintln("Transfer refused or trial failed")
         return 1
     }
-    std.sys.Stdio.write_out(if args[0] == "export" { "exported 2 selected drafts\n" }
-        else { "received 2 drafts, replay unchanged, conflicting edit requires review\n" })?
+    std.sys.Stdio.write_out(if export { "exported 2 selected drafts\n" }
+        else { "Trial passed. Imported 2 drafts into a temporary store and discarded it.\n" })?
     0
+}
+
+test "transfer trial reports disposal and keeps the selected file unchanged" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-pair")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let file = dir.join("pair.json")?
+        provide { std.sys.Stdio.Capture } {
+            assert trial(file, true)? == 0
+            let original = std.sys.Fs.read_text(file)?
+            std.sys.Stdio.Capture.clear_stdout()
+            assert trial(file, false)? == 0
+            assert std.sys.Stdio.Capture.stdout_text()? == "Trial passed. Imported 2 drafts into a temporary store and discarded it.\n"
+            assert std.sys.Fs.read_text(file)? == original
+            std.sys.Stdio.Capture.clear_stdout()
+            std.sys.write_text(file, "$original\n")?
+            assert trial(file, false)? == 1
+            assert std.sys.Stdio.Capture.stdout_text()? == ""
+        }
+    }
 }
