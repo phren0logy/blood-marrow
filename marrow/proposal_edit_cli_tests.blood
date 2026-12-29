@@ -28,9 +28,9 @@ test "the built CLI edits a real proposal, refuses unsafe files and survives rac
         // A physical parent keeps a symlinked TMPDIR from failing the path check.
         let dir = std.r#test.TempDir.new_in("/tmp", "marrow-edit")?
         defer std.r#test.TempDir.close_quiet(move dir)
-        let binary = dir.join("blood-marrow")?
+        let binary = dir.join("marrow")?
         let build = std.sys.command("blood")
-        build.args = ["--db", dir.join("build-store")?, "build", "--dev", "cli.main", "-o", binary.clone()]
+        build.args = ["--db", dir.join("build-store")?, "build", "--dev", "desktop.main", "-o", binary.clone()]
         build.stderr = .Inherit
         build.timeout_ns = 90000000000
         let _ = std.sys.Process.run(build)?

@@ -99,3 +99,27 @@ test "blank submission persists deletion before refusing capture or promotion" {
         }
     }
 }
+
+test "switching keeps independent buffers and cannot open a pad in a replacement account" {
+    provide { std.sys.MemFs, std.sys.Random.Fixed } {
+        let path = "/profile/marrow-lab.db"
+        fixture_profile(path)?
+        let .Some(s) = open_session("/profile", false) else { assert false; return }
+        assert s.sync("pond", .Flush) == .Current
+        assert s.switch(true) && s.text() == ""
+        assert s.sync("reed", .Flush) == .Current
+        assert s.switch(false) && s.text() == "pond"
+        assert s.switch(true) && s.text() == "reed"
+        assert s.sync("reed", .Submit) is .Saved { id: 1, .. }
+        assert s.switch(false) && s.text() == "pond"
+        let .Some(list) = s.inbox() else { assert false; return }
+        assert list.row(0) == .Some((1, "reed"))
+        {
+            let db = bsqlite.Database.open_rw(path)?
+            defer bsqlite.Database.close(move db)
+            let _ = db.exec("UPDATE profile SET token = '00000000000000000000000000000002'")?
+        }
+        assert !s.switch(true) && s.inbox().is_none()
+        assert s.text() == "pond" && inspect(path)?.active.is_none()
+    }
+}

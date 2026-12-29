@@ -9,10 +9,10 @@ Keep searches and results private. Other users of the computer may see
 command arguments in the process list, and your shell may save them.
 
 ```sh
-./blood-marrow --profile "$profile" search 'café'
-./blood-marrow --profile "$profile" search '' roof
-./blood-marrow --profile "$profile" search '' '' flagged
-./blood-marrow --profile "$profile" search 'café' roof flagged
+./.marrow-lab/marrow --profile "$profile" search 'café'
+./.marrow-lab/marrow --profile "$profile" search '' roof
+./.marrow-lab/marrow --profile "$profile" search '' '' flagged
+./.marrow-lab/marrow --profile "$profile" search 'café' roof flagged
 ```
 
 `search QUERY [TAG [flagged]]` requires all supplied filters to match.

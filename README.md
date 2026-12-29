@@ -9,8 +9,9 @@ developers studying how a note editor can avoid losing text. It is written in
 [Blood](https://github.com/anomalyco/blood), an early-stage programming language.
 
 **Use invented notes and disposable folders only.** There is no general
-release. Start with the command line program. The desktop window has been
-tested on Linux and macOS in isolation, and its release is on hold. On Linux
+release. One executable, `marrow`, provides Quick Capture, Scratchpad,
+Inbox and command line operations. Start with the command line.
+Earlier desktop trials covered Linux and macOS in isolation. On Linux
 with Wayland, it can fail to notice that a keyboard was disconnected
 ([Blood #11641](https://github.com/anomalyco/blood/issues/11641)).
 See the [Linux trials](CLAIMS.md#linux-release-review--desktop-hold) and
@@ -26,18 +27,38 @@ See the [Linux trials](CLAIMS.md#linux-release-review--desktop-hold) and
 
 ## Try a disposable profile
 
-Use the newest official [Blood release](https://github.com/anomalyco/blood/releases),
-including prereleases, as your installed default. You also need Clang 16 or later. The
-finished program does not need Clang.
+The installed test application and the terminal command are both
+`marrow`. Run `marrow --help` for the entry points. The installed
+application uses the private test profile named in
+`~/.config/marrow/profile`. Start with `marrow` to capture a note,
+`marrow pad` to resume the Scratchpad or `marrow inbox` to browse.
+Use Ctrl+1, Ctrl+2 and Ctrl+3 to switch in the window, or Command on Mac.
+The three views share one owner per profile. The CLI still takes an
+explicit profile for reading or writing notes.
 
-Run these from the root of this repository. The first command downloads the
-packages Marrow uses. Stop if the second reports a change.
+With Fibril configured, Ctrl+Shift+Enter in Capture saves and opens the
+tag picker. Plain Ctrl+Enter saves locally. On Mac use Command+Shift+Return
+and Command+Return. The trusted, user-owned `~/.config/marrow/fibril.json`
+names the absolute paths `api`, `binary` and `store` for the CLI, picker
+and catalogue. Marrow only uses this file for the configured test profile.
+
+Use the newest official [Blood release](https://github.com/anomalyco/blood/releases),
+including prereleases, as your installed default. You also need Clang 16
+or later. On Linux use Clang 19 or later and install the
+[desktop build dependencies](docs/trials.md#isolated-linux-input-trials).
+The finished program does not need Clang.
+
+Run these from the root of `blood-marrow`. The first command downloads the
+packages Marrow uses. Stop if the second reports a change. Write the
+executable inside the lab because `marrow/` holds the source package.
 
 ```sh
 blood pkg fetch
 git diff --exit-code HEAD -- package.lock
 blood pkg fetch --frozen
-blood build cli.main --opt 1 -o blood-marrow
+umask 077
+mkdir -p .marrow-lab
+blood build desktop.main --opt 1 -o "$PWD/.marrow-lab/marrow"
 ```
 
 Clang 23.1.5 can miscompile some loops at higher optimization levels, so this
@@ -50,15 +71,13 @@ Use the same shell for every example below. `umask 077` keeps the new files
 readable only by you. Stop on any error.
 
 ```sh
-umask 077
-mkdir -p .marrow-lab
 lab=$(mktemp -d "$PWD/.marrow-lab/run.XXXXXXXX")
 profile="${lab:?}/swifts"
-./blood-marrow --profile "$profile" init
-./blood-marrow --profile "$profile" apply <<'EOF'
+./.marrow-lab/marrow --profile "$profile" init
+./.marrow-lab/marrow --profile "$profile" apply <<'EOF'
 {"Edit":{"base":{"Capture":{"generation":0}},"note":{"text":"Swifts","tags":["roof"],"flagged":true}}}
 EOF
-./blood-marrow --profile "$profile" status
+./.marrow-lab/marrow --profile "$profile" status
 ```
 
 `init` prints a random account token. Keep it private. `apply` reads one
@@ -71,10 +90,10 @@ still counts as unfinished text.
 The `request` number is yours to choose. Use a new one for each new submission.
 
 ```sh
-./blood-marrow --profile "$profile" apply <<'EOF'
+./.marrow-lab/marrow --profile "$profile" apply <<'EOF'
 {"Submit":{"request":9,"displayed":{"version":{"Capture":{"generation":1}},"note":{"text":"Swifts","tags":["roof"],"flagged":true}}}}
 EOF
-./blood-marrow --profile "$profile" draft 1
+./.marrow-lab/marrow --profile "$profile" draft 1
 ```
 
 Expect these two replies.
@@ -92,9 +111,9 @@ second draft. See the [CLI tests](marrow/main_tests.blood) and
 ## Work with the local library
 
 ```sh
-./blood-marrow --profile "$profile" library
-./blood-marrow --profile "$profile" search 'Swifts' roof flagged
-./blood-marrow --profile "$profile" quick-open 1 0
+./.marrow-lab/marrow --profile "$profile" library
+./.marrow-lab/marrow --profile "$profile" search 'Swifts' roof flagged
+./.marrow-lab/marrow --profile "$profile" quick-open 1 0
 ```
 
 `library` lists every draft by location. The [search](docs/search.md) should
@@ -109,8 +128,19 @@ the draft from search and keep its history. To bring it back, read `library`
 again and use `return-to-inbox ACCOUNT ORDER ID REV` with the Archive or Trash
 entry. It returns to the top.
 
-If you installed an earlier desktop test build, do not open this profile with
-it. Those builds predate these commands.
+## Open Marrow in an isolated desktop session
+
+Use the [private desktop setup](docs/trials.md#isolated-linux-input-trials)
+and initialize a disposable profile there. The flag alone provides no isolation.
+
+```sh
+MARROW_ISOLATED=1 ./.marrow-lab/marrow --profile "$profile"
+```
+
+Marrow opens Quick Capture by default. Append `capture`, `pad` or `inbox`
+to choose the starting view. Switch with **Ctrl+1** for Quick Capture,
+**Ctrl+2** for Scratchpad or **Ctrl+3** for Inbox. Use Command on macOS.
+See the [desktop trials](docs/trials.md) for filing, tagging and proposal review.
 
 ## Recover a local save
 
@@ -151,11 +181,9 @@ Try each of these in a disposable profile.
 - [Try the desktop window](docs/trials.md) in an isolated session. It has
   [three layouts](docs/trials.md#choose-a-desktop-layout) and can
   [show linked drafts and review a new file](docs/trials.md#browse-linked-drafts-and-review-a-proposal).
-  On Linux it needs Clang 19 or later, because the
-  [desktop package](desktop/package.blood) builds C code from Blood's `ui` package.
-- [A tray icon for the Omarchy desktop](docs/tray.md), a
-  [keyboard launcher](docs/private-launcher.md) and a
-  [phone library](docs/mobile.md) are separate trials.
+- [Show a draft count in the Omarchy tray](docs/tray.md) or
+  [open Marrow from a keyboard shortcut](docs/private-launcher.md).
+- [Try Marrow on iPhone](docs/mobile.md) in a disposable development environment.
 
 ## Where other projects fit
 
@@ -180,7 +208,7 @@ See [how the five Blood projects fit together](docs/blood-ecosystem.md).
 ## Check your copy
 
 The [workflow](workflow/main.blood) checks the code, runs the tests that need
-no window, looks for style problems and rebuilds `blood-marrow`.
+no window, looks for style problems and rebuilds `marrow`.
 
 ```sh
 blood run workflow.main -- verify

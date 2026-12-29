@@ -1,0 +1,89 @@
+namespace mobile
+
+test "iPhone tabs keep the stash separate and edit the promoted Scratchpad in place" {
+    provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
+        std.sys.Fs.make_dir_all("/lab")?
+        assert marrow.create_profile("/lab")
+        let s = marrow.open_session("/lab", false) ?? { fail NotFound {} }
+        let c = Capture.new(move s, .Sonar)
+        c.model.line_mode = true
+        c.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 1))
+        let root = ui.key("capture")
+        let tabs = root.child("tabs")
+        let actions = root.child("actions")
+        let browse = root.child("browse")
+        let commit = wire(ui.engine.EV_COMMIT, 0.0, 0.0, 5)
+        tap(mut c, root.child("line"), 3)
+        line_event(mut c, commit, std.bytes.of_str("pond Δ"))
+        c.composition(true)
+        c.frame(0)
+        assert c.surface.window.rect_of(tabs.child("pad")).is_none()
+        line_event(mut c, commit, std.bytes.of_str("pond Δ"))
+        tap(mut c, tabs.child("inbox"), 10)
+        assert c.surface.window.rect_of(root.child("empty")).is_some()
+        assert !c.commit(c.revision(), "stray", ui.doc.Selection {})
+        tap(mut c, tabs.child("pad"), 20)
+        assert c.model.text.is_empty() && !line_focus(c)
+        line_event(mut c, commit, std.bytes.of_str("late"))
+        assert c.model.text.is_empty()
+        tap(mut c, root.child("pad-line"), 30)
+        line_event(mut c, commit, std.bytes.of_str("rain  "))
+        tap(mut c, actions.child("keep"), 40)
+        tap(mut c, tabs.child("capture"), 50)
+        assert c.model.text == "pond Δ"
+        tap(mut c, tabs.child("pad"), 60)
+        assert c.model.text == "rain  "
+        tap(mut c, actions.child("send"), 70)
+        assert c.model.outcome is .Saved { id: 1, .. }
+        tap(mut c, tabs.child("capture"), 80)
+        tap(mut c, actions.child("send"), 90)
+        assert c.model.outcome is .Saved { id: 2, .. }
+        tap(mut c, tabs.child("inbox"), 100)
+        tap(mut c, browse.child("next"), 110)
+        tap(mut c, browse.child("prev"), 120)
+        tap(mut c, browse.child("next"), 130)
+        tap(mut c, browse.child("open"), 140)
+        assert c.model.editor == .Draft(1) && c.model.text == "rain  "
+        tap(mut c, root.child("draft-1"), 150)
+        line_event(mut c, commit, std.bytes.of_str("雨"))
+        tap(mut c, actions.child("done"), 160)
+        assert c.model.inbox.is_some() && c.model.index == 1 && c.layout() == .Sonar
+        let list = marrow.inbox("/lab") ?? { fail NotFound {} }
+        assert list.len() == 2
+        assert list.open(0) is .Some(first) && first.text() == "pond Δ"
+        assert list.open(1) is .Some(second) && second.text() == "雨"
+    }
+}
+
+test "iPhone rejects a stale Inbox selection and keeps an unresolved editor visible" {
+    provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
+        std.sys.Fs.make_dir_all("/lab")?
+        assert marrow.create_profile("/lab")
+        let s = marrow.open_session("/lab", false) ?? { fail NotFound {} }
+        assert s.sync("pond", .Submit) is .Saved { id: 1, .. }
+        let list = marrow.inbox("/lab") ?? { fail NotFound {} }
+        let writer = list.open(0) ?? { fail NotFound {} }
+        let c = Capture.new(move s, .Press)
+        c.model.line_mode = true
+        c.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 1))
+        let root = ui.key("capture")
+        let inbox = root.child("tabs").child("inbox")
+        let open = root.child("browse").child("open")
+        tap(mut c, inbox, 10)
+        assert writer.sync("rain", .Flush) == .Current
+        tap(mut c, open, 20)
+        assert c.model.inbox.is_some() && c.model.resume_failed
+        tap(mut c, inbox, 30)
+        tap(mut c, open, 40)
+        assert c.model.text == "rain" && !c.model.resume_failed
+        assert writer.sync("river", .Flush) == .Current
+        let base = c.revision()
+        assert c.commit(base, "pool", ui.doc.Selection {})
+        c.frame(0)
+        assert c.model.outcome == .Failed && c.surface.window.rect_of(inbox).is_none()
+        tap(mut c, root.child("retry"), 50)
+        assert c.model.outcome == .Failed && c.model.text == "pool"
+        let after = marrow.inbox("/lab") ?? { fail NotFound {} }
+        assert after.len() == 1 && after.open(0) is .Some(row) && row.text() == "river"
+    }
+}

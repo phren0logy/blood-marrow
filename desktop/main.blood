@@ -7,6 +7,9 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
     needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
     let scene = if context.is_empty() { ui.Scene.new<u8>(560.0, 340.0) } else { ui.Scene.new<u8>(920.0, 520.0) }
     let p = page(session.text(), surface)
+    let optional: Option<Picker> = if surface is .Capture && picker.is_none() { appearance.optional_picker.clone() } else { .None }
+    p.can_tag = optional.is_some()
+    let active_picker = picker.clone()
     p.context = move context
     appearance.next = 0
     let binding: Option<Binding> = .None
@@ -17,7 +20,7 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
         let kind = editor_frame(mut p, mut scene, mut sh)
         let active = scene.wants_frame()
         if !(kind is .Idle) || sh.has_pending_submit() { let _ = sh.present(mut scene, kind, active) }
-        if launch && picker is .Some(config) && binding is .Some(target) {
+        if launch && active_picker is .Some(config) && binding is .Some(target) {
             launch = false
             let frozen = target.clone()
             finish_tagging(config, mut frozen, mut p)?
@@ -30,6 +33,7 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
         let intent: Option<marrow.Gesture> = .None
         let frozen: Option<str> = .None
         let quit = false
+        let switch_to: Option<Task> = .None
         for i in 0..n {
             let event = events[i]
             if event.kind == ui.engine.EV_FOCUS || event.kind == ui.engine.EV_BLUR {
@@ -44,6 +48,11 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
                 break
             }
             if sh.event_input(event, 0.0, 0.0) is .Some(input) {
+                if p.focused && p.preedit.is_empty() && p.tagging.is_none() && p.save == .Current &&
+                    editor_mode(mut p, mut scene, input) is .Some(task) {
+                    if task != task_for(p.surface) { switch_to = .Some(task) }
+                    continue
+                }
                 if p.focused && p.preedit.is_empty() && p.tagging.is_none() &&
                     layout_key(mut appearance, mut p.look, task_for(p.surface), input) {
                     scene.invalidate()
@@ -74,14 +83,22 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
                         std.sys.Stdio.write_out(if idle { "composing\n" } else { "ready\n" })?
                     }
                     if intent.is_none() && action.is_some() {
-                        if action is .Some(.Submit) { frozen = .Some(p.doc.to_str()) }
+                        if action is .Some(.Submit) {
+                            frozen = .Some(p.doc.to_str())
+                            active_picker = if input is .Key { mods, .. } && mods.shift && optional.is_some() {
+                                optional.clone()
+                            } else { picker.clone() }
+                        }
                         intent = action
                     }
                 }
                 scene.invalidate()
             }
         }
-        if intent.is_none() && p.doc.rev() == before { continue }
+        if intent.is_none() && p.save == .Current && p.preedit.is_empty() && p.tagging.is_none() {
+            if switch_to.is_none() { switch_to = requested(appearance.request) }
+        } else { switch_to = .None }
+        if intent.is_none() && p.doc.rev() == before && switch_to.is_none() { continue }
         let snapshot = if intent is .Some(.Retry) { session.text() } else { frozen ?? p.doc.to_str() }
         let result = session.sync(snapshot, intent ?? .Flush)
         // A refused blank submit leaves this capture open. Persist any
@@ -90,7 +107,14 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
             result = session.sync(p.doc.to_str(), .Flush)
         }
         match result {
-            .Current => { p.save = .Current; p.status = "Saved locally" },
+            .Current => {
+                if switch_to is .Some(task) && task != task_for(p.surface) {
+                    appearance.destination = .Some(task)
+                    return 0
+                }
+                p.save = .Current
+                p.status = "Saved locally"
+            },
             .Empty => { p.save = .Current; p.status = "Enter text before sending" },
             .TooLarge => { p.save = .TooLarge; p.status = "Not saved   ·   Note too large" },
             .Failed => {
@@ -99,7 +123,19 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
                 if resident { std.sys.Stdio.write_out("unresolved\n")? }
             },
             .Hidden => {
-                if !resident || quit { return 0 }
+                if quit { return 0 }
+                if !resident {
+                    if !(p.surface is .Capture) || appearance.request.is_empty() || picker.is_some() { return 0 }
+                    let _ = sh.set_ime_cursor(ui.ImeCursor.inactive())
+                    sh.set_visible(false)
+                    loop {
+                        if requested(appearance.request) is .Some(task) {
+                            appearance.destination = .Some(task)
+                            return 0
+                        }
+                        std.sys.Clock.sleep(std.time.millis(30))
+                    }
+                }
                 let _ = sh.set_ime_cursor(ui.ImeCursor.inactive())
                 sh.set_visible(false)
                 std.sys.Stdio.write_out("hidden\n")?
@@ -116,7 +152,7 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
             .Saved { account, id } => {
                 std.sys.Stdio.write_out("{\"account\":\"$account\",\"id\":$id}\n")?
                 if snapshot == p.doc.text() {
-                    if picker.is_none() { return 0 }
+                    if active_picker.is_none() { return 0 }
                     binding = .Some(Binding { account: account.clone(), draft: id })
                     p.tagging = .Some(.Pending)
                     p.status = feedback(.Pending)
@@ -135,50 +171,92 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
     }
 }
 
-priv enum Start { Browse(marrow.Inbox), Edit(marrow.Session), Review(u64) }
+priv fn show(mut anchor: marrow.Session, task: Task, picker: Option<Picker>, seat: bool, args: Vec<str>,
+    mut appearance: Appearance) -> u8
+    needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+    let wide = task == .Browse || task == .Review
+    let sh = ui.Window.open(if wide { 920.0 } else { 560.0 }, if wide { 520.0 } else { 340.0 },
+        "io.github.phren0logy.MarrowLab", .Dark, .Standard {})
+    defer sh.close()
+    if !sh.is_open() { return 3 }
+    if !sh.font(ui.FACE_MONO, "JetBrainsMono Nerd Font", 4) {
+        let _ = sh.font(ui.FACE_MONO, "JetBrains Mono", 4)
+    }
+    if !sh.font(ui.FACE_USER, "LiberationSerif-Italic", 4) {
+        let _ = sh.font(ui.FACE_USER, "serif", 4)
+    }
+    match task {
+        .Review => review_window(mut sh, args[1], std.num.parse_u64(args[3]) ?? { return 2 }, args[4], mut appearance),
+        .Browse => browse_inbox(mut sh, anchor.inbox() ?? { return 4 }, mut appearance)?,
+        .Capture | .Pad => {
+            if !anchor.switch(task == .Pad) { return 4 }
+            window(mut sh, mut anchor, if task == .Pad { Surface.Pad } else { Surface.Capture }, picker, seat, mut appearance, [])?
+        },
+        .Edit => 2,
+    }
+}
 
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
-    if std.sys.Env.var("MARROW_ISOLATED") != .Some("1") { return 2 }
     let args = std.os.args()
-    if args == ["control"] {
+    if args == ["--help"] {
+        std.sys.Stdio.write_out("Marrow\n  marrow [capture|pad|inbox|badge]\n  marrow --profile /absolute/path COMMAND\n  Local commands include init, status, library, draft ID, search and apply.\n  Private desktop trials require MARROW_ISOLATED=1 with an explicit profile.\n")?
+        return 0
+    }
+    let isolated = std.sys.Env.var("MARROW_ISOLATED") == .Some("1")
+    if args == ["control"] && isolated {
         let line = std.bytes.Bytes.new()
         let _ = std.sys.Stdio.read_in(mut line)?
         return if (line.to_str() ?? "") == "back\n" { 0u8 } else { 9u8 }
     }
-    let pad = args.len() == 3 && args[2] == "--pad"
-    let resident = args.len() == 3 && args[2] == "--resident"
-    let browse = args.len() == 3 && args[2] == "--inbox"
-    let review = args.len() == 5 && args[2] == "--review"
+    let views: Vec<str> = ["capture","pad","inbox","badge"]
+    let installed = args.is_empty() || (args.len() == 1 && views.contains(args[0]))
+    if installed {
+        let home = std.sys.Env.var("HOME") ?? { return 2 }
+        if !home.starts_with("/") { return 2 }
+        let profile = std.sys.Fs.read_text("$home/.config/marrow/profile") ?? {
+            std.sys.Stdio.eprintln("Choose an initialized Marrow test profile with --profile /absolute/path.")
+            return 2
+        }
+        let mode = if args.is_empty() { "capture" } else { args[0].clone() }
+        args = ["--profile", profile.trim(), mode]
+    }
+    if args.len() < 2 || args[0] != "--profile" { return marrow.run_cli() }
+    let mode = if args.len() == 2 { "capture" } else { args[2].clone() }
+    let task = match mode {
+        "capture" | "seat" | "tag" => Task.Capture,
+        "pad" => Task.Pad, "inbox" => Task.Browse, "review" => Task.Review,
+        "badge" => {
+            if (!isolated && !installed) || args.len() != 3 || !args[1].starts_with("/") || args[1] == "/" { return 2 }
+            return desktop.tray.emit(args[1])?
+        },
+        _ => { return marrow.run_cli() },
+    }
+    if (!isolated && !installed) || !args[1].starts_with("/") || args[1] == "/" { return 2 }
     let picker: Option<Picker> = .None
-    if args.len() == 6 && args[2] == "--tag" {
+    if mode == "tag" {
+        if args.len() != 6 { return 2 }
         for i in 3..6 { if !args[i].starts_with("/") { return 2 } }
         picker = .Some(Picker { api: args[3].clone(), binary: args[4].clone(), store: args[5].clone() })
+    } else if task == .Review {
+        if args.len() != 5 { return 2 }
+        let _ = std.num.parse_u64(args[3]) ?? { return 2 }
+    } else if args.len() > 3 { return 2 }
+    let path = args[1].clone()
+    if std.sys.Fs.resolve(path)? != path || std.sys.Fs.lstat("$path/marrow-lab.db")?.kind != .File { return 2 }
+    let .Some(owner) = std.sys.Fs.try_lock_path("$path/resident")? else {
+        if mode == "capture" || mode == "pad" || mode == "inbox" { return reveal(path, mode) ?? 4 }
+        return 4
     }
-    if (args.len() != 2 && !pad && !resident && !browse && !review && picker.is_none()) || args[0] != "--profile" { return 2 }
-    let start = if review {
-        Start.Review(std.num.parse_u64(args[3]) ?? { return 2 })
-    } else if browse {
-        Start.Browse(marrow.inbox(args[1]) ?? { return 4 })
-    } else {
-        Start.Edit(marrow.open_session(args[1], pad) ?? { return 4 })
-    }
-    let appearance = Appearance { path: "${args[1]}/layouts.json", palette: theme_path() }
+    defer std.sys.Fs.Lock.release(move owner)
+    let anchor = marrow.open_session(path, false) ?? { return 4 }
+    let appearance = Appearance { path: "$path/layouts.json", palette: theme_path(), request: path.clone(), optional_picker: configured_picker(path) }
     provide { ui.WindowHost } {
-        let wide = browse || review
-        let sh = ui.Window.open(if wide { 920.0 } else { 560.0 }, if wide { 520.0 } else { 340.0 },
-            "io.github.phren0logy.MarrowLab", .Dark, .Standard {})
-        defer sh.close()
-        if !sh.is_open() { return 3 }
-        if !sh.font(ui.FACE_MONO, "JetBrainsMono Nerd Font", 4) {
-            let _ = sh.font(ui.FACE_MONO, "JetBrains Mono", 4)
-        }
-        if !sh.font(ui.FACE_USER, "LiberationSerif-Italic", 4) {
-            let _ = sh.font(ui.FACE_USER, "serif", 4)
-        }
-        match move start {
-            .Review(id) => review_window(mut sh, args[1], id, args[4], mut appearance),
-            .Browse(list) => browse_inbox(mut sh, move list, mut appearance)?,
-            .Edit(session) => window(mut sh, mut session, if pad { Surface.Pad } else { Surface.Capture }, picker, resident, mut appearance, [])?,
+        loop (next = task) {
+            appearance.destination = .None
+            appearance.next = 0
+            let status = show(mut anchor, next, picker, mode == "seat", args, mut appearance)?
+            let .Some(target) = appearance.destination else { return status }
+            continue(target)
         }
     }
 }

@@ -21,7 +21,7 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str, rou
     let .Some(stash) = marrow.open_session(profile, false) else { return false }
     if stash.sync("later", .Escape) != .Hidden { return false }
     phase = "edit oldest row"
-    let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--inbox"]))?
+    let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "inbox"]))?
     defer std.sys.IoChild.abort(move app)
     if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
     // Cycle Sonar to Press for browsing, then independently switch the
@@ -54,7 +54,7 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str, rou
     if round == 0 {
         phase = "proposal confirmation"
         let dest = "$dir/pond.md"
-        let proof = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--review", "1", dest.clone()]))?
+        let proof = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "review", "1", dest.clone()]))?
         defer std.sys.IoChild.abort(move proof)
         if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
         let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [
@@ -73,7 +73,7 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str, rou
     if restored.text() != "later" { return false }
     if round == 0 {
         phase = "Press cancel, append and repeated confirmation"
-        let proof = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--inbox"]))?
+        let proof = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "inbox"]))?
         defer std.sys.IoChild.abort(move proof)
         if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
         let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [
@@ -88,7 +88,7 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str, rou
     // Move it below #6, cancel one removal, then remove #5 and reopen.
     {
         phase = "arrival: map Inbox"
-        let browser = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--inbox"]))?
+        let browser = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "inbox"]))?
         defer std.sys.IoChild.abort(move browser)
         if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
         phase = "arrival: open Scratchpad"
@@ -116,7 +116,7 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str, rou
     }
     {
         phase = "archive and restore both folders"
-        let browser = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--inbox"]))?
+        let browser = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "inbox"]))?
         defer std.sys.IoChild.abort(move browser)
         if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
         // File #1, restore it from Archive, restore #5 from Trash, then return.
@@ -136,7 +136,7 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str, rou
     // Use a second window on the same isolated seat. Exercise the actual
     // mapped keys and read back the stash after a fresh reopen.
     phase = "writing focus, clipboard and caret"
-    let capture = launch_child(isolated(binary, dir, display, ["--profile", profile.clone()]))?
+    let capture = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "seat"]))?
     defer std.sys.IoChild.abort(move capture)
     if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
     // wtype needs a Latin alphabet in its keymap for Ctrl+X and Ctrl+V.
@@ -148,17 +148,16 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str, rou
         "-M", "ctrl", "x", "-m", "ctrl", "-k", "Up", "-k", "End",
         "-M", "ctrl", "v", "-m", "ctrl", "-k", "Escape",
     ]))?
-    if capture.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+    if !expect_line(mut capture, "hidden\n")? { return false }
     if layouts("$profile/layouts.json") != .Some(Layouts { capture: .Sonar, pad: .Sonar, edit: .Sonar, review: .Sonar }) { return false }
     let .Some(final) = marrow.open_session(profile, false) else { return false }
     if final.text() != "aterΔpack my box with five dozen liquor jugs\n" { std.sys.Stdio.eprintln(std.json.encode(final.text())); return false }
     // Delete the previous stash and submit whitespace, then continue
     // typing immediately. The rejected submission must leave no new row.
     phase = "whitespace refusal"
-    let again = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--resident"]))?
-    defer std.sys.IoChild.abort(move again)
+    capture.write_all(std.bytes.of_str("s"))?
     if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
-    if !expect_line(mut again, "focused\n")? { return false }
+    if !expect_line(mut capture, "focused\n")? { return false }
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [
         "-M", "ctrl", "a", "-m", "ctrl", "-k", "space", "-M", "ctrl", "-k", "Return", "-m", "ctrl",
         "pack my box with five dozen liquor jugs",

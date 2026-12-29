@@ -21,7 +21,7 @@ draft 1 reads `Swifts`.
 mkdir -p "${lab:?}/Proposals"
 dest="$lab/Proposals/Roof.md"
 (set -C && printf '%s\n' '---' 'status: draft' 'x-roof: slate' '---' 'Bats nest here.' 'See [source](../Decision.md).' > "$dest")
-(set -C && printf %s 'Bats' | ./blood-marrow --profile "$profile" preview-edit 1 "$dest" > "$lab/edit.json") &&
+(set -C && printf %s 'Bats' | ./.marrow-lab/marrow --profile "$profile" preview-edit 1 "$dest" > "$lab/edit.json") &&
 cat "$lab/edit.json"
 ```
 
@@ -32,7 +32,7 @@ text may stay in this folder. Check the passage, result and every link. After
 explicit approval, send the unchanged review.
 
 ```sh
-./blood-marrow --profile "$profile" publish-edit 1 "$dest" < "$lab/edit.json"
+./.marrow-lab/marrow --profile "$profile" publish-edit 1 "$dest" < "$lab/edit.json"
 ```
 
 | Exit | Result | Action |

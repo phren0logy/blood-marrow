@@ -12,13 +12,39 @@ Two other projects appear here. **Fibril** is a separate catalogue of tags. Its
 for exchanging selected records between devices. See
 [how they fit together](blood-ecosystem.md).
 
+## Start a desktop trial
+
+In an [isolated session](#isolated-linux-input-trials), use the
+[README build and profile](../README.md#try-a-disposable-profile).
+The command line and window share one executable and the same profile.
+
+```sh
+MARROW_ISOLATED=1 ./.marrow-lab/marrow --profile "$profile" capture
+```
+
+Choose a view with the buttons or keyboard. Use Command on macOS in
+place of Ctrl. Finish text composition, resolve any save failure and
+complete or cancel a filing confirmation before switching.
+
+| Starting argument | View | Shortcut |
+| --- | --- | --- |
+| `capture` or omitted | Quick Capture | Ctrl+1 |
+| `pad` | Scratchpad | Ctrl+2 |
+| `inbox` | Inbox | Ctrl+3 |
+
+For the [tray](tray.md) use `badge` to print one JSON line. For a
+[proposal](#browse-linked-drafts-and-review-a-proposal) use `review ID DEST`.
+For [optional tagging](#confirm-a-shared-tag) use `tag API PICKER STORE`
+with absolute trusted paths to Fibril's command line program, picker and
+disposable catalogue. Each replaces `capture` in the command above.
+
 ## Fibril editor recovery
 
-Build `cli.main` as `blood-fibril` in a sibling Fibril checkout. From Marrow
+Build `cli.main` as `build/fibril` in a sibling Fibril checkout. From Marrow
 run the [two-CLI trial](../workflow/editor.blood).
 
 ```sh
-blood run workflow.main -- editor "$PWD/blood-marrow" "$PWD/../blood-fibril/blood-fibril"
+blood run workflow.main -- editor "$PWD/.marrow-lab/marrow" "$PWD/../blood-fibril/build/fibril"
 ```
 
 The trial discards registration and tag replies, switches drafts and checks
@@ -134,7 +160,7 @@ Leave text composition or a filing confirmation before switching.
 
 | Task | Initial layout |
 | --- | --- |
-| Quick Capture, including resident capture | Relay |
+| Quick Capture | Relay |
 | Scratchpad | Press |
 | Browsing Inbox, Archive and Trash | Sonar |
 | Editing a saved draft | Press |
@@ -151,7 +177,7 @@ They stay out of draft exports and backups. If you see **Layout not saved**,
 the preference write failed. Check the separate draft save status.
 
 On Linux, the open editor and browser check Omarchy’s active
-`current/theme/colors.toml` every half second and on resident reopen.
+`current/theme/colors.toml` every half second.
 Marrow follows the Omarchy shell under `$HOME/.local/state/omarchy`,
 including when the first theme appears after the window opens.
 The four required keys are `background`, `foreground`, `accent` and
@@ -160,7 +186,7 @@ Missing or incomplete palettes leave the previous colors in place.
 
 ## Browse linked drafts and review a proposal
 
-In the isolated session below, open `--profile DIR --inbox`. At 800 × 420
+In the isolated session below, open `--profile DIR inbox`. At 800 × 420
 or larger the second pane previews up to 420 graphemes. Relay keeps the
 six-row index from opening time beside the editor. It is a snapshot.
 Use Ctrl+J to hide the index and focus on writing.
@@ -180,8 +206,8 @@ original. **Y** appends to the selected draft and leaves Quick Capture
 intact. Review again if either has changed. If the result is uncertain,
 refresh with **R** and check the draft before proposing another append.
 
-For a new proposal, open the desktop binary with
-`--profile DIR --review 42 /absolute/disposable/Proposals/Pond.md`.
+For a new proposal, open Marrow with
+`--profile DIR review 42 /absolute/disposable/Proposals/Pond.md`.
 Inspect the destination, draft ID, revision and Markdown. Tab toggles
 escaped text so trailing whitespace and line endings can be checked.
 Ctrl+Enter arms publication. Press Y to confirm or Escape to close.
@@ -209,7 +235,7 @@ BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "keyboard attached" --show-
 BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "private Inbox" --show-output
 ```
 
-In the isolated session `--profile /absolute/disposable/profile --inbox`
+In the isolated session `--profile /absolute/disposable/profile inbox`
 shows six rows per page. New submissions appear at the top. Use Up and
 Down to select, Page Up and Page Down to skip six rows, and Home and End
 to jump to either end. Tab cycles through Inbox, Archive and Trash, even
@@ -231,19 +257,19 @@ fails, keep the window open. Ctrl+R retries. Ctrl+A then Ctrl+C copies
 the text. For a conflicting Inbox edit, Ctrl+Shift+S can save the visible
 version to an empty Scratchpad. Check both versions before proceeding.
 
-For the full suite, build Fibril's `cli.main` as `blood-fibril` and
-`desktop.main` as `fibril-picker` in the sibling checkout. To reproduce
+For the full suite, build Fibril's `cli.main` as `build/fibril` and
+`desktop.main` as `build/fibril-picker` in the sibling checkout. To reproduce
 the [earlier candidate](../CLAIMS.md#fibril-b6873cf-candidate--sampled-desktop-hold),
 use Fibril `b6873cf5b4dbdc74e0ab3828f0a7ed88f38e13da`. Use the
 [input method SDK](#optional-input-method-sdk) for both desktop builds.
-Record revisions and hashes of the four programs. The harness builds
-disposable development binaries by default. To test optimized Marrow
-builds, set `MARROW_RELEASE_DIR` to a trusted absolute directory containing
-`desktop.main` built as `probe` and `cli.main` built as `blood-marrow`.
+Record revisions and hashes of the three programs. The harness builds
+a disposable Marrow executable by default. To test an optimized build,
+set `MARROW_RELEASE_DIR` to the trusted absolute directory containing
+`marrow` printed by `blood run workflow.main -- desktop /private`.
 
 ```sh
-MARROW_FIBRIL="$PWD/../blood-fibril/blood-fibril" \
-MARROW_PICKER="$PWD/../blood-fibril/fibril-picker" \
+MARROW_FIBRIL="$PWD/../blood-fibril/build/fibril" \
+MARROW_PICKER="$PWD/../blood-fibril/build/fibril-picker" \
 BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop --show-output
 ```
 

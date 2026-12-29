@@ -1,6 +1,7 @@
 namespace desktop
 
 priv struct Browser {
+    destination: Option<Task> = .None,
     look: Look = Look {},
     list: marrow.Inbox,
     cursor: u64 = 0,
@@ -148,6 +149,7 @@ priv fn draw_inbox(b: Browser, mut v: ui.View<u8>) {
             v.text("heading", heading, if press { strong } else { marker })
             v.text("range", "${layout_hint(b.look)}      $range", muted)
         }
+        if b.review.is_none() && b.pending.is_none() { switcher(b.look, mut v, .Browse) }
         let panels = v.open_row("panels", ui.Box { h: .Fill, gap: 16.0 })
         v.col("rows", ui.Box { h: .Fill, gap: 3.0 }) { mut v =>
             if count == 0 { v.text("empty", "No drafts in $title", muted) }
@@ -203,6 +205,11 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
     // Leave input following Enter in the host queue for the editor.
     let events: [ui.engine.HostEvent; 1] = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }]
     loop {
+        if !appearance.request.is_empty() && b.review.is_none() && b.pending.is_none()
+            && requested(appearance.request) is .Some(task) && task != .Browse {
+            appearance.destination = .Some(task)
+            return 0
+        }
         if update_look(mut appearance, mut b.look, .Browse, std.sys.Clock.now()) { b.review = .None; scene.invalidate() }
         if focused && !b.stale && b.pending.is_none() && b.review.is_none() && std.sys.Clock.now() >= next_refresh {
             refresh(mut b, true)
@@ -221,6 +228,11 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
             next_refresh = 0
         }
         let .Some(input) = sh.event_input(event, 0.0, 0.0) else { continue }
+        if focused && b.review.is_none() && b.pending.is_none() && inbox_mode(mut b, mut scene, input) is .Some(task) {
+            if task == .Browse { continue }
+            appearance.destination = .Some(task)
+            return 0
+        }
         if input is .Wheel { .. } || input is .Pan { .. } {
             scene.input_with(mut b, input, draw_inbox, ignore_list)
         } else if input is .Resize { width, height } {

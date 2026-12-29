@@ -1,7 +1,7 @@
 Package {
     name: "cli"
     version: "0.1.0"
-    entry: "cli.main"
+    entry: "cli.drill.main"
     caps: [.Stdio, .Fs, .Env, .Random, .Clock]
     deps: [Dep { name: "marrow", caps: [.Stdio, .Fs, .Clock, .Env, .Random] }]
 }

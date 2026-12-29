@@ -22,10 +22,7 @@ priv fn badge(profile: str) -> Badge needs { std.sys.Fs } {
     }
 }
 
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
-    let args = std.os.args()
-    if std.sys.Env.var("MARROW_ISOLATED") != .Some("1") || args.len() != 2 ||
-        args[0] != "--profile" || !args[1].starts_with("/") || args[1] == "/" { return 2 }
-    std.sys.Stdio.write_out("${std.json.encode(badge(args[1]))}\n")?
+pub fn emit(profile: str) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${std.json.encode(badge(profile))}\n")?
     0
 }

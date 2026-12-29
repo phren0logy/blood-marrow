@@ -11,7 +11,7 @@ resulting note. Keep the text you want to add separately until you have checked
 the result.
 
 ```sh
-printf '\nCount at dusk.\n' | ./blood-marrow --profile "$profile" preview-passage append 1 0
+printf '\nCount at dusk.\n' | ./.marrow-lab/marrow --profile "$profile" preview-passage append 1 0
 ```
 
 Check the profile, action, draft, revision, exact insertion and resulting
@@ -26,8 +26,8 @@ at the read prompt. Send the identical text again.
 
 ```sh
 read -r digest
-printf '\nCount at dusk.\n' | ./blood-marrow --profile "$profile" apply-passage append 1 0 "$digest"
-./blood-marrow --profile "$profile" draft 1
+printf '\nCount at dusk.\n' | ./.marrow-lab/marrow --profile "$profile" apply-passage append 1 0 "$digest"
+./.marrow-lab/marrow --profile "$profile" draft 1
 ```
 
 Check each command's exit status. The apply result should show revision 1.

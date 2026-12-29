@@ -34,7 +34,7 @@ priv fn ios_steps(out: str, sdk: str, ui_path: str, device: bool) -> Vec<std.sys
         }
         steps.push(move cmd)
     }
-    let app = "$out/MarrowLab.app"
+    let app = "$out/Marrow.app"
     let platforms = if device { "[\"iPhoneOS\"]" } else { "[\"iPhoneSimulator\"]" }
     steps.push(tool("/usr/bin/plutil", ["-replace", "CFBundleSupportedPlatforms", "-json", platforms, "$app/Info.plist"]))
     let link = move clang
@@ -49,12 +49,12 @@ priv fn ios_steps(out: str, sdk: str, ui_path: str, device: bool) -> Vec<std.sys
         link.args.push(framework.clone())
     }
     link.args.push("-o")
-    link.args.push("$app/MarrowLab")
+    link.args.push("$app/marrow")
     steps.push(move link)
     steps.push(tool("/usr/bin/xcrun", ["actool", "--platform", ios_sdk(device), "--target-device", "iphone",
         "--minimum-deployment-target", "17.4", "--app-icon", "AppIcon", "--output-partial-info-plist",
         "$out/icons.plist", "--compile", app.clone(), "icons/Assets.xcassets"]))
-    let merge = tool("/usr/libexec/PlistBuddy", ["-c", "Merge icons.plist", "MarrowLab.app/Info.plist"])
+    let merge = tool("/usr/libexec/PlistBuddy", ["-c", "Merge icons.plist", "Marrow.app/Info.plist"])
     merge.cwd = out.clone()
     steps.push(move merge)
     if device {
@@ -82,7 +82,7 @@ priv fn package_ios(parent: str, device: bool) -> u8 needs { std.sys.Process, st
     }
     let stage = std.r#test.TempDir.new_in(parent, "marrow-ios")?
     errdefer std.r#test.TempDir.close_quiet(move stage)
-    let app = stage.join("MarrowLab.app")?
+    let app = stage.join("Marrow.app")?
     std.sys.Fs.make_dir_all(app)?
     let _ = std.sys.Fs.copy_file("platform/iosapp/Info.plist", "$app/Info.plist")?
     for cmd in ios_steps(stage.path(), sdk, pkg.cache_path, device) {

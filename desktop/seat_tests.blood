@@ -8,7 +8,6 @@ priv fn isolated(binary: str, dir: str, display: str, move args: Vec<str>, trace
     cmd.timeout_ns = 5000000000
     let env: Vec<str> = [
         "HOME=$dir", "XDG_RUNTIME_DIR=$dir", "PATH=/usr/bin", "LANG=C.UTF-8",
-        "LD_LIBRARY_PATH=/usr/local/lib",
         "WLR_BACKENDS=headless", "WLR_HEADLESS_OUTPUTS=1", "WLR_RENDERER=pixman",
         "WLR_LIBINPUT_NO_DEVICES=1", "WAYLAND_DISPLAY=$display", "MARROW_ISOLATED=1",
     ]
@@ -103,7 +102,7 @@ test "picker burst keeps the draft untagged until explicit IME reselection" {
 }
 
 @derive(Copy)
-priv enum Trial { Cold, Picker, Replacements, Resident, Launcher, Tray, Composition, PickerComposition, Inbox, Unavailable, Burst, Conflict, Loss, ActiveDetach, Resume, Delayed }
+priv enum Trial { Cold, Picker, Replacements, Resident, Launcher, Switch, Tray, Composition, PickerComposition, Inbox, Unavailable, Burst, Conflict, Loss, ActiveDetach, Resume, Delayed }
 
 @target(os: "linux")
 @tag("desktop")
@@ -147,7 +146,7 @@ priv fn resident_trial(dir: str, display: str, ipc: str, binary: str, cli: str) 
     fails { std.sys.IoError, std.sys.Nonzero } {
     let profile = "$dir/resident"
     let _ = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "init"]))?
-    let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--resident"]))?
+    let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "seat"]))?
     defer std.sys.IoChild.abort(move app)
     if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
     let seat = launch_child(isolated("/usr/bin/wtype", dir, display, ["-s", "160000"]))?
@@ -196,26 +195,22 @@ priv fn exercise_seat(trial: Trial) -> bool
         defer std.r#test.TempDir.close_quiet(move temp)
         let dir = temp.path().clone()
         if trace { std.sys.Stdio.eprintln("private seat trace during run $dir/protocol.log") }
-        let binary = temp.join("probe")?
-        let cli = temp.join("blood-marrow")?
+        let binary = temp.join("marrow")?
         if trial is .Tray {
             let root = std.sys.Env.var("MARROW_BUNDLE") ?? { return false }
             if !root.starts_with("/") { return false }
-            binary = "$root/editor"
-            cli = "$root/blood-marrow"
+            binary = "$root/marrow"
         } else if std.sys.Env.var("MARROW_RELEASE_DIR") is .Some(root) {
             if !root.starts_with("/") { return false }
-            binary = std.path.join(root, "probe")
-            cli = std.path.join(root, "blood-marrow")
+            binary = std.path.join(root, "marrow")
         } else {
             let build = std.sys.command("blood")
             build.args = ["--db", temp.join("build-store")?, "build", "--dev", "desktop.main", "-o", binary.clone()]
             build.timeout_ns = 90000000000
             build.stderr = .Inherit
             let _ = std.sys.Process.run(build)?
-            build.args = ["--db", temp.join("build-store")?, "build", "--dev", "cli.main", "-o", cli.clone()]
-            let _ = std.sys.Process.run(build)?
         }
+        let cli = binary.clone()
         let config = temp.join("config")?
         if trial is .Delayed {
             let build = std.sys.command("blood")
@@ -230,11 +225,7 @@ priv fn exercise_seat(trial: Trial) -> bool
             }
         }
         if trial is .Launcher {
-            let build = std.sys.command("blood")
-            build.args = ["--db", temp.join("build-store")?, "build", "--dev", "desktop.launcher.main", "-o", temp.join("launch")?]
-            build.stderr = .Inherit
-            let _ = std.sys.Process.run(build)?
-            settings.push("bindsym --no-repeat Mod4+Shift+F12 exec $dir/launch --profile $dir/shortcut --editor $binary\n")
+            settings.push("bindsym --no-repeat Mod4+Shift+F12 exec $binary --profile $dir/shortcut capture\n")
         }
         std.sys.write_text(config, settings)?
         let keep = trace
@@ -300,6 +291,7 @@ priv fn exercise_seat(trial: Trial) -> bool
             return true
         }
         if trial is .Launcher { return shortcut_trial(dir, display, ipc, cli)? }
+        if trial is .Switch { return switch_trial(dir, display, ipc, binary)? }
         if trial is .Tray { return tray_trial(dir, display, ipc, cli)? }
         if trial is .Resume || trial is .Delayed {
             let mode: PickerTrace = if trial is .Resume { .Resume } else { .Delayed }
@@ -361,7 +353,8 @@ priv fn exercise_seat(trial: Trial) -> bool
             let _ = std.sys.Process.run(isolated("/usr/bin/swaymsg", dir, display, ["-s", "$dir/$ipc", "scratchpad show"]))?
             warm.push(std.sys.Clock.now() - reveal)
             let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Return", "café Δ", "-k", "Escape"]))?
-            if app.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+            if !mapped(dir, display, ipc, "marrowlabprior")? { return false }
+            if app.try_wait()?.is_some() { return false }
             let .Some(recovered) = marrow.open_session(profile, false) else { return false }
             if recovered.text() != "buy pears\ncafé Δ" {
                 std.sys.Stdio.eprintln("pair $i received ${recovered.text()}")
@@ -377,6 +370,7 @@ priv fn exercise_seat(trial: Trial) -> bool
             let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display,
                 ["-k", "Return", "pack my box with five dozen liquor jugsx", "-M", "ctrl", "-k", "z", "-m", "ctrl", "!", "-M", "ctrl", "-k", "Return", "-m", "ctrl"]))?
             if again.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+            if app.wait_within(5000000000)? != .Some(.Code(0)) { return false }
             let saved = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "draft", "1"]))?
             if saved.stdout != "{\"version\":{\"Inbox\":{\"id\":1,\"revision\":0}},\"note\":{\"text\":\"buy pears\\ncafé Δ\\npack my box with five dozen liquor jugs!\",\"tags\":[],\"flagged\":false},\"history\":[]}\n" {
                 std.sys.Stdio.eprintln("pair $i saved ${saved.stdout}")

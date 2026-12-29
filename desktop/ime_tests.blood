@@ -119,7 +119,7 @@ priv fn composition_trial(dir: str, display: str, ipc: str, binary: str, cli: st
     let fd = std.sys.Unix.connect("$dir/$display")?
     defer std.sys.Net.close_quiet(move fd)
     if ime_wait(fd, .Bind)? == 0 { std.sys.Stdio.eprintln("no input manager"); return false }
-    let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--resident"]))?
+    let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "seat"]))?
     defer std.sys.IoChild.abort(move app)
     if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? || !expect_line(mut app, "focused\n")? { return false }
     let serial = ime_wait(fd, .Active)?

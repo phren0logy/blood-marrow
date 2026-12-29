@@ -9,7 +9,7 @@ use the same shell. The command takes the draft's ID and revision, shown under
 private lab folder.
 
 ```sh
-(set -C && ./blood-marrow --profile "$profile" preview-markdown 1 0 > "${lab:?}/swifts.html")
+(set -C && ./.marrow-lab/marrow --profile "$profile" preview-markdown 1 0 > "${lab:?}/swifts.html")
 ```
 
 Open the local file only if the command succeeds. The shell creates the

@@ -1,0 +1,59 @@
+namespace desktop
+
+test "mode shortcuts leave plain digits and unrelated chords to editing and link navigation" {
+    let command = ui.Mods { cmd: true }
+    assert mode_key(.Key { key: .Char('1'), mods: command }) == .Some(.Capture)
+    assert mode_key(.Key { key: .Char('2'), mods: command }) == .Some(.Pad)
+    assert mode_key(.Key { key: .Char('3'), mods: command }) == .Some(.Browse)
+    assert mode_key(.Key { key: .Char('4'), mods: command }).is_none()
+    for mods in [ui.Mods {}, ui.Mods { cmd: true, shift: true }, ui.Mods { cmd: true, opt: true }] {
+        assert mode_key(.Key { key: .Char('1'), mods }).is_none()
+    }
+}
+
+test "mode buttons select Scratchpad without editing or submitting the capture" {
+    provide { ui.WindowHost } {
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(560.0, 340.0)
+        let p = page("wetland", .Capture)
+        editor_focus(mut p, mut scene, true)
+        let root = ui.key("capture")
+        let pad = root.child("modes").child("2")
+        for layout in [Layout.Relay, .Sonar, .Press] {
+            p.look.mode = layout
+            let _ = redraw(mut p, mut scene, mut sh)
+            let area = scene.rect_of(pad) ?? { fail NotFound {} }
+            assert area.w > 140.0 && area.h >= 28.0 && scene.a11y.speak(pad).contains("Scratchpad")
+            let body = scene.rect_of(root.child("body")) ?? { fail NotFound {} }
+            assert body.h >= 48.0 && body.y >= area.bottom()
+            let x = area.x + area.w / 2.0
+            let y = area.y + area.h / 2.0
+            assert editor_mode(mut p, mut scene, .Down { x, y }).is_none()
+            assert editor_mode(mut p, mut scene, .Up { x, y }) == .Some(.Pad)
+            assert p.doc.text() == "wetland" && p.selection.caret == 7
+        }
+    }
+}
+
+test "mode buttons work in both compact and full Inbox and disappear during confirmation" {
+    provide { ui.WindowHost, std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test } {
+        for arg in ["--profile", "/lab", "init"] { std.sys.Env.Test.push_arg(arg) }
+        assert marrow.run_cli() == 0
+        let b = Browser { list: sample_list(1) ?? { fail NotFound {} } }
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let capture = ui.key("inbox").child("modes").child("1")
+        for width in [480.0f32, 920.0] {
+            let scene = ui.Scene.new<u8>(width, 520.0)
+            b.pending = .None
+            let _ = scene.step_host_with(b, mut sh, draw_inbox)
+            assert scene.a11y.speak(capture).contains("Capture")
+            assert inbox_mode(mut b, mut scene, .Activate { id: capture }) == .Some(.Capture)
+            b.pending = .Some(.Archive)
+            scene.invalidate()
+            let _ = scene.step_host_with(b, mut sh, draw_inbox)
+            assert scene.rect_of(capture).is_none() && b.list.row(0) == .Some((1, "wing 0"))
+        }
+    }
+}

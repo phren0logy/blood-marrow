@@ -4,7 +4,10 @@ namespace mobile
 pub enum Layout { Relay, Sonar, Press }
 
 @derive(Copy, Eq)
-priv enum Action { Layout, Keep, Send, Retry, Resume, Previous, Next }
+priv enum Action { Layout, Keep, Send, Retry, Resume, Previous, Next, Capture, Pad, Inbox, Open }
+
+@derive(Copy, Eq)
+priv enum Editor { Capture, Pad, Draft(u64) }
 
 pub struct Capture {
     priv surface: ui.ios.Surface<Action>,
@@ -13,6 +16,9 @@ pub struct Capture {
 
 priv struct Model {
     line_mode: bool = false,
+    editor: Editor = .Capture,
+    inbox: Option<marrow.Inbox> = .None,
+    index: u64 = 0,
     resume_failed: bool = false,
     line_start: Option<u64> = .None,
     session: marrow.Session,
@@ -44,7 +50,7 @@ pub fn Capture.done(c: Capture) -> bool { c.model.outcome is .Saved { .. } || c.
 // snapshot based on the current revision, with UTF-8 byte offsets.
 pub fn Capture.commit(mut c: Capture, base: u64, move text: str, selection: ui.doc.Selection) -> bool
     needs { std.sys.Fs, std.sys.Random } {
-    if c.done() || c.model.outcome == .Failed || base != c.model.rev { return false }
+    if c.model.inbox.is_some() || c.done() || c.model.outcome == .Failed || base != c.model.rev { return false }
     for offset in [selection.anchor, selection.caret] {
         if offset > text.len() || ui.doc.boundary(text, offset, .Before) != offset { return false }
     }
@@ -89,15 +95,47 @@ priv fn draw(m: Model, mut v: ui.View<Action>) {
     let compact_bar = compact && v.width() >= 480.0
     let show_page = v.height() >= 170.0
     let (from,until) = if m.line_mode { current_line(m) } else { (0u64,m.text.len()) }
-    let gap: f32 = if compact { 4.0 } else { 10.0 }
-    let pad: f32 = if compact { 6.0 } else { 14.0 }
+    let tight = m.line_mode && v.height() < 390.0
+    let gap: f32 = if tight { 4.0 } else { 10.0 }
+    let pad: f32 = if tight { 6.0 } else { 14.0 }
     v.col("capture", ui.Box { h: .Fill, gap, style: paper }.with_pad_all(pad)) { mut v =>
         let title = match m.mode { .Relay => "RELAY", .Sonar => "(( SONAR ))", .Press => "Press" }
         if !compact {
             v.row("head", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
-                v.text("title", "Quick Capture", v.style(ui.Style { font: ui.Font { face: ui.FACE_SEMIBOLD, size_pt: if m.mode == .Press { 21.0 } else { 16.0 } } }))
+                let heading = if m.inbox.is_some() { "Inbox" } else {
+                    match m.editor { .Capture => "Quick Capture", .Pad => "Scratchpad", .Draft(id) => "Draft #$id" }
+                }
+                v.text("title", heading, v.style(ui.Style { font: ui.Font { face: ui.FACE_SEMIBOLD, size_pt: if m.mode == .Press { 21.0 } else { 16.0 } } }))
                 v.button_box("layout", title, .Fixed(116.0), .Fixed(48.0), secondary, .Layout)
             }
+        }
+        if navigable(m) && (v.height() >= 340.0 || m.inbox.is_some()) {
+            v.row("tabs", ui.Box { gap: 6.0 }) { mut v =>
+                let editing = m.inbox.is_none()
+                v.button_box("capture", "Capture", .Fill, .Fixed(44.0), if editing && m.editor == .Capture { active } else { secondary }, .Capture)
+                v.button_box("pad", "Scratchpad", .Fill, .Fixed(44.0), if editing && m.editor == .Pad { active } else { secondary }, .Pad)
+                v.button_box("inbox", "Inbox", .Fill, .Fixed(44.0), if editing { secondary } else { active }, .Inbox)
+            }
+        }
+        if m.inbox is .Some(list) {
+            let count = list.len()
+            if m.resume_failed {
+                v.text("error", "Unavailable · Refresh Inbox", ui.StyleId.none())
+            }
+            if list.row(m.index) is .Some((id, _)) {
+                v.text("position", "Draft #$id · ${m.index+1} of $count", ui.StyleId.none())
+                v.scroll("excerpt", ui.Box { h: .Fill }) { mut v =>
+                    v.text("text", list.excerpt(m.index) ?? "", ui.StyleId.none())
+                }
+                v.row("browse", ui.Box { gap: 6.0 }) { mut v =>
+                    if m.index > 0 { v.button_box("prev", "Previous", .Fill, .Fixed(44.0), secondary, .Previous) }
+                    v.button_box("open", "Open", .Fill, .Fixed(44.0), active, .Open)
+                    if m.index+1 < count { v.button_box("next", "Next", .Fill, .Fixed(44.0), secondary, .Next) }
+                }
+            } else {
+                v.text("empty", "Inbox is empty", ui.StyleId.none())
+            }
+            return
         }
         if !compact && m.mode == .Sonar {
             v.row("radar", ui.Box { gap: 3.0 }) { mut v =>
@@ -125,7 +163,7 @@ priv fn draw(m: Model, mut v: ui.View<Action>) {
                 }
             }
             let end = ui.doc.Selection { anchor: current.len(), caret: current.len() }
-            v.platform_field_with_hint("line", "Current line", "Write a line…", current, end, m.rev, false,
+            v.platform_field_with_hint(line_key(m), "Current line", "Write a line…", current, end, m.rev, false,
                 ui.FieldSpec { h: .Fixed(48.0), font: .Some(ui.Font { size_pt: 16.0 }) })
         } else {
             v.platform_field_with_hint("body", "Draft text", "Write a note…", m.text, m.selection, m.rev, true,
@@ -137,14 +175,18 @@ priv fn draw(m: Model, mut v: ui.View<Action>) {
         if m.outcome == .Failed {
             v.button_box("retry", "Retry save", .Fill, .Fixed(52.0), active, .Retry)
         } else if m.line_mode && (m.outcome == .Hidden || m.outcome is .Saved { .. }) {
-            v.button_box("resume", "Open Quick Capture", .Fill, .Fixed(52.0), active, .Resume)
+            v.button_box("resume", if m.editor == .Pad { "Open Scratchpad" } else { "Open Quick Capture" }, .Fill, .Fixed(52.0), active, .Resume)
         } else if !m.composing && (m.outcome == .Current || m.outcome == .Empty) {
             v.row("actions", ui.Box { gap: 10.0 }) { mut v =>
                 if compact_bar {
                     v.button_box("layout", title, .Fixed(116.0), .Fixed(48.0), secondary, .Layout)
                 }
-                v.button_box("keep", "Keep for later", .Fill, .Fixed(52.0), secondary, .Keep)
-                v.button_box("send", "Send to Inbox", .Fill, .Fixed(52.0), active, .Send)
+                if m.editor is .Draft(_) {
+                    v.button_box("done", "Done", .Fill, .Fixed(52.0), active, .Inbox)
+                } else {
+                    v.button_box("keep", "Keep for later", .Fill, .Fixed(52.0), secondary, .Keep)
+                    v.button_box("send", "Send to Inbox", .Fill, .Fixed(52.0), active, .Send)
+                }
             }
         }
     }
@@ -166,20 +208,11 @@ pub fn Capture.route(mut c: Capture, event: ui.engine.HostEvent) needs { std.sys
         c.model.mode = match c.model.mode { .Relay => .Sonar, .Sonar => .Press, .Press => .Relay }
         return
     }
-    if c.done() {
-        if action == .Resume {
-            c.model.resume_failed = !c.model.session.reopen()
-            if c.model.resume_failed { return }
-            c.model.text = c.model.session.text()
-            c.model.line_start = .None
-            let end = c.model.text.len()
-            c.model.selection = ui.doc.Selection { anchor: end, caret: end }
-            c.model.rev += 1
-            c.model.outcome = .Current
-            c.surface.window.invalidate()
-        }
+    if c.model.inbox.is_some() || action == .Capture || action == .Pad || action == .Inbox || action == .Resume {
+        if navigable(c.model) { navigate(mut c.model, action) }
         return
     }
+    if c.done() { return }
     if c.model.line_mode && c.model.outcome != .Failed && (action == .Previous || action == .Next) {
         let (start,end) = current_line(c.model)
         let next = if action == .Previous {

@@ -1,18 +1,19 @@
-namespace desktop.tray
+namespace desktop
 
 test "tray exposes only Inbox count and unfinished capture across submit and filing" {
-    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test } {
-        for arg in ["--profile", "/private-trial"] { std.sys.Env.Test.push_arg(arg) }
+    provide { std.sys.SystemProcess, std.sys.Clock.Live, std.sys.Random.Live, std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Env.Test } {
+        for arg in ["--profile", "/private-trial", "badge"] { std.sys.Env.Test.push_arg(arg) }
         assert main()? == 2
         assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
         std.sys.Env.Test.set("MARROW_ISOLATED", "1")
         assert main()? == 0
         assert std.sys.Stdio.Capture.stdout_text()? == "{\"text\":\"/// ?\",\"tooltip\":\"Marrow unavailable\",\"class\":\"unavailable\"}\n"
         assert !std.sys.Fs.exists("/private-trial/marrow-lab.db")?
-        std.sys.Env.Test.push_arg("init")
+        std.sys.Env.Test.clear_args()
+        for arg in ["--profile", "/private-trial","init"] { std.sys.Env.Test.push_arg(arg) }
         assert marrow.run_cli() == 0
         std.sys.Env.Test.clear_args()
-        for arg in ["--profile", "/private-trial"] { std.sys.Env.Test.push_arg(arg) }
+        for arg in ["--profile", "/private-trial","badge"] { std.sys.Env.Test.push_arg(arg) }
         std.sys.Stdio.Capture.clear_stdout()
         let idle = "{\"text\":\"/// 0\",\"tooltip\":\"Left click   Quick Capture\\nRight click   Inbox\",\"class\":\"idle\"}\n"
         assert main()? == 0

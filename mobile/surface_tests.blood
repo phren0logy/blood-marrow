@@ -10,7 +10,7 @@ priv fn tap(mut c: Capture, id: ui.Id, ns: u64, width: f32 = 360.0, height: f32 
     assert r.w >= 44.0 && r.h >= 44.0 && r.x >= 0.0 && r.y >= 0.0 && r.bottom() <= height && r.right() <= width
     let x = r.x + r.w * 0.5
     let y = r.y + r.h * 0.5
-    if id != ui.key("capture").child("line") {
+    if id != ui.key("capture").child(line_key(c.model)) {
         // The renderer treats tall runs as wrapped unless cap trim is set.
         let found = false
         for run in c.surface.shell.core.fb.runs {

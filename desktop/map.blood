@@ -57,6 +57,10 @@ priv fn desk(b: Browser, mut v: ui.View<u8>) {
     v.col("inbox", ui.Box { h: .Fill, style: paper }.with_pad_all(1.0)) { mut v =>
         masthead(l, mut v, title, layout_hint(l))
         let h = v.height()-79.0
+        if b.review.is_none() && b.pending.is_none() {
+            switcher(l, mut v, .Browse)
+            h -= 30.0
+        }
         if l.mode == .Sonar {
             let w = v.width()-2.0
             chart(b, mut v, w, h)

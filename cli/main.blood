@@ -1,5 +1,0 @@
-namespace cli
-
-pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Random } {
-    marrow.run_cli()
-}

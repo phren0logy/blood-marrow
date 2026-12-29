@@ -17,10 +17,10 @@ list the folder to check for conflicting names. Choose a new visible
 `.json` filename and an unused restore directory under an existing parent.
 
 ```sh
-./blood-marrow --profile "$profile" backup "$lab/local.json"
-./blood-marrow --profile "$lab/recovered" restore "$lab/local.json"
-./blood-marrow --profile "$lab/recovered" status
-./blood-marrow --profile "$lab/recovered" draft 1
+./.marrow-lab/marrow --profile "$profile" backup "$lab/local.json"
+./.marrow-lab/marrow --profile "$lab/recovered" restore "$lab/local.json"
+./.marrow-lab/marrow --profile "$lab/recovered" status
+./.marrow-lab/marrow --profile "$lab/recovered" draft 1
 ```
 
 Check each exit code before proceeding. Inspect a known Inbox ID and

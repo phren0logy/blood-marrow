@@ -5,6 +5,19 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## One Marrow application · sampled
+
+On the changes after `3669320` with Blood 0.0.26, six isolated Sway
+checks passed against one optimized executable with adjacent libraries.
+The [owner check](desktop/launcher_tests.blood) exercised switching
+between separate Scratchpad and Capture text and returning to Inbox.
+The other checks covered a private shortcut, Waybar, Inbox navigation,
+save conflict and a [Fibril picker handoff](desktop/tagging_tests.blood).
+An accepted request does not prove the compositor raised the window.
+The [iPhone navigation test](mobile/navigation_tests.blood) exercises a
+memory filesystem and simulated events. It does not establish physical
+keyboard behavior or lift the Linux keyboard disconnect hold.
+
 ## Launcher artwork · sampled
 
 On the icon change after `f0687ed`, Blood 0.0.26, Omarchy rendered

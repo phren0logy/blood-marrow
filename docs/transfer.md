@@ -63,7 +63,7 @@ reviewed packet for provenance. Sender identity is assumed.
 
 ## Compare delayed copies
 
-Use `./blood-marrow --profile B origin ID REV` with a local Inbox ID
+Use `./.marrow-lab/marrow --profile B origin ID REV` with a local Inbox ID
 and its current local revision. This prints the original source account,
 ID and revision recorded at import, or `null` for a locally created row.
 Keep those identifiers private. A local edit leaves the receipt intact.

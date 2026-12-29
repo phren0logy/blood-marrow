@@ -1,5 +1,45 @@
 namespace mobile
 
+priv fn navigable(m: Model) -> bool {
+    m.line_mode && !m.composing && m.outcome != .Failed && m.outcome != .TooLarge
+}
+
+priv fn navigate(mut m: Model, action: Action) needs { std.sys.Fs } {
+    m.resume_failed = false
+    if action == .Inbox {
+        let list = m.session.inbox() ?? { m.resume_failed = true; return }
+        m.index = if m.inbox.is_none() && m.editor is .Draft(id) { list.locate(id) ?? 0 } else { 0 }
+        m.inbox = .Some(move list)
+        m.rev += 1
+        return
+    }
+    if action == .Pad || action == .Capture || action == .Resume {
+        let pad = action == .Pad || (action == .Resume && m.editor == .Pad)
+        if !m.session.switch(pad) { m.resume_failed = true; return }
+        m.editor = if pad { .Pad } else { .Capture }
+    } else {
+        let .Some(list) = m.inbox else { return }
+        if action == .Next && m.index+1 < list.len() { m.index += 1; return }
+        if action == .Previous && m.index > 0 { m.index -= 1; return }
+        if action != .Open { return }
+        let (id, _) = list.row(m.index) ?? { return }
+        let draft = list.open(m.index) ?? { m.resume_failed = true; return }
+        m.session = move draft
+        m.editor = .Draft(id)
+    }
+    m.inbox = .None
+    m.text = m.session.text()
+    m.line_start = .None
+    let end = m.text.len()
+    m.selection = ui.doc.Selection { anchor: end, caret: end }
+    m.rev += 1
+    m.outcome = .Current
+}
+
+priv fn line_key(m: Model) -> str {
+    match m.editor { .Capture => "line", .Pad => "pad-line", .Draft(id) => "draft-$id" }
+}
+
 // The pinned UIKit controller mirrors a single field. A commit contains
 // that field's complete new value, not an insertion or a document snapshot.
 priv fn last_line(text: str) -> u64 {
@@ -17,8 +57,8 @@ priv fn current_line(m: Model) -> (u64, u64) {
 }
 
 priv fn line_focus(c: Capture) -> bool {
-    !c.done() && c.model.outcome != .Failed &&
-        c.surface.window.eph.focus == ui.key("capture").child("line")
+    c.model.inbox.is_none() && !c.done() && c.model.outcome != .Failed &&
+        c.surface.window.eph.focus == ui.key("capture").child(line_key(c.model))
 }
 
 priv fn line_event(mut c: Capture, event: ui.engine.HostEvent, text: [u8])

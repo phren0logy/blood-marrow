@@ -6,7 +6,7 @@ behaviors on Linux under Wayland before expanding the editor.
 
 The first target is Omarchy. Use the existing [Dashtext fork](https://github.com/phren0logy/dashtext)
 as a behavioral reference in a separate disposable profile. Keep Marrow's
-executable `blood-marrow`, application ID `io.github.phren0logy.MarrowLab`,
+executable `marrow`, application ID `io.github.phren0logy.MarrowLab`,
 IPC endpoint and data directory distinct. Use invented notes exclusively.
 Leave installed libraries, desktop bindings and existing profiles untouched.
 
@@ -204,8 +204,8 @@ low-level command interface and rejects unacknowledged submissions.
 
 ## Private Wayland input probe
 
-Keep the [desktop executable](desktop/main.blood) separate from the CLI.
-Both depend on the same Marrow store. The Blood UI
+The [Marrow executable](desktop/main.blood) handles desktop views and
+command line operations against the same profile. The Blood UI
 backend derives a lowercase app ID from the opening title, so the private
 Sway rule targets `io.github.phren0logy.marrowlab`. Never install the rule.
 
@@ -230,7 +230,7 @@ with a launcher and a true application hide/reopen remains a separate gate.
 The [session adapter](marrow/session.blood) binds the profile token to
 each write under the transaction lock. The UI owns selection and undo via
 Blood's document package. One poll batch is flushed synchronously, so a
-large journal can block input. Only the desktop binary links the renderer.
+large journal can block input. Command line operations do not need a window.
 
 ## Profile and retry ownership
 
@@ -252,8 +252,7 @@ local submission to repair shared tags.
 
 ## Store-backed window review
 
-The CLI remains the JSON boundary. Its entry lives in the cli package
-so that desktop can reuse Marrow without linking UI into the CLI. Both
+The CLI remains the JSON boundary. Both
 surfaces share profile validation, command transitions, receipt comparison
 and the transaction writer. The UI session adds only keyboard intent,
 the visible snapshot and acknowledgement ordering. It freezes text at the
@@ -264,26 +263,23 @@ profile even if its numeric generation matches.
 
 Keep the keyboard trial isolated. The window needs a disposable profile,
 a private compositor and the lab environment guard. The default is Quick
-Capture. The optional `--pad` argument selects the active Scratchpad.
+Capture. Use `pad` or `inbox` after the profile path to start in another view.
+Ctrl+1, Ctrl+2 and Ctrl+3 select Quick Capture, Scratchpad and Inbox
+respectively. Use Command on macOS.
 The renderer, multiline document, keyboard commands and selection belong
 to desktop. The CLI exposes no renderer or clipboard operations.
 
-The isolated Quick Capture mode `--resident` keeps a single window. Escape
-persists the capture before unmapping. The parent waits for `hidden`, sends
-one byte `s` to reopen and waits for `focused` before typing. Closing the
-pipe while hidden ends the process. Reloading checks the account and starts
-a fresh document with the current stash. Undo history ends at hide, so a
-later edit cannot undo another writer's work. This private pipe has one
-controller and does not register a system launcher or keyboard shortcut.
-An unresolved write reports `unresolved` to the controller. The visible
-buffer remains selectable for copying and the save can be retried.
+Quick Capture, Scratchpad and Inbox share a window. On a disposable
+seat, later invocations request a view through [profile locks](desktop/launcher.blood).
+Acknowledgement confirms receipt only. Verify the active view and
+keyboard focus before typing. Preserve a visible unresolved edit for
+copying or retry. Keep the [binding](docs/private-launcher.md) private.
 
 Keyboard enter marks readiness. A key sent before enter may never reach
 the client. Composition stays separate from the draft and blocks editor
 shortcuts until cancellation or commit. [Caret layout](desktop/caret.blood)
 tracks wrapped text and composition. Actual candidate placement remains
-unverified. The [private launcher](docs/private-launcher.md) owns the pipe
-for a disposable seat.
+unverified.
 
 ## Selected-note exercise
 
@@ -343,7 +339,7 @@ general peer identity, import mapping or automatic conflict merge exists.
 
 ## Reopening saved drafts
 
-The isolated `--inbox` mode opens the saved order with new entries first.
+The isolated `inbox` view opens the saved order with new entries first.
 Rows carry the original ID, displayed revision and a short preview.
 Moving between rows never writes to the store. Enter rereads the account,
 membership and revision before opening an editor. New arrivals cannot
@@ -369,7 +365,7 @@ Use fresh disposable profiles for the changed journal.
 
 ## Saved view and picker
 
-The optional Quick Capture invocation adds `--tag API PICKER STORE` after
+The optional Quick Capture invocation adds `tag API PICKER STORE` after
 the profile argument. All three paths must be absolute and trusted. Keep
 the picker opt-in. A normal submission only requires Marrow. After local
 commit, freeze the account and saved numeric ID and present a read-only

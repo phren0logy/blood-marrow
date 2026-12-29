@@ -7,6 +7,8 @@ priv enum Surface { Capture, Pad, Saved(u64) }
 priv enum SaveState { Current, TooLarge, Failed }
 
 priv struct Page {
+    can_tag: bool = false,
+    destination: Option<Task> = .None,
     look: Look = Look {},
     opening_size: u64,
     context: Vec<(u64, str)> = [],
@@ -110,6 +112,7 @@ priv fn editor_body(p: Page, mut v: ui.View<u8>) {
             else if writing { .Some(ui.Font { size_pt: 15.0 }) } else if press { .Some(ui.Font { size_pt: 14.0 }) } else { .None }
         let field = v.style(ui.Style { color: .Some(p.look.ink), bg: .Some(if press { p.look.bg } else { ui.Color.mix_srgb(p.look.bg, p.look.ink, 0.045) }) })
         if !writing && p.save == .Current && p.tagging.is_none() {
+            switcher(p.look, mut v, task_for(p.surface))
             if p.look.mode == .Sonar { sonar_position(p, mut v) }
             if press && tray { stripes(p.look, mut v, true) }
             else if press {
@@ -125,7 +128,8 @@ priv fn editor_body(p: Page, mut v: ui.View<u8>) {
                 .Sonar => "◆   Link with [[draft:ID]]",
                 .Press => "LOCAL BUFFER    /    ${p.doc.len()} B",
             }
-            v.text("hint", meta, v.style(mono(p.look.accent,12.0)))
+            let hint = if p.can_tag { "${modifier()}+Shift+Enter   Save and tag" } else { meta.clone() }
+            v.text("hint", hint, v.style(mono(p.look.accent,12.0)))
             divider(p.look, mut v, "foot-rule")
             v.row("bar", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
                 v.text("status", p.status, v.style(mono(p.look.ink)))

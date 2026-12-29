@@ -8,7 +8,12 @@ isolated iPhone simulator or a dedicated development app container.
 The [Blood surface](../mobile/lib.blood) implements Quick Capture with
 Relay, Sonar and Press, 48-point layout controls, Keep for later, Send
 to Inbox and a separate retry after an unresolved save. A presentation
-retains one Marrow session. The [host interface](../mobile/host.blood)
+retains one Marrow session. In the iPhone line editor with at least 340
+points of height, tabs switch between Capture, Scratchpad and Inbox.
+Capture and Scratchpad keep separate text. Open a saved Inbox item to
+edit it under its original ID. Finish composing text before switching.
+See the [navigation test](../mobile/navigation_tests.blood).
+The [host interface](../mobile/host.blood)
 exports a library. The [simulator entry](../platform/iosapp/app.blood)
 creates one window and loads the controller supplied by Blood. A separate
 [workspace](../platform/workspace.blood) keeps UIKit out of desktop builds.
@@ -112,6 +117,6 @@ Keep all profiles disposable. The [physical iPhone trial](../CLAIMS.md#test-inst
 verified signing and background launch only. Touch and keyboard input
 remain untested on the device.
 To see the refusal directly, run the installed executable with
-`xcrun simctl --set "$set" spawn "$id" "$installed/MarrowLab"` without
+`xcrun simctl --set "$set" spawn "$id" "$installed/marrow"` without
 the isolation flag. Check for exit 78. The launch command alone may report
 success before the app exits.

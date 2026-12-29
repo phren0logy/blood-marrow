@@ -34,6 +34,9 @@ priv struct Look {
 }
 
 priv struct Appearance {
+    optional_picker: Option<Picker> = .None,
+    request: str = "",
+    destination: Option<Task> = .None,
     path: str,
     palette: str,
     // The same window can open a fresh editor while Omarchy replaces its theme.

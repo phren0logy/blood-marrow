@@ -39,10 +39,7 @@ pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys
         // Stage in a new private directory. Never replace an installed binary.
         let stage = std.r#test.TempDir.new_in(args[1], "marrow-lab")?
         errdefer std.r#test.TempDir.close_quiet(move stage)
-        for (entry, name) in [("cli.main", "blood-marrow"), ("desktop.main", "editor"),
-            ("desktop.launcher.main", "launch"), ("desktop.tray.main", "badge")] {
-            run(["build", entry.clone(), "--opt", "1", "-o", stage.join(name)?])?
-        }
+        run(["build", "desktop.main", "--opt", "1", "-o", stage.join("marrow")?])?
         std.sys.Stdio.write_out("${stage.path()}\n")?
         let _ = std.r#test.TempDir.keep(move stage)
         return 0
@@ -59,7 +56,7 @@ pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys
         return 0
     }
     if args.len() != 1 || args[0] != "verify" {
-        std.sys.Stdio.eprintln("usage: blood run workflow.main -- verify | desktop /private/output-parent | simulator /private/output-parent | device /private/output-parent | power /path/to/vmlinuz | editor /path/to/blood-marrow /path/to/blood-fibril")
+        std.sys.Stdio.eprintln("usage: blood run workflow.main -- verify | desktop /private/output-parent | simulator /private/output-parent | device /private/output-parent | power /path/to/vmlinuz | editor /path/to/marrow /path/to/fibril")
         return 2
     }
     run(["check"])?
@@ -67,6 +64,7 @@ pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys
     run(["lint"], "platform")?
     run(["test", "--skip-tag", "desktop"])?
     run(["lint"])?
-    run(["build", "cli.main", "-o", "blood-marrow"])?
+    std.sys.Fs.make_dir_all(".marrow-lab")?
+    run(["build", "desktop.main", "--opt", "1", "-o", ".marrow-lab/marrow"])?
     0
 }

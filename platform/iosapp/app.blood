@@ -66,7 +66,7 @@ pub fn entry(argc: i32, argv: Option<std.ffi.MutPtr<u8>>) -> i32 {
     // The launcher must supply the flag. Without it, exit before UIKit starts.
     provide { std.sys.Host } {
         if std.sys.Env.var("MARROW_ISOLATED") != .Some("1") {
-            std.sys.Stdio.eprintln("MarrowLab refused: MARROW_ISOLATED=1 is required")
+            std.sys.Stdio.eprintln("Marrow refused: MARROW_ISOLATED=1 is required")
             return 78
         }
     }

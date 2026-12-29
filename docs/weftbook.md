@@ -25,7 +25,7 @@ out of shared notes, logs and error reports.
 
 * `init` creates a local identity. `fork` copies the whole journal, including
   unfinished work and receipts. For an authorized full copy, use
-  `./blood-marrow --profile "$lab/branch" fork "$profile"` with a fresh
+  `./.marrow-lab/marrow --profile "$lab/branch" fork "$profile"` with a fresh
   destination. The new account inherits no shared tag bindings. Never
   use a raw database copy as a second writable profile.
 * `backup` includes the entire private journal, even Trash. Restore to a
@@ -63,7 +63,7 @@ token, draft ID, revision, absolute destination and complete Markdown.
 ```sh
 mkdir "${lab:?}/Proposals"
 dest="$lab/Proposals/Swifts.md"
-(set -C && ./blood-marrow --profile "$profile" preview 1 "$dest" > "$lab/review.json") &&
+(set -C && ./.marrow-lab/marrow --profile "$profile" preview 1 "$dest" > "$lab/review.json") &&
 cat "$lab/review.json"
 ```
 
@@ -75,7 +75,7 @@ owner per folder across profiles and devices. That owner must serialize
 all publication from the directory scan through readback.
 
 ```sh
-./blood-marrow --profile "$profile" publish 1 "$dest" < "$lab/review.json"
+./.marrow-lab/marrow --profile "$profile" publish 1 "$dest" < "$lab/review.json"
 ```
 
 `publish` compares every byte of the review with a fresh preview. On

@@ -11,7 +11,7 @@ priv fn missing_fibril(dir: str, display: str, ipc: str, binary: str, cli: str, 
     let store = "$dir/catalogue-$restore"
     let _ = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "init"]))?
     {
-        let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--tag", api.clone(), picker.clone(), store.clone()]))?
+        let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "tag", api.clone(), picker.clone(), store.clone()]))?
         defer std.sys.IoChild.abort(move app)
         if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
         let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display,
@@ -49,7 +49,7 @@ priv fn missing_fibril(dir: str, display: str, ipc: str, binary: str, cli: str, 
         std.sys.Process.kill(app.pid().to_u64(), std.sys.SIGKILL) ?? { return false }
         if app.wait_within(5000000000)? != .Some(.Signal(9)) { return false }
     }
-    let reopened = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--inbox"]))?
+    let reopened = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "inbox"]))?
     defer std.sys.IoChild.abort(move reopened)
     if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Return", "!", "-k", "Escape"]))?
@@ -75,7 +75,7 @@ priv fn conflict_trial(dir: str, display: str, ipc: str, binary: str, cli: str) 
     let text = "## Δ pond\n\n- café  \n- 🌾 [source](note.md)\n".repeat(256)
     let .Some(writer) = marrow.open_session(profile, false) else { return false }
     if writer.sync(text, .Flush) != .Current { return false }
-    let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--resident"]))?
+    let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "seat"]))?
     defer std.sys.IoChild.abort(move app)
     if !expect_line(mut app, "focused\n")? { return false }
     if writer.sync("other writer", .Flush) != .Current { return false }
@@ -89,7 +89,13 @@ priv fn conflict_trial(dir: str, display: str, ipc: str, binary: str, cli: str) 
     if !expect_line(mut app, "unresolved\n")? { return false }
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display,
         [pangram.clone(), "-M", "ctrl", "a", "c", "-m", "ctrl"]))?
-    let pad = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--pad"]))?
+    // A competing switch must leave the failed buffer open. Exercise
+    // clipboard recovery in a separate disposable profile.
+    let denied = std.sys.Process.run_status(isolated(binary, dir, display, ["--profile", profile.clone(), "pad"]))?
+    if denied.status != .Code(4) { return false }
+    let rescue = "$dir/rescue"
+    let _ = std.sys.Process.run(isolated(cli, dir, display, ["--profile", rescue.clone(), "init"]))?
+    let pad = launch_child(isolated(binary, dir, display, ["--profile", rescue.clone(), "pad"]))?
     defer std.sys.IoChild.abort(move pad)
     let visible = false
     for _ in 0..100 {
@@ -101,7 +107,7 @@ priv fn conflict_trial(dir: str, display: str, ipc: str, binary: str, cli: str) 
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display,
         [pangram, "-M", "ctrl", "a", "v", "-m", "ctrl", "-k", "Escape"]))?
     if pad.wait_within(5000000000)? != .Some(.Code(0)) { return false }
-    let .Some(saved) = marrow.open_session(profile, true) else { return false }
+    let .Some(saved) = marrow.open_session(rescue, true) else { return false }
     let .Some(capture) = marrow.open_session(profile, false) else { return false }
     let .Some(list) = marrow.inbox(profile) else { return false }
     if saved.text() != "${text}!" { std.sys.Stdio.eprintln("pad bytes ${saved.text().len()}"); return false }

@@ -24,11 +24,35 @@ priv fn profile_path(dir: str) -> Option<str> needs { std.sys.Fs } {
 
 pub fn open_session(dir: str, pad: bool) -> Option<Session> needs { std.sys.Fs } {
     let path = profile_path(dir)?
-    if pad { let _ = transact(path, .OpenPad) ?? { return .None } }
+    read_session(path, pad, .None)
+}
+
+priv fn read_session(path: str, pad: bool, account: Option<str>) -> Option<Session> needs { std.sys.Fs } {
+    if pad { let _ = transact(path, .OpenPad, account) ?? { return .None } }
     let owner = inspect(path) ?? { return .None }
+    if account is .Some(id) && id != owner.account { return .None }
     let buffer = if pad { active_pad(owner)? } else { capture(owner) }
     let empty_stash: Option<u64> = if owner.stash == plain("") { .Some(owner.generation) } else { .None }
-    .Some(Session { path, account: owner.account.clone(), state: editor(buffer), empty_stash })
+    .Some(Session { path: path.clone(), account: owner.account.clone(), state: editor(buffer), empty_stash })
+}
+
+priv fn settled(s: Session) -> bool {
+    !s.state.failed && s.state.pending.is_none() &&
+        (s.state.closed || s.state.visible == s.state.acknowledged.note)
+}
+
+pub fn Session.switch(mut s: Session, pad: bool) -> bool needs { std.sys.Fs } {
+    if !settled(s) { return false }
+    let next = read_session(s.path, pad, .Some(s.account.clone())) ?? { return false }
+    s = move next
+    true
+}
+
+pub fn Session.inbox(s: Session) -> Option<Inbox> needs { std.sys.Fs } {
+    if !settled(s) { return .None }
+    let list = snapshot(s.path, .Inbox)?
+    if list.account != s.account { return .None }
+    .Some(move list)
 }
 
 // The host supplies a new private app directory. Never reset an existing journal.

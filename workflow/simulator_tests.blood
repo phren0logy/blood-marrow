@@ -39,9 +39,9 @@ test "simulator uses two separate archives and one SDK across paths with spaces 
         assert link.contains("/my, private/libApp.a") && link.contains("/my, private/libMarrow.a")
         assert steps[6].args.contains("iphonesimulator") && steps[6].args.contains("icons/Assets.xcassets")
         assert steps[7].cwd == "/my, private"
-        assert steps[7].args == ["-c", "Merge icons.plist", "MarrowLab.app/Info.plist"]
-        assert steps[8].args == ["--sign", "-", "/my, private/MarrowLab.app"]
-        assert steps[9].args == ["--verify", "--strict", "/my, private/MarrowLab.app"]
+        assert steps[7].args == ["-c", "Merge icons.plist", "Marrow.app/Info.plist"]
+        assert steps[8].args == ["--sign", "-", "/my, private/Marrow.app"]
+        assert steps[9].args == ["--verify", "--strict", "/my, private/Marrow.app"]
     }
 }
 
@@ -79,8 +79,8 @@ priv layer RefuseSignature: std.sys.Process needs { std.sys.Process } {
 
 test "simulator verification failure removes its stage and preserves an earlier bundle" {
     provide { std.sys.MemFs, std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.SystemProcess, RefuseSignature } {
-        std.sys.Fs.make_dir_all("/build/MarrowLab.app")?
-        std.sys.write_text("/build/MarrowLab.app/keep", "earlier")?
+        std.sys.Fs.make_dir_all("/build/Marrow.app")?
+        std.sys.write_text("/build/Marrow.app/keep", "earlier")?
         std.sys.Fs.make_dir_all("platform/iosapp")?
         std.sys.write_text("platform/iosapp/Info.plist", "fixture")?
         let result = package_ios("/build", false) catch {
@@ -90,6 +90,6 @@ test "simulator verification failure removes its stage and preserves an earlier 
         assert result == 9
         assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
         assert std.sys.Fs.list("/build")?.len() == 1
-        assert std.sys.Fs.read_text("/build/MarrowLab.app/keep")? == "earlier"
+        assert std.sys.Fs.read_text("/build/Marrow.app/keep")? == "earlier"
     }
 }

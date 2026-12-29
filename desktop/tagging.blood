@@ -1,9 +1,22 @@
 namespace desktop
 
+@derive(std.Json)
 priv struct Picker {
     api: str,
     binary: str,
     store: str,
+}
+
+// Only user configuration may name a picker, never a draft or import.
+priv fn configured_picker(profile: str) -> Option<Picker> needs { std.sys.Fs, std.sys.Env } {
+    let home = std.sys.Env.var("HOME")?
+    if !home.starts_with("/") { return .None }
+    let root = "$home/.config/marrow"
+    if (std.sys.Fs.read_text("$root/profile") ?? "").trim() != profile { return .None }
+    let json = std.sys.Fs.read_text("$root/fibril.json") ?? { return .None }
+    let config = std.json.decode<Picker>(json) ?? { return .None }
+    if !config.api.starts_with("/") || !config.binary.starts_with("/") || !config.store.starts_with("/") { return .None }
+    .Some(move config)
 }
 
 priv struct Binding {

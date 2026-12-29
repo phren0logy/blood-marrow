@@ -74,10 +74,19 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
     if !mapped(dir, display, ipc, "marrowlabprior")? { return false }
     let endpoint = if trace is .Delayed { "$dir/editor-api" } else { tool.clone() }
     if trace is .Delayed { std.sys.Fs.symlink(tool, endpoint)? }
-    let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--tag", endpoint.clone(), picker, store.clone()]))?
+    let args: Vec<str> = ["--profile", profile.clone(), "tag", endpoint.clone(), picker.clone(), store.clone()]
+    if trace is .Single {
+        let config = "$dir/.config/marrow"
+        std.sys.Fs.make_dir_all(config)?
+        std.sys.write_text("$config/profile", "$profile\n")?
+        std.sys.write_text("$config/fibril.json", std.json.encode(Picker { api: endpoint.clone(), binary: picker.clone(), store: store.clone() }))?
+        args = []
+    }
+    let app = launch_child(isolated(binary, dir, display, move args))?
     defer std.sys.IoChild.abort(move app)
     if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
     let submit: Vec<str> = ["tile samples", "-M", "ctrl", "-k", "Return"]
+    if trace is .Single { submit = ["tile samples", "-M", "ctrl", "-M", "shift", "-k", "Return", "-m", "shift"] }
     if repeated { submit.push("-k"); submit.push("Return") }
     submit.push("-m")
     submit.push("ctrl")
@@ -574,7 +583,7 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
     if !mapped(dir, display, ipc, "marrowlabprior")? { return false }
     let seat = launch_child(isolated("/usr/bin/wtype", dir, display, ["-s", "30000"]))?
     defer std.sys.IoChild.abort(move seat)
-    let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--tag", tool.clone(), picker, store.clone()]))?
+    let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "tag", tool.clone(), picker, store.clone()]))?
     defer std.sys.IoChild.abort(move app)
     if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["coffee", "-M", "ctrl", "-k", "Return", "-m", "ctrl"]))?

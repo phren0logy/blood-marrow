@@ -1,0 +1,89 @@
+namespace desktop
+
+priv fn stroke(mut ctx: ui.canvas.Ctx, ink: ui.Color, points: [(f32,f32)]) {
+    for i in 1..points.len() {
+        let (x,y) = points[i-1]
+        let (end_x,end_y) = points[i]
+        ctx.line(ui.canvas.Pt { x,y }, ui.canvas.Pt { x: end_x, y: end_y }, ui.canvas.StrokeStyle { ink, width: 1.6 })
+    }
+}
+
+priv fn mode_icon(mut v: ui.View<u8>, task: Task, ink: ui.Color) {
+    v.canvas("icon", ui.Size.new(18.0,18.0)) { mut ctx, _ =>
+        match task {
+            .Capture => stroke(mut ctx, ink, [(9.0,2.0),(14.0,2.0),(10.0,8.0),(15.0,8.0),(6.0,16.0),(8.0,10.0),(3.0,10.0),(9.0,2.0)]),
+            .Pad => {
+                stroke(mut ctx, ink, [(3.0,2.0),(15.0,2.0),(15.0,10.0),(9.0,16.0),(3.0,16.0),(3.0,2.0)])
+                stroke(mut ctx, ink, [(9.0,16.0),(9.0,10.0),(15.0,10.0)])
+                stroke(mut ctx, ink, [(5.0,6.0),(13.0,6.0)])
+            },
+            .Browse => {
+                stroke(mut ctx, ink, [(9.0,1.0),(9.0,10.0)])
+                stroke(mut ctx, ink, [(5.0,6.0),(9.0,10.0),(13.0,6.0)])
+                stroke(mut ctx, ink, [(4.0,8.0),(2.0,11.0),(2.0,15.0),(16.0,15.0),(16.0,11.0),(14.0,8.0)])
+            },
+            .Edit | .Review => (),
+        }
+    }
+}
+
+priv fn switcher(l: Look, mut v: ui.View<u8>, active: Task) {
+    let compact = v.width() < 550.0
+    v.row("modes", ui.Box { h: .Fixed(30.0), gap: 4.0 }) { mut v =>
+        let modes: [(u32, str); 3] = [('1', "Capture"), ('2', "Scratchpad"), ('3', "Inbox")]
+        for (digit, name) in modes {
+            let .Some(task) = mode_digit(digit) else { continue }
+            let here = task == active
+            let ink = if here { l.bg } else { l.ink }
+            let style = mono(ink, 12.0)
+            style.bg = .Some(if here { l.accent } else { l.bg })
+            if !here { style.hover_bg = .Some(l.selection) }
+            let key = std.text.from_scalar(digit)
+            let label = if compact { name.clone() } else { "$name  ${modifier()}+$key" }
+            v.row(key, ui.Box { h: .Fill, align: .Center, justify: .Center, gap: 6.0, style: v.style(style) }) { mut v =>
+                v.on_click(digit.to_u8())
+                v.describe_click_label(if here { "$label, current" } else { label.clone() })
+                mode_icon(mut v, task, ink)
+                v.text("name", label, v.style(mono(ink, 12.0)))
+            }
+        }
+    }
+}
+
+priv fn mode_digit(digit: u32) -> Option<Task> {
+    match digit { '1' => .Some(.Capture), '2' => .Some(.Pad), '3' => .Some(.Browse), _ => .None }
+}
+
+priv fn mode_key(input: ui.Input) -> Option<Task> {
+    let .Key { key: .Char(digit), mods } = input else { return .None }
+    if mods.cmd && !mods.shift && !mods.opt { mode_digit(digit) } else { .None }
+}
+
+priv fn button_input(input: ui.Input) -> bool {
+    match input {
+        .Move { .. } | .Down { .. } | .Up { .. } | .Activate { .. } | .Cancel => true,
+        _ => false,
+    }
+}
+
+priv fn editor_mode(mut p: Page, mut scene: ui.Scene<u8>, input: ui.Input) -> Option<Task> {
+    if !button_input(input) { return mode_key(input) }
+    scene.input_with(mut p, input, paint, editor_button)
+    std.mem.replace(mut p.destination, .None)
+}
+
+priv fn editor_button(mut p: Page, move msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> {
+    p.destination = mode_digit(msg.to_u32())
+    cmds
+}
+
+priv fn inbox_mode(mut b: Browser, mut scene: ui.Scene<u8>, input: ui.Input) -> Option<Task> {
+    if !button_input(input) { return mode_key(input) }
+    scene.input_with(mut b, input, draw_inbox, inbox_button)
+    std.mem.replace(mut b.destination, .None)
+}
+
+priv fn inbox_button(mut b: Browser, move msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> {
+    b.destination = mode_digit(msg.to_u32())
+    cmds
+}
