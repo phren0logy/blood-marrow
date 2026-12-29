@@ -14,7 +14,7 @@ priv fn proposal_path(path: str) -> bool needs { std.sys.Fs } {
     if path.len() >= 4096 || !path.starts_with("/") || !path.ends_with(".md") || path.contains("\\") { return false }
     for c in path.chars() { if c < 32 || c == 127 { return false } }
     let parts = path[1..].clone().split("/")
-    if parts.len() < 2 || parts[parts.len() - 2] != "Proposals" || parts[parts.len() - 1].starts_with(".") { return false }
+    if parts.len() < 2 || parts[parts.len() - 1].starts_with(".") { return false }
     let parent = ""
     for i in 0..parts.len()-1 {
         let part = parts[i]
@@ -33,7 +33,7 @@ priv fn proposal(path: str, id: u64, destination: str, publish: bool) -> u8
     let approved = if publish {
         std.sys.Stdio.read_all_bytes(INPUT_LIMIT + 32768)?.to_str() ?? { return report(2, "invalid_review", "Use the exact local preview.") }
     } else { "" }
-    if !proposal_path(destination) { return report(2, "invalid_destination", "Choose an absolute Markdown path under an existing Proposals directory.") }
+    if !proposal_path(destination) { return report(2, "invalid_destination", "Choose an absolute .md path under an existing directory without symlinks.") }
     let db = bsqlite.Database.open_rw(path)?
     defer bsqlite.Database.close(move db)
     if publish { let _ = db.exec("BEGIN IMMEDIATE")? }
@@ -51,14 +51,46 @@ priv fn proposal(path: str, id: u64, destination: str, publish: bool) -> u8
         return 0
     }
     if approved != bytes { return report(3, "stale", "Review the current draft and destination again.") }
-    let fd = std.sys.Fs.open(destination, .CreateNew) catch {
-        std.sys.IoError { kind: .Exists, .. } => { return report(3, "occupied", "Keep the existing file and choose a new destination.") },
-        _ => ?
+    publish_new(destination, review.markdown)?
+}
+
+priv fn existing_proposal(destination: str, markdown: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let current = std.sys.Fs.read_regular_bounded_nofollow(destination, markdown.len()) ?? std.bytes.Bytes.new()
+    if (current.to_str() ?? "") == markdown {
+        std.sys.Stdio.write_out("{\"result\":\"matching_bytes\"}\n")?
+        return 0
     }
-    std.sys.Fs.write_all(fd, std.bytes.of_str(review.markdown)) ?? {
-        std.sys.Fs.close_quiet(move fd)
-        return report(4, "incomplete", "Check the partial proposal before retrying.")
+    report(3, "occupied", "Existing file differs, is incomplete or cannot be verified. Review it without overwriting.")
+}
+
+// Ordinary AtomicFile.commit would replace a destination created during
+// review. Publish by linking the complete sibling instead, never by rename.
+priv fn publish_new(destination: str, markdown: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let parent = std.path.parent(destination) ?? { return report(2, "invalid_destination", "Choose a parent directory.") }
+    if std.sys.Fs.exists(destination)? { return existing_proposal(destination, markdown)? }
+    let staged = std.sys.AtomicFile.create(destination, 384)?
+    let (temp, fd) = std.sys.AtomicFile.into_parts(move staged)
+    {
+        errdefer { std.sys.Fs.remove_os(temp) ?? { std.sys.Stdio.eprintln("Check the staging file after failed cleanup.") } }
+        {
+            errdefer std.sys.Fs.close_quiet(move fd)
+            std.sys.Fs.write_all(fd, std.bytes.of_str(markdown))?
+            std.sys.Fs.sync(fd, .Stable)?
+        }
+        std.sys.Fs.close(move fd)?
     }
-    std.sys.Fs.close(move fd) ?? { return report(4, "unknown", "Check the proposal file before retrying.") }
+    std.sys.Fs.link_os(temp, std.path.OsPath.from_str(destination)) catch {
+        std.sys.IoError { kind: .Exists, .. } => {
+            std.sys.Fs.remove_os(temp)?
+            return existing_proposal(destination, markdown)?
+        },
+        std.sys.IoError { .. } => {
+            std.sys.Fs.remove_os(temp)?
+            return report(4, "link_failed", "Check hard-link support and the destination before retrying.")
+        },
+    }
+    std.sys.Fs.remove_os(temp) ?? { return report(4, "published", "Proposal visible. Check the staging file before retrying.") }
+    std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(parent)) ?? { return report(4, "published", "Proposal visible. Directory sync failed. Check the destination.") }
+    std.sys.Stdio.write_out("{\"result\":\"created\"}\n")?
     0
 }

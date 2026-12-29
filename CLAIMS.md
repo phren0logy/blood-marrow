@@ -436,7 +436,20 @@ the API get at revision 5. The intended seat assertion failed. Desktop
 tree `0e3c687397e2060de202aed027c13313df8858e2` removes the forced
 failure. No new Strix run or production instrumentation.
 
-## Reviewed proposals and selected pair · observed locally
+## Exclusive Markdown publication · observed locally
+
+Marrow tree `6d9868199540b5052e9677a2dac78a12ddd587a7`, Linux x86-64,
+Blood 0.0.26. The [publication checks](marrow/proposal_tests.blood)
+assume a trusted stable directory with hard links. A four-byte SimFs
+budget left no partial target or staging entry. MemFs confirmed that
+identical retry preserved metadata and three different existing contents
+were refused unchanged. A native disposable CLI capture produced a
+129-byte root Proposal.md with a relative source and heading link.
+The first publish reported created and the second matching_bytes.
+No staging entry remained. This does not verify an external editor,
+power loss, hostile parent swaps or cleanup after SIGKILL.
+
+## Earlier reviewed proposals and selected pair · observed locally
 
 Blood 0.0.26 on Linux x86-64, marrow tree
 `3e7cd05dd24d1ab779035608352b6196c2e07189`, CLI tree

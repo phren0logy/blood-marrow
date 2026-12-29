@@ -298,8 +298,9 @@ general peer identity, import mapping or automatic conflict merge exists.
   binds the exact Markdown, profile, saved ID, revision and absolute
   destination. Publishing rereads the owner under the writer lease after
   stdin closes. Comparing the regenerated JSON avoids a second approval
-  parser or persisted grant. Create exclusively because atomic replacement
-  could erase an outside edit. Only the draft marker and exact body leave
+  parser or persisted grant. Flush a private sibling and link it exclusively
+  because atomic replacement could erase an outside edit. A lost reply
+  needs a byte comparison. Only the draft marker and exact body leave
   Marrow. Fibril owns Review exclusion. Check the exported file there.
 * **Capture and editing.** Keep one Inbox row per submit across restart.
   Existing private-seat tests cover focus, retry, IME and multiline cuts.
@@ -308,8 +309,8 @@ general peer identity, import mapping or automatic conflict merge exists.
   Next check competing edits during recovery and longer pasted documents.
   Failed saves must leave copyable text and the prior saved revision.
 * **Recovery.** Keep local receipts distinct from delivery acknowledgements.
-  Existing interruption drills cover the journal. A partially written
-  proposal or interrupted two-note import still needs manual inspection.
+  Existing interruption drills cover the journal. Interrupted staging
+  and an interrupted two-note import still need manual inspection.
 * **Tagging.** Keep live deployment on hold. Require a candidate-specific
   check of immediate input after keyboard replacement, cancellation and
   retry. Compare selected and stored IDs and path results, one draft and

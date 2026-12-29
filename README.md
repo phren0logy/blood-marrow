@@ -103,7 +103,7 @@ local ID with its own account and starts without shared tags.
 ## Review a Markdown proposal
 
 With the disposable profile above, choose an existing trusted directory
-named `Proposals` and a fresh filename. Keep the local JSON preview private.
+and a fresh Markdown filename. Keep the local JSON preview private.
 Read it before running the separate publish command.
 
 ```sh
@@ -119,10 +119,19 @@ After reviewing the destination and full Markdown, approve those bytes.
 blood run cli.main -- --profile "$profile" publish 1 "$dest" < "$profile/review.json"
 ```
 
-Only the draft marker and exact saved text go into the new file.
+The local review contains the profile token, saved ID, revision, absolute
+destination and full Markdown. Store it outside shared directories.
+Only the draft marker and exact saved text go into the new file. Native
+tags, flag, account, IDs, history and private paths stay out of generated
+metadata. Check any links and sensitive content in the text yourself.
 Any change to the preview, profile identity, draft revision or target
-requires fresh review. Existing files are never replaced. If interrupted,
-inspect the destination for a partial file. This grants no search access.
+requires fresh review. Use a stable directory on a filesystem supporting
+hard links. Existing files are never replaced. Retry the same reviewed
+command after a lost reply. `created` reports publication and
+`matching_bytes` reports identical content without asserting authorship
+or durability. A differing, partial or unverifiable file returns
+`occupied`. An interrupted command can leave a private staging file.
+Check the directory before sharing it. This grants no search access.
 
 ## Selected-note transfer lab
 

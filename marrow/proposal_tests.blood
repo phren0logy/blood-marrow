@@ -39,7 +39,7 @@ test "proposal refuses pad, path traversal and restored text at a later revision
         seed_transfer(path)?
         std.sys.Fs.make_dir_all("/notes/Proposals")?
         let dest = "/notes/Proposals/swifts.md"
-        for bad in ["Proposals/a.md", "/notes/a.md", "/notes/../notes/Proposals/a.md", "/notes/Proposals/.md", "/notes/Proposals/a.txt", "/notes/Proposals/a\nb.md"] {
+        for bad in ["Proposals/a.md", "/missing/a.md", "/notes/../notes/Proposals/a.md", "/notes/Proposals/.md", "/notes/Proposals/a.txt", "/notes/Proposals/a\nb.md"] {
             assert run(path, ["preview", "1", bad.clone()])? == 2
         }
         assert run(path, ["preview", "4", dest.clone()])? == 3
@@ -51,5 +51,37 @@ test "proposal refuses pad, path traversal and restored text at a later revision
         std.sys.Stdio.Capture.feed_text(approved)
         assert run(path, ["publish", "1", dest.clone()])? == 3
         assert !std.sys.Fs.exists(dest)?
+    }
+}
+
+test "lost proposal reply recognizes complete bytes and preserves partial or external files" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.Fs.make_dir_all("/vault")?
+        let dest = "/vault/Proposal.md"
+        let body = "---\nstatus: draft\n---\n# Pond proposal\n\nReview the [original capture](sources/pond-received.json) against [[Decision#Rationale]].\n"
+        assert proposal_path(dest)
+        assert publish_new(dest, body)? == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == "{\"result\":\"created\"}\n"
+        std.sys.Stdio.Capture.clear_stdout()
+        let first = std.sys.Fs.lstat(dest)?
+        assert publish_new(dest, body)? == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == "{\"result\":\"matching_bytes\"}\n"
+        assert std.sys.Fs.lstat(dest)? == first
+        for other in ["---\nstatus: dr", "external", "${body}more"] {
+            std.sys.write_text(dest, other)?
+            assert publish_new(dest, body)? == 3
+            assert std.sys.Fs.read_text(dest)? == other
+        }
+        assert std.sys.Fs.list("/vault")?.len() == 1
+    }
+}
+
+test "proposal staging runs out of space without exposing partial Markdown" {
+    provide { std.sim.SimDisk, std.sys.SimFs, std.sys.Stdio.Capture } {
+        std.sys.Fs.make_dir_all("/vault")?
+        std.sim.Disk.faults(std.sim.SimFsFaults { eio_at: 0, space: 4 })
+        let result: Option<u8> = try publish_new("/vault/Proposal.md", "---\nstatus: draft\n---\ntext")
+        assert result.is_none()
+        assert std.sys.Fs.list("/vault")?.is_empty()
     }
 }
