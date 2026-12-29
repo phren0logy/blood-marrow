@@ -4,7 +4,7 @@ namespace marrow
 // one local request per position. No transport state enters the journal.
 priv const APPROVED: str = r#"[{"destination":"lab-peer","account":"00000000000000000000000000000001","id":1,"revision":0,"note":{"text":"pond","tags":["lake"],"flagged":true}},{"destination":"lab-peer","account":"00000000000000000000000000000001","id":3,"revision":0,"note":{"text":"willow","tags":["tree"],"flagged":false}}]"#
 
-@derive(std.Json)
+@derive(Eq, std.Json)
 priv struct Selected {
     destination: str,
     account: str,

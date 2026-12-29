@@ -49,6 +49,16 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
                 break
             }
             if sh.event_input(event, 0.0, 0.0) is .Some(input) {
+                if p.failed && p.surface is .Saved(_) && p.preedit.is_empty() &&
+                    input is .Key { key: .Char('s'), mods } && mods.cmd && mods.shift {
+                    if session.rescue() {
+                        std.sys.Stdio.write_out("Conflict copy saved to Scratchpad.\n")?
+                        return 0
+                    }
+                    p.status = "Check Scratchpad before retrying or copy the text"
+                    scene.invalidate()
+                    continue
+                }
                 if p.tagging is .Some(state) && input is .Key { key, .. } {
                     if key == .Escape { return 0 }
                     if key == .Char('r') && !(state is .Attached(_)) { launch = true }
@@ -85,7 +95,8 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
             .TooLarge => { p.status = "Not saved   ·   Shorten the note or copy the text" },
             .Failed => {
                 p.failed = true
-                p.status = "Save unresolved   ·   ${modifier()}+R retry"
+                p.status = if p.surface is .Saved(_) { "${modifier()}+R retry   ·   ${modifier()}+Shift+S save conflict to empty pad" }
+                    else { "Save unresolved   ·   ${modifier()}+R retry" }
                 if resident { std.sys.Stdio.write_out("unresolved\n")? }
             },
             .Hidden => {
@@ -123,7 +134,7 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
 
 priv enum Start { Browse(marrow.Inbox), Edit(marrow.Session) }
 
-pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Random, std.sys.Process } fails { std.sys.IoError } {
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
     if std.sys.Env.var("MARROW_ISOLATED") != .Some("1") { return 2 }
     let args = std.os.args()
     if args == ["control"] {

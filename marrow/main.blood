@@ -33,6 +33,9 @@ priv fn run(path: str, args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs }
         let command = std.json.decode<Command>(body) ?? {
             return report(2, "invalid_command", "Include text, tags and flagged in every note.")
         }
+        if command is .Import(_) || command is .Arrange { .. } {
+            return report(2, "invalid_command", "Use the reviewed transfer or Inbox workflow.")
+        }
         if command is .Edit { note, .. } && std.json.encode(note).len() > NOTE_LIMIT {
             return report(2, "too_large", "Note too large to submit later.")
         }

@@ -97,7 +97,7 @@ test "profile imports preserve stash and pad across overlap, rollback and indepe
         let _ = transact(path, .Edit { base: .Inbox { id: 5, revision: 0 }, note: plain("local pine") })?
         let edited = inspect(path)?
         assert edited.stash == before.stash && active_pad(edited) == active_pad(before)
-        assert edited.generation == before.generation + 3
+        assert edited.generation == before.generation
         let pair = "{\"version\":1,\"notes\":[$second,$first]}"
         for raw in [pair.replace("pine", "changed"), pair.clone()] {
             std.sys.write_text(file, raw)?
@@ -119,10 +119,19 @@ test "profile imports preserve stash and pad across overlap, rollback and indepe
         std.sys.Stdio.Capture.feed_text(std.sys.Stdio.Capture.stdout_text()?)
         assert transfer_cli(receive) == 0
         let after = inspect(path)?
-        assert after.inbox == [1, 2, 3, 5, 6, 7] && after.receipts.len() == 6
+        assert after.inbox == [1, 2, 3, 5, 6, 7] && after.receipts == before.receipts
+        assert after.imports.len() == 3 && after.generation == before.generation
         assert after.stash == before.stash && active_pad(after) == active_pad(before)
         assert after.drafts[4].note == plain("local pine")
         assert after.drafts[4].history == [Note { text: "pine", tags: ["hill"], flagged: true }]
         assert after.drafts[5].note.text == "oak" && after.drafts[6].note.text == "remote pine"
+        let .Some(list) = inbox(recipient) else { assert false; return }
+        assert list.change(0, .Remove)
+        let removed = inspect(path)?
+        std.sys.Stdio.Capture.clear_stdout()
+        assert transfer_cli(preview) == 0
+        std.sys.Stdio.Capture.feed_text(std.sys.Stdio.Capture.stdout_text()?)
+        assert transfer_cli(receive) == 3
+        assert inspect(path)? == removed
     }
 }

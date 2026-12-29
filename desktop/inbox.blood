@@ -4,6 +4,24 @@ priv struct Browser {
     list: marrow.Inbox,
     cursor: u64 = 0,
     stale: bool = false,
+    removing: bool = false,
+}
+
+priv fn refresh(mut b: Browser, automatic: bool = false) needs { std.sys.Fs } {
+    b.removing = false
+    if b.list.refresh(b.cursor, automatic) is .Some(index) {
+        b.cursor = index
+        b.stale = false
+    } else {
+        b.stale = true
+        if !automatic { b.cursor = 0 }
+    }
+}
+
+priv fn change(mut b: Browser, action: marrow.InboxAction) needs { std.sys.Fs } {
+    b.removing = false
+    if !b.list.change(b.cursor, action) { b.stale = true; return }
+    refresh(mut b)
 }
 
 priv fn draw_inbox(b: Browser, mut v: ui.View<u8>) {
@@ -17,10 +35,14 @@ priv fn draw_inbox(b: Browser, mut v: ui.View<u8>) {
             let marker = if b.cursor == i { "▶" } else { "   " }
             v.text("row$i", "$marker   #$id   $label", ui.StyleId.none())
         }
-        let help = if b.stale { "Draft changed or unavailable. Reopen Inbox to refresh." }
-            else if count == 0 { "Esc   Close" }
-            else if std.os.macos() { "↑ ↓   Select      Return   Edit draft      Esc   Close" }
-            else { "↑ ↓   Select      Enter   Edit draft      Esc   Close" }
+        let enter = if std.os.macos() { "Return" } else { "Enter" }
+        let help = if b.stale { "List changed or unavailable. R   Refresh      Esc   Close" }
+            else if count == 0 { "R   Refresh      Esc   Close" }
+            else if b.removing { "Remove from Inbox?   Y   Confirm      Esc   Cancel" }
+            else { "↑ ↓   Select     $enter   Edit     R   Refresh     Esc   Close" }
+        if count > 0 && !b.stale && !b.removing {
+            v.text("actions", "Shift+↑ ↓   Move      D   Remove from Inbox", ui.StyleId.none())
+        }
         v.text("help", help, ui.StyleId.none())
     }
 }
@@ -28,26 +50,45 @@ priv fn draw_inbox(b: Browser, mut v: ui.View<u8>) {
 priv fn ignore_list(mut _b: Browser, move _msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> { cmds }
 
 priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox) -> u8
-    needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Random, std.sys.Process } fails { std.sys.IoError } {
+    needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
     let b = Browser { list: move list }
+    let focused = false
+    let next_refresh = std.sys.Clock.now() + 1000000000
     let scene = ui.Scene.new<u8>(560.0, 340.0)
     // Leave input following Enter in the host queue for the editor.
     let events: [ui.engine.HostEvent; 1] = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }]
     loop {
+        if focused && !b.stale && !b.removing && std.sys.Clock.now() >= next_refresh {
+            refresh(mut b, true)
+            next_refresh = std.sys.Clock.now() + 1000000000
+            scene.invalidate()
+        }
         let kind = scene.step_host_with(b, mut sh, draw_inbox)
         let active = scene.wants_frame()
         if !(kind is .Idle) || sh.has_pending_submit() { let _ = sh.present(mut scene, kind, active) }
         if sh.poll_window(16, mut events, mut scene, ui.OutlineText {}) == 0 { continue }
         let event = events[0]
         if event.kind == ui.engine.EV_QUIT { return 0 }
+        if event.kind == ui.engine.EV_BLUR { focused = false; b.removing = false; scene.invalidate() }
+        if event.kind == ui.engine.EV_FOCUS {
+            focused = true
+            next_refresh = 0
+        }
         let .Some(input) = sh.event_input(event, 0.0, 0.0) else { continue }
         if input is .Resize { .. } {
             scene.input_with(mut b, input, draw_inbox, ignore_list)
-        } else if input is .Key { key, .. } {
+        } else if input is .Key { key, mods } {
             match key {
+                .Char('y') if b.removing && !mods.cmd && !mods.ctrl && !mods.opt => change(mut b, .Remove),
+                _ if b.removing => { b.removing = false },
                 .Escape => { return 0 },
-                .Up if b.cursor > 0 => { b.cursor -= 1; b.stale = false },
-                .Down if b.cursor + 1 < b.list.len() => { b.cursor += 1; b.stale = false },
+                .Char('r') => refresh(mut b),
+                _ if b.stale => (),
+                .Char('d') if b.list.len() > 0 && !mods.cmd && !mods.ctrl && !mods.opt => { b.removing = true },
+                .Up if b.cursor > 0 && mods.shift => change(mut b, .Up),
+                .Down if b.cursor + 1 < b.list.len() && mods.shift => change(mut b, .Down),
+                .Up if b.cursor > 0 => { b.cursor -= 1 },
+                .Down if b.cursor + 1 < b.list.len() => { b.cursor += 1 },
                 .Enter if b.list.len() > 0 => {
                     if b.list.open(b.cursor) is .Some(session) && b.list.row(b.cursor) is .Some((id, _)) {
                         enable_input(mut sh)

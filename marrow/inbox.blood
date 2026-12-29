@@ -5,8 +5,43 @@ pub struct Inbox {
     priv path: str,
     priv account: str,
     priv rows: Vec<Row>,
+    priv order: u64,
 }
 
+@derive(Copy, Eq, std.Json)
+pub enum InboxAction { Up, Down, Remove }
+
+// Submissions and explicit list edits both invalidate a displayed order.
+priv fn ordering(owner: Owner) -> u64 { owner.receipts.len() + owner.imports.len() + owner.arrangements }
+
+priv fn arrange(mut owner: Owner, id: u64, revision: u64, order: u64, action: InboxAction) -> Reply fails { Rejection } {
+    if order != ordering(owner) || !current(owner, .Inbox { id, revision }) { fail .Stale }
+    let count = owner.inbox.len()
+    for i in 0..count {
+        if owner.inbox[i] != id { continue }
+        // Storage order is the reverse of the displayed list.
+        match action {
+            .Remove => {
+                for j in i+1..count { owner.inbox[j-1] = owner.inbox[j] }
+                let _ = owner.inbox.pop() ?? { fail .Stale }
+            },
+            .Up | .Down => {
+                let other = match action {
+                    .Up if i+1 < count => i+1,
+                    .Down if i > 0 => i-1,
+                    _ => { fail .Stale },
+                }
+                owner.inbox[i] = owner.inbox[other]
+                owner.inbox[other] = id
+            },
+        }
+        owner.arrangements += 1
+        return .Arranged
+    }
+    fail .Stale
+}
+
+@derive(Eq)
 priv struct Row { id: u64, revision: u64, label: str }
 
 priv fn preview(text: str) -> str {
@@ -22,6 +57,10 @@ priv fn preview(text: str) -> str {
 
 pub fn inbox(dir: str) -> Option<Inbox> needs { std.sys.Fs } {
     let path = profile_path(dir)?
+    snapshot(path)
+}
+
+priv fn snapshot(path: str) -> Option<Inbox> needs { std.sys.Fs } {
     let owner = inspect(path) ?? { return .None }
     let rows: Vec<Row> = []
     for i in 0..owner.inbox.len() {
@@ -29,7 +68,36 @@ pub fn inbox(dir: str) -> Option<Inbox> needs { std.sys.Fs } {
         let draft = owner.drafts[id - 1]
         rows.push(Row { id, revision: draft.history.len(), label: preview(draft.note.text) })
     }
-    .Some(Inbox { path, account: owner.account.clone(), rows })
+    .Some(Inbox { path: path.clone(), account: owner.account.clone(), rows, order: ordering(owner) })
+}
+
+// Keep selection by stable ID. A removed row has no automatic successor.
+// Automatic refresh never accepts an unseen revision of the selected draft.
+pub fn Inbox.refresh(mut list: Inbox, index: u64, automatic: bool = false) -> Option<u64> needs { std.sys.Fs } {
+    let fresh = snapshot(list.path)?
+    if fresh.account != list.account { return .None }
+    if index < list.len() {
+        let row = list.rows[index]
+        for i in 0..fresh.len() {
+            if fresh.rows[i].id != row.id { continue }
+            if automatic && fresh.rows[i] != row { return .None }
+            list = move fresh
+            return .Some(i)
+        }
+        if automatic { return .None }
+        list = move fresh
+        return .None
+    }
+    list = move fresh
+    .Some(0)
+}
+
+pub fn Inbox.change(list: Inbox, index: u64, action: InboxAction) -> bool needs { std.sys.Fs } {
+    if index >= list.len() { return false }
+    let row = list.rows[index]
+    let command = Command.Arrange { id: row.id, revision: row.revision, order: list.order, action }
+    let reply = transact(list.path, command, .Some(list.account.clone())) ?? { return false }
+    reply == .Arranged
 }
 
 pub fn Inbox.len(list: Inbox) -> u64 { list.rows.len() }

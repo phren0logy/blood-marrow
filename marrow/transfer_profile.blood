@@ -23,41 +23,35 @@ priv fn valid_bundle(bundle: Bundle, destination: str) -> bool {
     true
 }
 
-// The same snapshot gets the same request even in overlapping or reordered
-// bundles. Keep content out of the key so contradictory bytes are refused.
-priv fn snapshot_request(item: Selected) -> u64 {
-    let digest = std.hash.blake3("marrow-transfer-v1/${item.account}/${item.id}/${item.revision}")
-    let reader = std.bytes.Reader.new(digest)
-    reader.u64_le() ?? 0
-}
+// A source revision is independent of local submission IDs and editable text.
+@derive(Eq)
+priv struct Imported { account: str, source: u64, revision: u64, local: u64 }
 
 priv fn prior_import(owner: Owner, item: Selected) -> Option<u64> fails { Rejection } {
-    let request = snapshot_request(item)
-    for receipt in owner.receipts {
-        if receipt.request != request { continue }
-        if receipt.original.note != item.note { fail .ReusedRequest }
-        let .Capture(_) = receipt.original.version else { fail .ReusedRequest }
-        return .Some(receipt.id)
+    for entry in owner.imports {
+        if entry.account != item.account || entry.source != item.id || entry.revision != item.revision { continue }
+        let draft = owner.drafts[entry.local - 1]
+        let original = if draft.history.is_empty() { draft.note } else { draft.history[0] }
+        if original != item.note || !owner.inbox.contains(entry.local) { fail .ReusedRequest }
+        return .Some(entry.local)
     }
     .None
+}
+
+priv fn import_note(mut owner: Owner, item: Selected) -> Reply fails { Rejection } {
+    if prior_import(owner, item)? is .Some(id) { return .Saved(id) }
+    let id = create(mut owner, item.note)
+    owner.imports.push(Imported { account: item.account.clone(), source: item.id, revision: item.revision, local: id })
+    owner.inbox.push(id)
+    .Saved(id)
 }
 
 priv fn append_snapshots(mut db: bsqlite.Database, mut owner: Owner, bundle: Bundle) -> Vec<u64>
     needs { std.sys.Fs } fails { bsqlite.Error, Rejection } {
     let ids: Vec<u64> = []
-    let stash = owner.stash.clone()
     for item in bundle.notes {
-        if prior_import(owner, item)? is .Some(id) {
-            ids.push(id)
-            continue
-        }
-        let _ = record(mut db, mut owner, .Edit { base: .Capture(owner.generation), note: item.note.clone() })?
-        let submit = Command.Submit { request: snapshot_request(item), displayed: capture(owner) }
-        let .Saved(id) = record(mut db, mut owner, submit)? else { fail .Stale }
+        let .Saved(id) = record(mut db, mut owner, .Import(item.clone()))? else { fail .Stale }
         ids.push(id)
-    }
-    if owner.stash != stash {
-        let _ = record(mut db, mut owner, .Edit { base: .Capture(owner.generation), note: stash })?
     }
     let _ = db.exec("COMMIT")?
     ids

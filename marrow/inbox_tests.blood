@@ -1,5 +1,42 @@
 namespace marrow
 
+test "Inbox order survives restart and stale rows cannot move or remove another draft" {
+    provide { std.sys.MemFs, std.sys.Random.Fixed } {
+        let path = "/profile/marrow-lab.db"
+        fixture_profile(path)?
+        for i in 0..3 {
+            let _ = transact(path, .Edit { base: .Capture(i*2), note: plain("row $i") })?
+            let _ = transact(path, .Submit { request: i, displayed: Buffer { version: .Capture(i*2+1), note: plain("row $i") } })?
+        }
+        let .Some(list) = inbox("/profile") else { assert false; return }
+        assert !list.change(0, .Up) && !list.change(2, .Down) && !list.change(3, .Remove)
+        assert list.change(1, .Up)
+        assert inspect(path)?.inbox == [1, 3, 2]
+        assert !list.change(1, .Remove)
+        assert list.refresh(1) == .Some(0)
+        assert list.row(0) == .Some((2, "row 1"))
+        assert list.change(0, .Down)
+        assert list.refresh(0) == .Some(1)
+        let .Some(s) = list.open(1) else { assert false; return }
+        assert s.sync("changed", .Escape) == .Hidden
+        let before = inspect(path)?
+        assert list.refresh(1, true).is_none()
+        assert list.row(1) == .Some((2, "row 1"))
+        assert !list.change(1, .Remove) && !list.change(1, .Up)
+        assert inspect(path)? == before
+        assert list.refresh(1) == .Some(1)
+        assert list.change(1, .Remove)
+        assert list.refresh(1, true).is_none()
+        assert list.open(1).is_none() && list.refresh(1).is_none()
+        assert list.len() == 2 && list.row(1) == .Some((1, "row 0"))
+        let original = Buffer { version: .Capture(3), note: plain("row 1") }
+        assert transact(path, .Submit { request: 1, displayed: original })? == .Saved(2)
+        let after = inspect(path)?
+        assert after.inbox == [1, 3] && after.drafts == before.drafts && after.receipts == before.receipts
+        assert saved_buffer(after, 2).is_none()
+    }
+}
+
 test "Inbox opens by displayed identity across a newer submission and preserves pad and stash" {
     provide { std.sys.MemFs, std.sys.Random.Fixed } {
         let path = "/profile/marrow-lab.db"
@@ -43,6 +80,10 @@ test "Inbox rejects concurrent updates and profile replacement without losing vi
         assert a.sync("winner", .Escape) == .Hidden
         assert b.sync("later", .Flush) == .Failed
         assert b.sync("later", .Retry) == .Failed && b.text() == "later"
+        assert b.rescue() && !b.rescue()
+        let rescued = inspect(path)?
+        assert active_pad(rescued) == .Some(Buffer { version: .Pad { id: 2, revision: 1 }, note: plain("later") })
+        assert rescued.inbox == [1] && rescued.drafts[0].note == plain("winner")
         let .Some(now) = inbox("/profile") else { assert false; return }
         {
             let db = bsqlite.Database.open_rw(path)?

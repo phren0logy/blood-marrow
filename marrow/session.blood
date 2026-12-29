@@ -46,6 +46,27 @@ pub fn Session.keep_later(mut s: Session, text: str) -> Outcome needs { std.sys.
 
 pub fn Session.text(s: Session) -> str { s.state.visible.text.clone() }
 
+// A losing Inbox editor can put its version in a fresh Scratchpad without
+// overwriting the winner or an existing pad. Never infer a conflict from
+// a storage error alone. Recheck under the same lease as both writes.
+pub fn Session.rescue(s: Session) -> bool needs { std.sys.Fs } {
+    if !s.state.failed { return false }
+    let .Some(.Edit { base, note }) = s.state.pending else { return false }
+    let .Inbox { id, .. } = base else { return false }
+    let db = bsqlite.Database.open_rw(s.path) ?? { return false }
+    defer bsqlite.Database.close(move db)
+    let _ = db.exec("BEGIN IMMEDIATE") ?? { return false }
+    let owner = recover(mut db) ?? { return false }
+    if owner.account != s.account || owner.active.is_some() { return false }
+    let current = saved_buffer(owner, id) ?? { return false }
+    if current.version == base || current.note == note { return false }
+    let opened = record(mut db, mut owner, .OpenPad) ?? { return false }
+    let .Ready(version) = opened else { return false }
+    let _ = record(mut db, mut owner, .Edit { base: version, note: note.clone() }) ?? { return false }
+    let _ = db.exec("COMMIT") ?? { return false }
+    true
+}
+
 // A hidden capture may have been edited or submitted by another process.
 pub fn Session.reopen(mut s: Session) -> bool needs { std.sys.Fs } {
     if !s.state.closed || !(s.state.intent is .Some(.Hide)) ||

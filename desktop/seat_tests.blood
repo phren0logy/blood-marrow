@@ -103,7 +103,44 @@ test "picker burst keeps the draft untagged until explicit IME reselection" {
 }
 
 @derive(Copy)
-priv enum Trial { Cold, Picker, Replacements, Resident, Composition, PickerComposition, Inbox, Unavailable, Burst, Conflict, Loss, ActiveDetach, Resume, Delayed }
+priv enum Trial { Cold, Picker, Replacements, Resident, Launcher, Composition, PickerComposition, Inbox, Unavailable, Burst, Conflict, Loss, ActiveDetach, Resume, Delayed }
+
+@target(os: "linux")
+@tag("desktop")
+@timeout(ms: 120000)
+test "private launcher shortcut reveals the same hidden capture and saves once" {
+    provide { std.sys.Host } { assert exercise_seat(.Launcher)? }
+}
+
+priv fn shortcut_trial(dir: str, display: str, ipc: str, cli: str) -> bool
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { std.sys.IoError, std.sys.Nonzero } {
+    let profile = "$dir/shortcut"
+    let _ = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "init"]))?
+    for i in 0..2 {
+        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-M", "logo", "-M", "shift", "-k", "F12", "-m", "shift", "-m", "logo"]))?
+        if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
+        let keys: Vec<str> = if i == 0 { ["pond", "-k", "Escape"] }
+            else { [" Δ", "-M", "ctrl", "-k", "Return", "-m", "ctrl"] }
+        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, move keys))?
+        let gone = false
+        for _ in 0..150 {
+            let tree = std.sys.Process.run(isolated("/usr/bin/swaymsg", dir, display, ["-s", "$dir/$ipc", "-r", "-t", "get_tree"]))?
+            if !tree.stdout.contains("io.github.phren0logy.marrowlab") { gone = true; break }
+            std.sys.Clock.sleep(std.time.millis(20))
+        }
+        if !gone { return false }
+        if i == 0 {
+            let .Some(saved) = marrow.open_session(profile, false) else { return false }
+            if saved.text() != "pond" { return false }
+            if std.sys.Fs.try_lock_path("$profile/resident")? is .Some(lock) {
+                std.sys.Fs.Lock.release(move lock)
+                return false
+            }
+        }
+    }
+    let .Some(list) = marrow.inbox(profile) else { return false }
+    list.len() == 1 && list.row(0) == .Some((1, "pond Δ"))
+}
 
 priv fn resident_trial(dir: str, display: str, ipc: str, binary: str, cli: str) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio }
@@ -181,7 +218,18 @@ priv fn exercise_seat(trial: Trial) -> bool
             build.stderr = .Inherit
             let _ = std.sys.Process.run(build)?
         }
-        std.sys.write_text(config, "xwayland disable\nfocus_follows_mouse no\nfor_window [app_id=\"io.github.phren0logy.marrowlab\"] floating enable\n")?
+        let settings = "xwayland disable\nfocus_follows_mouse no\nfor_window [app_id=\"io.github.phren0logy.marrowlab\"] floating enable\n"
+        if trial is .Launcher {
+            for c in "$dir$binary".chars() {
+                if c > 127 || !(std.text.is_ascii_alpha(c.to_u8()) || (c >= 48 && c <= 57) || c == 47 || c == 45 || c == 46 || c == 95) { return false }
+            }
+            let build = std.sys.command("blood")
+            build.args = ["--db", temp.join("build-store")?, "build", "--dev", "desktop.launcher.main", "-o", temp.join("launch")?]
+            build.stderr = .Inherit
+            let _ = std.sys.Process.run(build)?
+            settings.push("bindsym --no-repeat Mod4+Shift+F12 exec $dir/launch --profile $dir/shortcut --editor $binary\n")
+        }
+        std.sys.write_text(config, settings)?
         let keep = trace
         defer {
             if keep { retain_trace(dir) ?? { std.sys.Stdio.eprintln("could not retain private seat trace") } }
@@ -239,6 +287,7 @@ priv fn exercise_seat(trial: Trial) -> bool
         let seat = launch_child(isolated("/usr/bin/wtype", dir, display, ["-s", "240000"]))?
         defer std.sys.IoChild.abort(move seat)
         if trial is .Inbox { return inbox_trial(dir, display, ipc, binary, cli)? }
+        if trial is .Launcher { return shortcut_trial(dir, display, ipc, cli)? }
         if trial is .Resume || trial is .Delayed {
             let mode: PickerTrace = if trial is .Resume { .Resume } else { .Delayed }
             let ok = test_picker(dir, display, ipc, binary, cli, mode)?

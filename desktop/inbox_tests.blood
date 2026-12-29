@@ -47,6 +47,27 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str) -> 
     }
     let .Some(restored) = marrow.open_session(profile, false) else { return false }
     if restored.text() != "later" { return false }
+    // While the list is open, add a newer row. Refresh must retain #7.
+    // Move it below #6, cancel one removal, then remove #5 and reopen.
+    {
+        let browser = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--inbox"]))?
+        defer std.sys.IoChild.abort(move browser)
+        if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
+        let .Some(other) = marrow.open_session(profile, true) else { return false }
+        if !(other.sync("new pad", .Submit) is .Saved { id: 8, .. }) { return false }
+        std.sys.Clock.sleep(std.time.millis(1500))
+        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [
+            "-M", "shift", "-k", "Down", "-m", "shift", "d", "-k", "Escape",
+            "-k", "Down", "dy", "-k", "Escape",
+        ]))?
+        if browser.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+        let .Some(changed) = marrow.inbox(profile) else { return false }
+        let order: Vec<u64> = [8, 6, 7, 4, 3, 2, 1]
+        if changed.len() != order.len() { return false }
+        for i in 0..order.len() {
+            if !(changed.row(i) is .Some((id, _)) && id == order[i]) { return false }
+        }
+    }
     // Use a second window on the same isolated seat. Exercise the actual
     // mapped keys and read back the stash after a fresh reopen.
     let capture = launch_child(isolated(binary, dir, display, ["--profile", profile.clone()]))?

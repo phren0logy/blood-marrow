@@ -28,12 +28,15 @@ priv struct Buffer {
 @derive(Eq, std.Json)
 priv enum Command {
     OpenPad,
+    Import(Selected),
+    Arrange { id: u64, revision: u64, order: u64, action: InboxAction },
     Edit { base: Version, note: Note },
     Submit { request: u64, displayed: Buffer },
 }
 
 @derive(Copy, Eq, std.Json)
 priv enum Reply {
+    Arranged,
     Ready { version: Version },
     Saved { id: u64 },
 }
@@ -63,7 +66,9 @@ priv struct Owner {
     // IDs are one-based positions. Promotion only changes membership.
     drafts: Vec<Draft> = [],
     inbox: Vec<u64> = [],
+    arrangements: u64 = 0,
     receipts: Vec<Receipt> = [],
+    imports: Vec<Imported> = [],
 }
 
 priv fn capture(owner: Owner) -> Buffer {
@@ -157,6 +162,8 @@ priv fn submit(mut owner: Owner, request: u64, displayed: Buffer) -> Reply fails
 
 priv fn apply(mut owner: Owner, command: Command) -> Reply fails { Rejection } {
     match command {
+        .Import(item) => import_note(mut owner, item)?,
+        .Arrange { id, revision, order, action } => arrange(mut owner, id, revision, order, action)?,
         .OpenPad => {
             if owner.active.is_none() {
                 let id = create(mut owner, plain(""))
@@ -173,9 +180,12 @@ priv fn apply(mut owner: Owner, command: Command) -> Reply fails { Rejection } {
 // Return a reply for an idempotent command without adding a journal entry.
 priv fn transition(mut owner: Owner, command: Command) -> (Reply, bool) fails { Rejection } {
     let count = owner.receipts.len()
+    let imported = owner.imports.len()
     let had_pad = owner.active.is_some()
     let reply = apply(mut owner, command)?
     let changed = match command {
+        .Import(_) => imported != owner.imports.len(),
+        .Arrange { .. } => true,
         .OpenPad => !had_pad,
         .Edit { .. } => true,
         .Submit { .. } => count != owner.receipts.len(),
