@@ -23,7 +23,8 @@ cat "$lab/edit.json"
 
 The review contains the account, draft ID and revision, destination,
 complete `source`, `before`, `after` and complete `markdown` result. Keep
-it private. Check the passage, the result and every relative link. After
+it private. Approve `retain_previous_in_folder: true` only if the previous
+text may stay in this folder. Check the passage, result and every link. After
 explicit approval, send the unchanged review.
 
 ```sh
@@ -32,7 +33,7 @@ explicit approval, send the unchanged review.
 
 | Exit | Result | Action |
 | --- | --- | --- |
-| 0 | `updated` | Exact bytes were synced and read back. |
+| 0 | `updated` | Exact bytes were synced and read back. Keep the returned `previous` path private. |
 | 0 | `matching_bytes` | The file already holds the approved result. This does not show who wrote it. |
 | 2 | `no_selection`, `invalid_review`, `invalid_destination`, `invalid_utf8` | Correct the input. |
 | 3 | `not_draft` | Use the source editor. Marrow edits only one plain top-level `status: draft`. |
@@ -57,8 +58,8 @@ refused, so this command cannot delete a passage.
    in one step. No fallback exists when the filesystem lacks exchange.
 4. Inspect the displaced file. If it is not the approved source, exchange
    again to restore the outside edit. If anything else changed, keep both.
-5. Sync the folder, read the result back and check the displaced file once
-   more before removing it.
+5. Read back both files and sync the folder. Leave the displaced file
+   under the hidden sibling name so late writes remain reachable.
 
 The metadata check recognizes a deliberately small form and is not a YAML
 parser. It refuses quoted or commented status values, duplicate or unusual
@@ -90,9 +91,10 @@ without hostile parent replacement and a single naming owner.
 
 Open gaps:
 
-* An editor that opened the old file before the exchange can still write
-  to it after the final check. Those bytes are lost when Marrow removes
-  the displaced file. Close the proposal in other editors first.
+* Close other editors first. An open handle can still write to the retained
+  file after success. The CLI test recovers one such append. Marrow never
+  merges it. Each successful exchange costs another copy. Inspect these
+  files before cleanup, sharing or sync. Hidden names provide no privacy.
 * A reader can briefly see Marrow's text before a late outside edit is
   restored. A sync service could copy that moment.
 * Permission bits are retained. Owner, ACLs, extended attributes and

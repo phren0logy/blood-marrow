@@ -47,22 +47,16 @@ IDs from one source for one other account. Each encoded note must fit
 review, history, unselected drafts, pad, stash or receipts are added.
 
 Each new source revision appends a separate draft. Under one writer lease
-the [recorder](../marrow/store.blood) submits each missing snapshot and
-restores any existing stash before commit. Capture generation advances
-twice per new note and once more when restoring a nondefault stash.
-Reopen a stale capture editor before continuing. Replays compare the
-original receipt and preserve subsequent edits. The local request is
-the first eight BLAKE3 bytes, little endian, of
-`marrow-transfer-v1/ACCOUNT/ID/REVISION` with decimal numbers.
-This assumes unique source identities and no request collisions. Different
-content under a used request refuses the batch. An identical capture with
-a colliding request is indistinguishable from replay. Keep the reviewed
-packet for provenance. The journal has no separate origin map.
+the [recorder](../marrow/store.blood) journals each missing snapshot by
+source account, ID and revision. Capture generation, stash, pad and
+submission receipts stay intact. Replay compares the original imported
+note and preserves subsequent local edits. Different content under the
+same identity or removal from the Inbox refuses the batch. Keep the
+reviewed packet for provenance. Sender identity is assumed.
 
 Blood 0.0.26 [CLI examples](../cli/transfer_tests.blood) exercise two
 real temporary stores, stale reviews, changed files and replay after edits.
 [Memory filesystem examples](../marrow/transfer_tests.blood) include a
-two-item overlap, conflicting second receipt, preserved pad and stash,
+two-item overlap, conflicting second snapshot, preserved pad and stash,
 and a new revision. These are observed cases. Maximum workloads, concurrent
-path changes, collision resistance, power failure and desktop behavior
-remain unverified. The upstream Weftbook comparison was unavailable offline.
+path changes, power failure and desktop behavior remain unverified.

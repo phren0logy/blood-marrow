@@ -273,8 +273,10 @@ buffer remains selectable for copying and the save can be retried.
 
 Keyboard enter marks readiness. A key sent before enter may never reach
 the client. Composition stays separate from the draft and blocks editor
-shortcuts until cancellation or commit. The candidate anchor is the
-field origin. Caret tracking and candidate-window placement remain open.
+shortcuts until cancellation or commit. [Caret layout](desktop/caret.blood)
+tracks wrapped text and composition. Actual candidate placement remains
+unverified. The [private launcher](docs/private-launcher.md) owns the pipe
+for a disposable seat.
 
 ## Selected-note exercise
 
@@ -334,8 +336,8 @@ general peer identity, import mapping or automatic conflict merge exists.
 
 ## Reopening saved drafts
 
-The isolated `--inbox` mode opens a single snapshot in reverse submission
-order. Rows carry the original ID, displayed revision and a short preview.
+The isolated `--inbox` mode opens the saved order with new entries first.
+Rows carry the original ID, displayed revision and a short preview.
 Moving between rows never writes to the store. Enter rereads the account,
 membership and revision before opening an editor. New arrivals cannot
 shift the selected ID. A stale selection stays in the list with a message.
@@ -345,7 +347,14 @@ the editor. Both surfaces use one window. The editor reuses the same
 revision checks, history and failure handling as capture. Reading a saved
 buffer has one implementation shared by CLI readback, retry and reopening.
 Closing a saved draft never submits it again or opens a tag picker.
-The list has no live refresh, deletion, reordering or conflict resolution.
+The list refreshes on focus and once per second while focused. Pending
+removal and stale state suspend polling. R reloads. Shift+Up or Shift+Down
+moves a row. D then Y removes it from the list. Escape cancels. Removal
+preserves history and receipts and never reuses an ID. Ctrl+Shift+S can
+rescue a conflicting saved edit into an unused Scratchpad. The winning
+draft stays intact. [Imports](docs/transfer.md) preserve capture state.
+An [existing proposal edit](docs/proposal-edits.md) retains the old file.
+Use fresh disposable profiles for the changed journal.
 
 ## Saved view and picker
 

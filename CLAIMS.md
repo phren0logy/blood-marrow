@@ -5,6 +5,34 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Integrated disposable profiles · observed and sampled
+
+Linux x86-64, Blood 0.0.26, source af52b94. Assume stable private paths,
+cooperating writers, invented data and fresh profiles. These additions
+have no bounded protocol proof yet.
+
+* [Storage exhaustion](marrow/exhaustion_tests.blood) exercises SQLite
+  under SimFs quotas with seeds 17 and 23. Failed saves preserve the
+  capture and replay yields one row. No physical power cut was tested.
+* [Inbox](desktop/inbox_tests.blood) checks selection by ID through a new
+  arrival, reorder and confirmed removal. [Conflict rescue](marrow/session.blood)
+  needs a free pad. No measured polling cost or real rescue chord trial.
+  [Caret](desktop/caret.blood) tests cover layout, not a candidate popup.
+* [Private launcher](desktop/seat_tests.blood) uses a real isolated Sway
+  shortcut, hides and reveals the editor and saves one `pond Δ` draft.
+  [Process checks](desktop/launcher_tests.blood) use a fake resident for
+  competing launches. Controller death can leave a visible child.
+* [Profile transfer](marrow/transfer_tests.blood) preserves capture state
+  and checks original identity on replay. At 965c359 one local Circulation
+  release matched 521 bytes, SHA-256
+  `e4516b3e56010b4b753890e5269e6ac3adc8d17779c21dae795f2da28e1d9972`.
+  Preview succeeded with unchanged target status. No import of that packet.
+* [Proposal exchange](docs/proposal-edits.md) retains the old inode.
+  [CLI regression](marrow/proposal_edit_cli_tests.blood) recovered an
+  append through a handle opened before replacement. One sample stopped
+  25 of 40 processes and found the replacement in 24 rounds before retry.
+  This cannot guarantee recovery for arbitrary simultaneous writers.
+
 ## Editor shortcuts during recovery · observed
 
 When a save fails, the editor must keep the visible text and stop
@@ -951,7 +979,12 @@ assignment check produced the expected assertion and recorded both
 responses, the draft and tag IDs, café/Δ at revision 5 and input events.
 With the forced failure removed, 100 replacements and both stale retry
 cases passed locally. Tracing can change scheduling. The Strix mismatch
-remains unexplained and desktop rollout stays on hold.
+has no recorded assignment. Fibril 0344fae reports a separate 90baa57
+replay with ten event groupings, one correct attachment, two afé/Δ
+attachments and seven without attachment. Mounting the field before the
+next event changed in 9701c9f. This suggests a cause but cannot establish
+what happened on Strix. Keyboard loss without leave is a separate
+[host issue](https://github.com/anomalyco/blood/issues/11641).
 
 ### Strix follow-up and optional picker trace · sampled
 

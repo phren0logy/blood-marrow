@@ -76,6 +76,11 @@ See the [CLI tests](marrow/main_tests.blood) and
 
 ## Optional workflows
 
+* [Edit one passage in a draft proposal](docs/proposal-edits.md). Keep
+  the previous file private for recovery.
+* [Preview selected Inbox snapshots](docs/transfer.md) between disposable profiles.
+* [Try the private launcher](docs/private-launcher.md) on an isolated seat.
+
 * [Review a Markdown proposal](docs/weftbook.md#review-and-publish-a-new-file)
   before any publication. Use one naming owner per destination folder.
   [Exit 4](docs/weftbook.md#cli-outcomes) can mean the file is already visible.

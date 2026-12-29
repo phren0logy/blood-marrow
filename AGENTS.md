@@ -141,7 +141,7 @@ Keep the local draft and outside edits on conflict. Require fresh review.
 Only the user promotes a proposal in the source editor. Fibril keeps drafts,
 `Proposals/` paths, ambiguous proposals and conflicts out of current evidence.
 A link, tag or search result confers neither approval nor access.
-These are design requirements. Marrow currently publishes new files only.
+Marrow publishes new files and replaces one reviewed passage in a draft.
 See [tested bounds](CLAIMS.md) before claiming editor or recovery support.
 Use the pinned Blood workflow above. Keep shared decisions in typed Blood
 operations and test refusal, unchanged state and disclosure boundaries

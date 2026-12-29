@@ -103,6 +103,10 @@ check the destination or receipt before retrying. Hold uncertain work
 when retry could duplicate it. Recheck the base and scope on return.
 A returned edit remains a proposal. Use one replication owner per folder.
 
+[Existing draft edits](proposal-edits.md) require a separate review and
+retain the previous file in the same private folder. [Profile transfers](transfer.md)
+require review at both ends and cannot authenticate the sender.
+
 The [transfer lab](trials.md#selected-note-transfer-lab) exports only a
 fixed invented pair. Its receive check discards local stores. Circulation
 owns release and acceptance. The editor, power and seat workflows use
