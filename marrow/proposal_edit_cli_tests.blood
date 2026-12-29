@@ -1,0 +1,130 @@
+namespace marrow
+
+// Start the built CLI, send one complete input and close stdin.
+priv fn start_edit(binary: str, profile: str, verb: str, dest: str, input: str) -> std.sys.IoChild
+    needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command(binary)
+    cmd.args = ["--profile", profile.clone(), verb.clone(), "1", dest.clone()]
+    cmd.timeout_ns = 10000000000
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+    {
+        errdefer std.sys.IoChild.abort(move child)
+        child.write_all(std.bytes.of_str(input))?
+    }
+    child.close_stdin()
+    child
+}
+
+priv fn cli_edit(binary: str, profile: str, verb: str, dest: str, input: str) -> (std.sys.Exit, str, str)
+    needs { std.sys.Process } fails { std.sys.IoError } {
+    let output = std.sys.IoChild.close(move start_edit(binary, profile, verb, dest, input)?)?
+    (output.status, output.stdout.clone(), output.stderr.clone())
+}
+
+@target(os: "linux")
+@timeout(ms: 120000)
+test "the built CLI edits a real proposal, refuses unsafe files and survives races and kills" {
+    provide { std.sys.Host } {
+        // A physical parent keeps a symlinked TMPDIR from failing the path check.
+        let dir = std.r#test.TempDir.new_in("/tmp", "marrow-edit")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let binary = dir.join("blood-marrow")?
+        let build = std.sys.command("blood")
+        build.args = ["--db", dir.join("build-store")?, "build", "--dev", "cli.main", "-o", binary.clone()]
+        build.stderr = .Inherit
+        build.timeout_ns = 90000000000
+        let _ = std.sys.Process.run(build)?
+        let first = dir.join("first")?
+        let second = dir.join("second")?
+        for profile in [first.clone(), second.clone()] {
+            std.sys.Fs.make_dir_all(profile)?
+            seed_transfer(std.path.join(profile, "marrow-lab.db"))?
+        }
+        let _ = transact(std.path.join(second, "marrow-lab.db"), .Edit { base: .Inbox { id: 1, revision: 0 }, note: plain("mist") })?
+        let owner = inspect(std.path.join(first, "marrow-lab.db"))?
+        let vault = dir.join("vault")?
+        std.sys.Fs.make_dir_all(vault)?
+        let dest = std.path.join(vault, "Pond.md")
+        let other = std.path.join(vault, "Lake.md")
+        {
+            let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(dest), .CreateNew, 416)?
+            defer std.sys.Fs.close_quiet(move fd)
+            std.sys.Fs.write_all(fd, std.bytes.of_str(DRAFT))?
+        }
+        let mode = std.sys.Fs.lstat(dest)?.mode
+        assert mode & 511 == 416
+        let (previewed, review, quiet) = cli_edit(binary, first, "preview-edit", dest, "Reeds grow.")?
+        assert previewed == .Code(0) && quiet == "" && std.sys.Fs.read_text(dest)? == DRAFT
+
+        // Shared and linked names are refused without touching either file.
+        std.sys.Fs.link_os(std.path.OsPath.from_str(dest), std.path.OsPath.from_str(other))?
+        let (shared, _, why) = cli_edit(binary, first, "publish-edit", dest, review)?
+        assert shared == .Code(3) && why.contains("linked") && std.sys.Fs.read_text(other)? == DRAFT
+        std.sys.Fs.remove(dest)?
+        std.sys.Fs.symlink("Lake.md", dest)?
+        for (verb, input) in [("preview-edit", "Reeds grow."), ("publish-edit", review.clone())] {
+            let (linked, out, _) = cli_edit(binary, first, verb, dest, input)?
+            assert linked == .Code(3) && out == ""
+            assert std.sys.Fs.lstat(dest)?.kind == .Symlink && std.sys.Fs.read_text(other)? == DRAFT
+        }
+        std.sys.Fs.rename(other, dest)?
+
+        let (updated, out, _) = cli_edit(binary, first, "publish-edit", dest, review)?
+        assert updated == .Code(0) && out == "{\"result\":\"updated\"}\n"
+        assert std.sys.Fs.read_text(dest)? == EDITED && std.sys.Fs.lstat(dest)?.mode == mode
+        assert std.sys.Fs.list(vault)?.len() == 1
+        let (again, retry, _) = cli_edit(binary, first, "publish-edit", dest, review)?
+        assert again == .Code(0) && retry == "{\"result\":\"matching_bytes\"}\n"
+
+        // Two profiles race from the same reviewed source.
+        let competing = EDITED.replace("pond  \n", "mist  \n")
+        for round in 0..20 {
+            let folder = std.path.join(vault, "race-$round")
+            std.sys.Fs.make_dir_all(folder)?
+            let target = std.path.join(folder, "Pond.md")
+            std.sys.write_text(target, DRAFT)?
+            let (_, one, _) = cli_edit(binary, first, "preview-edit", target, "Reeds grow.")?
+            let (_, two, _) = cli_edit(binary, second, "preview-edit", target, "Reeds grow.")?
+            let a = start_edit(binary, first, "publish-edit", target, one)?
+            let b = {
+                errdefer std.sys.IoChild.abort(move a)
+                start_edit(binary, second, "publish-edit", target, two)?
+            }
+            let left = {
+                errdefer std.sys.IoChild.abort(move b)
+                std.sys.IoChild.close(move a)?
+            }
+            let right = std.sys.IoChild.close(move b)?
+            let text = std.sys.Fs.read_text(target)?
+            assert text == EDITED || text == competing
+            assert left.status != .Code(0) || text == EDITED
+            assert right.status != .Code(0) || text == competing
+        }
+
+        // Kill at sampled delays. The name always holds one complete version.
+        let interrupted: u64 = 0
+        let replaced: u64 = 0
+        for round in 0..40 {
+            let folder = std.path.join(vault, "kill-$round")
+            std.sys.Fs.make_dir_all(folder)?
+            let target = std.path.join(folder, "Pond.md")
+            std.sys.write_text(target, DRAFT)?
+            let (_, approved, _) = cli_edit(binary, first, "preview-edit", target, "Reeds grow.")?
+            {
+                let child = start_edit(binary, first, "publish-edit", target, approved)?
+                defer std.sys.IoChild.abort(move child)
+                let early = child.wait_within(60000 * round)?
+                if early.is_none() { std.sys.Process.kill(child.pid().to_u64(), std.sys.SIGKILL) ?? () }
+                if early.is_none() && child.wait_within(5000000000)? == .Some(.Signal(9)) { interrupted += 1 }
+            }
+            let text = std.sys.Fs.read_text(target)?
+            assert text == DRAFT || text == EDITED
+            if text == EDITED { replaced += 1 }
+            let (recovered, _, _) = cli_edit(binary, first, "publish-edit", target, approved)?
+            assert recovered == .Code(0) && std.sys.Fs.read_text(target)? == EDITED
+        }
+        std.sys.Stdio.eprintln("killed $interrupted of 40, replaced before exit $replaced")
+        assert interrupted > 0
+        assert inspect(std.path.join(first, "marrow-lab.db"))? == owner
+    }
+}

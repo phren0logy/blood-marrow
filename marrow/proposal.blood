@@ -80,19 +80,23 @@ priv fn stage_markdown(destination: str, markdown: str) -> std.path.OsPath needs
     temp
 }
 
+// List only the selected directory. Report names differing by ASCII case.
+priv fn case_conflict(destination: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    let parent = std.path.parent(destination) ?? { return false }
+    let name = std.path.file_name(destination) ?? { return false }
+    let folded = std.text.ascii_lower_str(name)
+    for entry in std.sys.Fs.list(parent)? {
+        if entry.name != name && std.text.ascii_lower_str(entry.name) == folded { return true }
+    }
+    false
+}
+
 // Ordinary AtomicFile.commit would replace a destination created during
 // review. Publish by linking the complete sibling instead, never by rename.
 priv fn publish_new(destination: str, markdown: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let parent = std.path.parent(destination) ?? { return report(2, "invalid_destination", "Choose a parent directory.") }
-    // Check names only in the selected directory. The exclusive link
-    // below still arbitrates concurrent writers of the exact same name.
-    let name = destination[parent.len()+1..].clone()
-    let folded = std.text.ascii_lower_str(name)
-    for entry in std.sys.Fs.list(parent)? {
-        if entry.name != name && std.text.ascii_lower_str(entry.name) == folded {
-            return report(3, "occupied", "A name differs only by case. Review the folder and choose a distinct name.")
-        }
-    }
+    // The exclusive link below still arbitrates writers of the exact same name.
+    if case_conflict(destination)? { return report(3, "occupied", "A name differs only by case. Review the folder and choose a distinct name.") }
     if std.sys.Fs.exists(destination)? { return verify_proposal(destination, markdown, false)? }
     let temp = stage_markdown(destination, markdown)?
     std.sys.Fs.link_os(temp, std.path.OsPath.from_str(destination)) catch {
