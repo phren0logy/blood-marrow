@@ -100,9 +100,35 @@ With a catalogue session open, it removes the last assignment and resolves
 the unused tag by name before reattaching it. A fork registers the same
 local ID with its own account and starts without shared tags.
 
+## Review a Markdown proposal
+
+With the disposable profile above, choose an existing trusted directory
+named `Proposals` and a fresh filename. Keep the local JSON preview private.
+Read it before running the separate publish command.
+
+```sh
+mkdir -p .marrow-lab/Proposals
+dest="$PWD/.marrow-lab/Proposals/Swifts.md"
+blood run cli.main -- --profile "$profile" preview 1 "$dest" > "$profile/review.json"
+cat "$profile/review.json"
+```
+
+After reviewing the destination and full Markdown, approve those bytes.
+
+```sh
+blood run cli.main -- --profile "$profile" publish 1 "$dest" < "$profile/review.json"
+```
+
+Only the draft marker and exact saved text go into the new file.
+Any change to the preview, profile identity, draft revision or target
+requires fresh review. Existing files are never replaced. If interrupted,
+inspect the destination for a partial file. This grants no search access.
+
 ## Selected-note transfer lab
 
-This optional fixture accepts one fixed, invented example for Circulation.
+This optional fixture selects invented Inbox IDs 1 and 3 for Circulation.
+It emits one ordered JSON array without a trailing newline. Draft 2,
+the active pad and capture stash stay private.
 Each command creates a fresh temporary native store. The file path is
 the payload only. Use a new file in a disposable directory.
 
@@ -113,8 +139,9 @@ blood build cli.transfer.main -o .marrow-lab/marrow-transfer
 .marrow-lab/marrow-transfer receive "$PWD/.marrow-lab/selected.json"
 ```
 
-Export refuses an existing file. Receive reads the file twice with a
-local edit between reads, then checks that a competing edit requires
+Export refuses an existing file. Receive maps the pair to fresh local
+IDs 1 and 2. It reads the file twice with a local edit between reads,
+then checks that a competing edit requires
 review. Neither command opens a network connection or accepts an app
 profile. The payload remains in the disposable directory.
 

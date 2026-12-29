@@ -279,7 +279,7 @@ field origin. Caret tracking and candidate-window placement remain open.
 ## Selected-note exercise
 
 The [transfer fixture](marrow/transfer.blood) owns approval of a single
-invented note for one destination. Approval covers exact canonical bytes,
+ordered pair of invented notes for one destination. Approval covers exact canonical bytes,
 including the source account, saved ID, revision and current native note.
 On reopen a different revision invalidates approval even if the text was
 restored. Private drafts, unsaved capture, the active pad, history,
@@ -287,10 +287,32 @@ receipts and external references stay local.
 
 Circulation owns transport of the approved example. Marrow owns local
 conflicts. A fresh receiver uses the existing submission receipt for
-one reserved fixture request. Replay after a local edit leaves that edit
-in place. A stale competing edit cannot replace it. The fixed request
-only works for this one approved payload in disposable stores. No
+two reserved fixture requests. Replay after a local edit leaves that edit
+in place. A stale competing edit cannot replace it. The requests
+only work for this approved pair in disposable stores. No
 general peer identity, import mapping or automatic conflict merge exists.
+
+## Review and remaining acceptance work
+
+* **Saved selection.** Use the same Inbox lookup as reopening. Preview
+  binds the exact Markdown, profile, saved ID, revision and absolute
+  destination. Publishing rereads the owner under the writer lease after
+  stdin closes. Comparing the regenerated JSON avoids a second approval
+  parser or persisted grant. Create exclusively because atomic replacement
+  could erase an outside edit. Only the draft marker and exact body leave
+  Marrow. Fibril owns Review exclusion. Check the exported file there.
+* **Capture and editing.** Keep one Inbox row per submit across restart.
+  Existing private-seat tests cover focus, retry and IME. Next cover
+  line movement, selection and forward deletion on multiline Unicode.
+  Failed saves must leave copyable text and the prior saved revision.
+* **Recovery.** Keep local receipts distinct from delivery acknowledgements.
+  Existing interruption drills cover the journal. A partially written
+  proposal or interrupted two-note import still needs manual inspection.
+* **Tagging.** Keep live deployment on hold. Require a candidate-specific
+  check of immediate input after keyboard replacement, cancellation and
+  retry. Compare selected and stored IDs and path results, one draft and
+  restored focus. Resolve the earlier mismatch or demonstrate a safeguard
+  against truncated input before proposing release.
 
 ## Reopening saved drafts
 

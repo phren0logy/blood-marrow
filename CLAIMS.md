@@ -436,7 +436,29 @@ the API get at revision 5. The intended seat assertion failed. Desktop
 tree `0e3c687397e2060de202aed027c13313df8858e2` removes the forced
 failure. No new Strix run or production instrumentation.
 
-## Selected transfer lab · observed locally
+## Reviewed proposals and selected pair · observed locally
+
+Blood 0.0.26 on Linux x86-64, marrow tree
+`3e7cd05dd24d1ab779035608352b6196c2e07189`, CLI tree
+`f30d94bd7348c79aa3cbaaeb6e219c95a0abf659`. All 38 uncached
+headless tests, lint and both builds passed with the Clang 23.1.5 warning.
+
+The [proposal tests](marrow/proposal_tests.blood) require unchanged
+approval before creating a file. They reject a fork, a changed target,
+edited approval, traversal, a pad and restored text at a newer revision.
+One disposable CLI exercise published multiline Unicode with trailing
+spaces and refused repeat creation. Native tags and flags stayed local.
+Assume trusted stable parent directories. No claim of atomic file
+visibility, recovery from partial writes or power-loss durability.
+
+The [selected pair tests](marrow/transfer_tests.blood) require exact
+ordered bytes for IDs 1 and 3 under 384 bytes. Reordered, duplicate,
+private and stale selections fail. A local file round trip preserved
+two drafts, one edit and one prior version on replay, then refused a
+stale competing edit. The receiver assumes a fresh exclusive disposable
+profile. No batch atomicity, general import or transport claim.
+
+## Earlier single-note transfer lab · observed locally
 
 Only the exact reviewed Inbox version and destination may be exported.
 Replaying the same selection after a receiver edit must leave one draft
@@ -445,9 +467,9 @@ disposable stores. Linux x86-64, Blood 0.0.26, marrow tree
 `f56a28a4a82e7e9591b2e232b5cf7950832f8672`, CLI tree
 `3530f24170ad109e7ec9d67bef7c3ceac7f1fa17`.
 
-[Examples](marrow/transfer_tests.blood) rejected destination and revision
+[Examples](https://github.com/phren0logy/blood-marrow/blob/8bd5dc6/marrow/transfer_tests.blood) rejected destination and revision
 drift, private rows, invalid bytes, overwrite and a nonempty receiver with
-a competing capture. Two [fixture exports](cli/transfer.blood) matched
+a competing capture. Two [fixture exports](https://github.com/phren0logy/blood-marrow/blob/8bd5dc6/cli/transfer.blood) matched
 byte for byte at 145 bytes. Receive read the same file twice around an
 Inbox edit and rejected a stale update. All 35 uncached headless tests,
 lint and both builds passed with the Clang 23.1.5 warning. No network,

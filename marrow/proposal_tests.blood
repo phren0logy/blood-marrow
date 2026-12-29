@@ -1,0 +1,55 @@
+namespace marrow
+
+test "proposal review covers the account, revision and destination while sharing only Markdown" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let path = "/lab/source.db"
+        seed_transfer(path)?
+        let before = inspect(path)?
+        std.sys.Fs.make_dir_all("/notes/Proposals")?
+        let dest = "/notes/Proposals/pond.md"
+        let publish: Vec<str> = ["publish", "1", dest.clone()]
+        assert run(path, ["preview", "1", dest.clone()])? == 0
+        let review = std.sys.Stdio.Capture.stdout_text()?
+        let expected = r#"{"account":"00000000000000000000000000000001","id":1,"revision":0,"destination":"/notes/Proposals/pond.md","markdown":"---\nstatus: draft\n---\npond"}"#
+        assert review == "$expected\n"
+        assert !std.sys.Fs.exists(dest)?
+        initialize("/lab/fork.db", "00000000000000000000000000000002", .Some(path.clone()))?
+        std.sys.Stdio.Capture.feed_text(review)
+        assert run("/lab/fork.db", publish)? == 3
+        std.sys.Stdio.Capture.feed_text(review)
+        assert run(path, ["publish", "1", "/notes/Proposals/other.md"])? == 3
+        assert !std.sys.Fs.exists("/notes/Proposals/other.md")?
+        std.sys.Stdio.Capture.feed_text(review.replace("pond", "mist"))
+        assert run(path, publish)? == 3
+        assert !std.sys.Fs.exists(dest)?
+        std.sys.Stdio.Capture.feed_text(review)
+        assert run(path, publish)? == 0
+        assert std.sys.Fs.read_text(dest)? == "---\nstatus: draft\n---\npond"
+        std.sys.write_text(dest, "outside edit")?
+        std.sys.Stdio.Capture.feed_text(review)
+        assert run(path, publish)? == 3
+        assert std.sys.Fs.read_text(dest)? == "outside edit"
+        assert inspect(path)? == before
+    }
+}
+
+test "proposal refuses pad, path traversal and restored text at a later revision" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let path = "/lab/source.db"
+        seed_transfer(path)?
+        std.sys.Fs.make_dir_all("/notes/Proposals")?
+        let dest = "/notes/Proposals/swifts.md"
+        for bad in ["Proposals/a.md", "/notes/a.md", "/notes/../notes/Proposals/a.md", "/notes/Proposals/.md", "/notes/Proposals/a.txt", "/notes/Proposals/a\nb.md"] {
+            assert run(path, ["preview", "1", bad.clone()])? == 2
+        }
+        assert run(path, ["preview", "4", dest.clone()])? == 3
+        assert run(path, ["preview", "1", dest.clone()])? == 0
+        let approved = std.sys.Stdio.Capture.stdout_text()?
+        let original = inspect(path)?.drafts[0].note.clone()
+        let _ = transact(path, .Edit { base: .Inbox { id: 1, revision: 0 }, note: plain("different") })?
+        let _ = transact(path, .Edit { base: .Inbox { id: 1, revision: 1 }, note: original })?
+        std.sys.Stdio.Capture.feed_text(approved)
+        assert run(path, ["publish", "1", dest.clone()])? == 3
+        assert !std.sys.Fs.exists(dest)?
+    }
+}

@@ -1,0 +1,64 @@
+namespace marrow
+
+// The review stays local. Only markdown goes to the destination.
+@derive(std.Json)
+priv struct Proposal {
+    account: str,
+    id: u64,
+    revision: u64,
+    destination: str,
+    markdown: str,
+}
+
+priv fn proposal_path(path: str) -> bool needs { std.sys.Fs } {
+    if path.len() >= 4096 || !path.starts_with("/") || !path.ends_with(".md") || path.contains("\\") { return false }
+    for c in path.chars() { if c < 32 || c == 127 { return false } }
+    let parts = path[1..].clone().split("/")
+    if parts.len() < 2 || parts[parts.len() - 2] != "Proposals" || parts[parts.len() - 1].starts_with(".") { return false }
+    let parent = ""
+    for i in 0..parts.len()-1 {
+        let part = parts[i]
+        if part.is_empty() || part == "." || part == ".." { return false }
+        parent.push("/$part")
+        let info = std.sys.Fs.lstat(parent) ?? { return false }
+        if info.kind != .Dir { return false }
+    }
+    true
+}
+
+priv fn proposal(path: str, id: u64, destination: str, publish: bool) -> u8
+    needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, bsqlite.Error } {
+    // Read approval before taking the writer lease. Never wait for a user
+    // with the journal locked. Compare fresh canonical bytes, no parser.
+    let approved = if publish {
+        std.sys.Stdio.read_all_bytes(INPUT_LIMIT + 32768)?.to_str() ?? { return report(2, "invalid_review", "Use the exact local preview.") }
+    } else { "" }
+    if !proposal_path(destination) { return report(2, "invalid_destination", "Choose an absolute Markdown path under an existing Proposals directory.") }
+    let db = bsqlite.Database.open_rw(path)?
+    defer bsqlite.Database.close(move db)
+    if publish { let _ = db.exec("BEGIN IMMEDIATE")? }
+    let owner = recover(mut db)?
+    let .Some(buffer) = saved_buffer(owner, id) else { return report(3, "missing_draft", "Select a saved Inbox draft.") }
+    let .Inbox { revision, .. } = buffer.version else { return 3 }
+    if empty_submission(buffer.note.text) { return report(3, "empty", "Choose a nonempty saved draft.") }
+    let review = Proposal {
+        account: owner.account.clone(), id, revision, destination: destination.clone(),
+        markdown: "---\nstatus: draft\n---\n${buffer.note.text}",
+    }
+    let bytes = "${std.json.encode(review)}\n"
+    if !publish {
+        std.sys.Stdio.write_out(bytes)?
+        return 0
+    }
+    if approved != bytes { return report(3, "stale", "Review the current draft and destination again.") }
+    let fd = std.sys.Fs.open(destination, .CreateNew) catch {
+        std.sys.IoError { kind: .Exists, .. } => { return report(3, "occupied", "Keep the existing file and choose a new destination.") },
+        _ => ?
+    }
+    std.sys.Fs.write_all(fd, std.bytes.of_str(review.markdown)) ?? {
+        std.sys.Fs.close_quiet(move fd)
+        return report(4, "incomplete", "Check the partial proposal before retrying.")
+    }
+    std.sys.Fs.close(move fd) ?? { return report(4, "unknown", "Check the proposal file before retrying.") }
+    0
+}

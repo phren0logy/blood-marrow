@@ -14,7 +14,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } fails { std
         std.sys.Stdio.eprintln("Transfer refused or trial failed")
         return 1
     }
-    std.sys.Stdio.write_out(if args[0] == "export" { "exported 1 selected draft\n" }
-        else { "received 1 draft, replay unchanged, conflicting edit requires review\n" })?
+    std.sys.Stdio.write_out(if args[0] == "export" { "exported 2 selected drafts\n" }
+        else { "received 2 drafts, replay unchanged, conflicting edit requires review\n" })?
     0
 }
