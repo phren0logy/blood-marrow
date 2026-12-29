@@ -93,7 +93,7 @@ desktop experiment, recovery tests and integration boundaries. The
 
 ## Optional editor integration trial
 
-Build both CLIs first. The [Fibril contract](https://github.com/phren0logy/blood-fibril/blob/9701c9fe6481f1327f9c7f66870e31e673ff29de/docs/editor-api.md)
+Build both CLIs first. The [Fibril contract](https://github.com/phren0logy/blood-fibril/blob/67946b2bb3f8029300e82a5eb095cef5a09c15a0/docs/editor-api.md)
 is exercised separately from normal capture. With sibling checkouts, run
 
 ```sh
@@ -210,7 +210,7 @@ This mode needs no Fibril binaries.
 
 To include the [picker trial](desktop/tagging_tests.blood), build
 `cli.main` as `blood-fibril` and `desktop.main` as `fibril-picker` in
-the sibling Fibril checkout at `9701c9fe6481f1327f9c7f66870e31e673ff29de`.
+the sibling Fibril checkout at `67946b2bb3f8029300e82a5eb095cef5a09c15a0`.
 For the full suite, build the picker and run Marrow's tests with the
 optional Wayland text-input-v3 SDK described below.
 
@@ -228,15 +228,19 @@ cannot attach a tag. After cancelling or committing an IME composition,
 check the name and select it again. R reopens tagging and Escape closes the saved
 view. Normal capture works without either Fibril binary.
 
-After keyboard focus loss, resume with Ctrl+K and select again.
-For the eight focused keyboard replacement cases use
+After window or query field focus loss, resume with Ctrl+K and select again.
+For the idle keyboard recovery control and eight focused replacement cases use
 `-k "private replacement loss"`. Set `MARROW_REQUIRE_TRACE=1` with the
-[diagnostic build](https://github.com/phren0logy/blood-fibril/blob/9701c9fe6481f1327f9c7f66870e31e673ff29de/lab/README.md#picker-confirmation-probe)
+[diagnostic build](https://github.com/phren0logy/blood-fibril/blob/67946b2bb3f8029300e82a5eb095cef5a09c15a0/lab/README.md#picker-confirmation-probe)
 to require one matching confirmation per profile. Use invented data only.
 The fixture counts a first press before keyboard focus separately and
 requires cancellation, unchanged membership and a successful tagging
 retry. It repeats that case with a new profile, up to three attempts in
 total. An intact, focused confirmation must attach immediately.
+If every key edge including Escape preceded keyboard focus and Sway
+forwarded none, the test checks the original draft and empty membership
+before sending a fresh Escape. This recovery cannot count as focused
+delivery. Partial delivery never authorizes an extra Escape.
 Use `-k "private editor launches"` for the stale cases alone and
 `-k "private editor checks"` for the 100 unpaced replacements.
 The same shortened query can mean a dropped letter or an intentional

@@ -436,6 +436,36 @@ the API get at revision 5. The intended seat assertion failed. Desktop
 tree `0e3c687397e2060de202aed027c13313df8858e2` removes the forced
 failure. No new Strix run or production instrumentation.
 
+## Keyboard delivery and recovery · sampled locally, rollout on hold
+
+Desktop tree `e178fb772699536a6c807bb437478efee139a958`, Fibril
+`67946b2bb3f8029300e82a5eb095cef5a09c15a0`, Linux x86-64,
+Blood 0.0.26, private Sway, wtype and lavapipe. A missing reply alone
+never authorizes recovery. The [Strix regression](desktop/tagging_tests.blood)
+checks the preserved ActiveEmpty key edges through Escape release before
+keyboard enter, with no forwarded key. Missing edges, a forwarded release,
+reversed order, absent enter and a different expected burst were refused.
+The classifier assumes the isolated seat, wtype code order and Sway debug
+format. The initial five-second budget includes trace inspection.
+
+An idle replacement keyboard independently exercised recovery in both the
+ordinary and diagnostic builds. Each required a single unchanged coffee
+draft and no tag at revision 4 before a fresh Escape, explicit cancellation,
+tagging retry on the same draft, exact tag ID at revision 5 and Foot focus.
+Neither control counts as intact delivery. The complete Strix scheduling
+failure has not been reproduced locally on this revision.
+
+One six-test concurrent run on the ordinary build observed 47 focused
+immediate attachments, 44 inactive cancellations and nine inconclusive
+partial deliveries in 100 unpaced replacements. The nine cancelled
+safely and retried. No wrong assignment was observed. Eight separately
+focused cases passed after four additional partial deliveries. Both
+stale cases, missing-tool recovery and 20 paced plus 20 burst IME trials
+passed. The focused probe had three additional partial deliveries and
+matched all 12 confirmation rows including the idle control. These
+checks do not establish physical keyboard delivery, pointer behavior
+or the cause of the earlier Strix outer timeouts.
+
 ## Strix first run · delivery missed, two outer timeouts inconclusive
 
 Marrow `d6c1309`, Fibril `9701c9f`, Linux, Blood 0.0.26. The Strix
@@ -446,8 +476,8 @@ keyboard entered at .849977. No outgoing keyboard key event was recorded
 for the burst. The [initial reply read](desktop/tagging_tests.blood)
 reached its five-second limit with no reply. One unchanged coffee draft
 and empty tag membership at revision 4 establish no observed write.
-The trace establishes neither cancellation nor a picker hang. Without
-a reply, the fixture must fail even if focus later returns.
+The trace establishes neither cancellation nor a picker hang. That
+revision failed while awaiting a reply before checking delivery.
 
 Separately, the [outer test limits](desktop/seat_tests.blood) expired
 at 120 seconds for paced composition after six pre-reselection records

@@ -143,7 +143,7 @@ test "private replacement loss cancels before retry and binds the reviewed tag I
 }
 
 @derive(Copy, Eq, Show)
-priv enum Loss { None, DroppedC, ActiveEmpty, Suffix, Empty, Blur, BlurSuffix, Intact, IntentionalSuffix }
+priv enum Loss { None, DroppedC, ActiveEmpty, Suffix, Empty, Blur, BlurSuffix, Intact, IntentionalSuffix, Silent }
 
 priv struct HotplugTrace {
     account: str = "",
@@ -191,6 +191,61 @@ priv fn before_focus(log: str) -> bool {
     false
 }
 
+// Only the complete virtual burst, including Escape release, can explain
+// silence. A single forwarded edge (even a release) rules this path out.
+priv fn missed_burst(log: str, expected: str) -> bool {
+    let entered = false
+    let edges = ""
+    for line in std.text.lines(log) {
+        if line.contains("-> wl_keyboard#") {
+            if line.contains(".key(") || line.contains(".leave(") { return false }
+            if line.contains(".enter(") {
+                if entered || !line.ends_with("array[0])") { return false }
+                entered = true
+            }
+        }
+        if !line.contains("zwp_virtual_keyboard_v1#") || !line.contains(".key(") { continue }
+        if entered { return false }
+        let parts = line.split(".key(")
+        if parts.len() != 2 { return false }
+        edges.push(parts[1])
+    }
+    if !entered { return false }
+    // The separate recovery control attaches an idle keyboard.
+    if expected.is_empty() { return edges.is_empty() }
+    let wanted = ""
+    let escape: u64 = 1
+    let previous = ""
+    for code in expected.replace("+", "").trim().split(" ") {
+        wanted.push("0, $code, 1)0, $code, 0)")
+        if code != previous { escape += 1 }
+        previous = code.clone()
+    }
+    wanted.push("0, $escape, 1)0, $escape, 0)")
+    edges == wanted
+}
+
+test "Strix ActiveEmpty lost every edge before enter including Escape" {
+    let burst = r#"[01:58:42.699165] zwp_virtual_keyboard_v1#5.key(0, 1, 1)
+[01:58:42.701357] zwp_virtual_keyboard_v1#5.key(0, 1, 0)
+[01:58:42.703493] zwp_virtual_keyboard_v1#5.modifiers(0, 0, 0, 0)
+[01:58:42.703590] zwp_virtual_keyboard_v1#5.key(0, 2, 1)
+[01:58:42.705697] zwp_virtual_keyboard_v1#5.key(0, 2, 0)
+[01:58:42.708212] zwp_virtual_keyboard_v1#5.key(0, 3, 1)
+[01:58:42.711514] zwp_virtual_keyboard_v1#5.key(0, 3, 0)
+[01:58:42.713873] zwp_virtual_keyboard_v1#5.key(0, 4, 1)
+[01:58:42.716074] zwp_virtual_keyboard_v1#5.key(0, 4, 0)
+"#
+    let enter = "[01:58:42.849977]  -> wl_keyboard#74.enter(216, wl_surface#3, array[0])\n"
+    let expected = "+1 2 3 "
+    assert missed_burst("$burst$enter", expected)
+    assert !missed_burst("$enter$burst", expected)
+    assert !missed_burst(burst, expected)
+    assert !missed_burst("${burst.replace(".key(0, 4, 0)", "")}$enter", expected)
+    assert !missed_burst("$burst${enter} -> wl_keyboard#74.key(217, 0, 4, 0)\n", expected)
+    assert !missed_burst("$burst$enter", "+1 2 3 4 ")
+}
+
 test "only activation sent before keyboard enter can explain a missing first press" {
     let sent = "zwp_virtual_keyboard_v1#5.key(0, 1, 1)\n"
     let enter = " -> wl_keyboard#13.enter(1967, wl_surface#3, array[0])\n"
@@ -236,13 +291,30 @@ priv fn keyboard_events(dir: str) needs { std.sys.Fs, std.sys.Stdio } {
     for i in start..events.len() { std.sys.Stdio.eprintln(events[i]) }
 }
 
-priv fn hotplug_line(mut app: std.sys.IoChild, mut line: str) fails { std.sys.IoError } {
+priv fn hotplug_line(mut app: std.sys.IoChild, mut line: str, deadline: u64 = 0) needs { std.sys.Clock } fails { std.sys.IoError } {
+    let end = if deadline == 0 { std.sys.Clock.now() + 5000000000 } else { deadline }
     let bytes = std.bytes.Bytes.new()
     while bytes.len() < 256 {
-        if app.read_stdout_within(mut bytes, 5000000000)? == 0 { break }
+        let now = std.sys.Clock.now()
+        if now >= end || app.read_stdout_within(mut bytes, end - now)? == 0 { break }
         line = bytes.to_str() ?? "<invalid UTF-8>"
         if line.ends_with("\n") { break }
     }
+}
+
+priv fn original_draft(cli: str, dir: str, display: str, profile: str) -> bool
+    needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    let saved = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "status"]))?
+    if !saved.stdout.ends_with("\"inbox\":[1]}\n") { return false }
+    let draft = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "draft", "1"]))?
+    draft.stdout.trim() == r#"{"version":{"Inbox":{"id":1,"revision":0}},"note":{"text":"coffee","tags":[],"flagged":false},"history":[]}"#
+}
+
+priv fn untagged(tool: str, dir: str, display: str, store: str, account: str) -> bool
+    needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+    let unchanged = catalogue(tool, dir, display, store, "get 1\nfind afé/Δ\nquit\n")?
+    unchanged.ends_with("rev 4\n") && unchanged.contains("#1 draft marrow $account 1 []\nrev 4\n") &&
+        !std.sys.Fs.exists("$store/picker-trace")?
 }
 
 // Capture evidence before the disposable seat is removed. The success
@@ -341,11 +413,11 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
         .Suffix | .BlurSuffix => ["afé/Δ", "-k", "Down", "-M", "ctrl", "-k", "Return", "-m", "ctrl"],
         .Empty => ["-k", "Down", "-M", "ctrl", "-k", "Return", "-m", "ctrl"],
         .Blur => ["-M", "ctrl", "-k", "Return", "-m", "ctrl"],
+        .Silent => [],
         .None if i % 2 == 0 => ["café/Δ", "-k", "Down", "-M", "ctrl", "-k", "Return", "-k", "Return", "-m", "ctrl"],
         _ => start.clone(),
     }
-    keys.push("-k")
-    keys.push("Escape")
+    if loss != .Silent { keys.push("-k"); keys.push("Escape") }
     // Keep this replacement attached through retry and focus return.
     // A separate idle keyboard spawned after cancellation can race R.
     // The hold follows all the immediate hotplug keys, including Escape.
@@ -355,24 +427,48 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
     let offset = std.sys.Fs.stat(protocol)?.len
     let replacement = launch_child(isolated("/usr/bin/wtype", dir, display, move keys))?
     defer std.sys.IoChild.abort(move replacement)
-    trace.stage = "initial picker reply"
-    hotplug_line(mut app, mut trace.initial)?
-    let status = trace.initial.clone()
+    let deadline = std.sys.Clock.now() + 5000000000
     trace.stage = "replacement delivery"
-    let log = protocol_since(protocol, offset)?
-    let keys_seen = presses(log, false)
     let expected_keys = match loss {
         .DroppedC => "+1 2 3 4 5 6 7 8 ",
         .ActiveEmpty => "+1 2 3 ",
         .Suffix | .BlurSuffix => "1 2 3 4 5 6 +7 ",
         .Empty => "1 +2 ",
         .Blur => "+1 ",
+        .Silent => "",
         .IntentionalSuffix => "+1 2 3 4 5 6 7 +8 ",
         .None if i % 2 == 0 => "1 2 3 4 5 6 7 +8 +8 ",
         _ => "+1 2 3 4 5 6 7 8 +9 ",
     }
+    // Observe after launching the unpaced burst. Charge observation and
+    // any recovery to the same initial five-second reply budget.
+    let missed = loop {
+        let events = protocol_since(protocol, offset)?
+        let entered = false
+        for line in std.text.lines(events) {
+            if line.contains("-> wl_keyboard#") && line.contains(".enter(") && line.ends_with(")") { entered = true; break }
+        }
+        if entered { break missed_burst(events, expected_keys) }
+        if std.sys.Clock.now() >= deadline { return false }
+        std.sys.Clock.sleep(std.time.millis(1))
+    }
+    if loss == .Silent && !missed { return false }
+    if missed {
+        trace.stage = "undelivered burst readback"
+        if !untagged(tool, dir, display, store, trace.account)? || !original_draft(cli, dir, display, profile)? { return false }
+        if !missed_burst(protocol_since(protocol, offset)?, expected_keys) { return false }
+        trace.stage = "focused recovery Escape"
+        std.sys.Stdio.eprintln("hotplug $i zero forwarded keys; recovering untagged draft with Escape")
+        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Escape"]))?
+    }
+    trace.stage = "initial picker reply"
+    hotplug_line(mut app, mut trace.initial, deadline)?
+    let status = trace.initial.clone()
+    let log = protocol_since(protocol, offset)?
+    let keys_seen = presses(log, false)
     let positive = loss == .Intact || loss == .IntentionalSuffix || (loss == .None && i % 2 == 1)
-    trace.early = before_focus(log) && !keys_seen.starts_with("1 ") && !keys_seen.starts_with("+1 ")
+    trace.early = missed || (before_focus(log) && !keys_seen.starts_with("1 ") && !keys_seen.starts_with("+1 "))
+    if missed && !keys_seen.starts_with("1 ") { return false }
     if !trace.early && !keys_seen.starts_with(expected_keys) {
         std.sys.Stdio.eprintln("expected $expected_keys got $keys_seen")
         return false
@@ -382,14 +478,9 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
     if replacement.try_wait()?.is_some() { std.sys.Stdio.eprintln("replacement disconnected"); return false }
     if status == cancelled {
         if positive && !trace.early { trace.stage = "cancelled after focused input"; return false }
-        if trace.early { std.sys.Stdio.eprintln("hotplug $i first press before focus; delivery inconclusive") }
+        if trace.early && !missed { std.sys.Stdio.eprintln("hotplug $i partial delivery before focus; inconclusive") }
         trace.stage = "cancel readback"
-        let unchanged = catalogue(tool, dir, display, store, "get 1\nfind afé/Δ\nquit\n")?
-        if !unchanged.ends_with("rev 4\n") || !unchanged.contains("#1 draft marrow ${trace.account} 1 []\nrev 4\n") {
-            std.sys.Stdio.eprintln(unchanged)
-            return false
-        }
-        if std.sys.Fs.exists("$store/picker-trace")? { return false }
+        if !untagged(tool, dir, display, store, trace.account)? { return false }
         trace.stage = "retry map"
         let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["r"]))?
         if !mapped(dir, display, ipc, "fibrilpicker")? { std.sys.Stdio.eprintln("no picker after R"); return false }
@@ -418,12 +509,7 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
         }
     }
     trace.stage = "local Inbox"
-    let saved = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "status"]))?
-    if !saved.stdout.ends_with("\"inbox\":[1]}\n") { return false }
-    {
-        let draft = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "draft", "1"]))?
-        if draft.stdout.trim() != r#"{"version":{"Inbox":{"id":1,"revision":0}},"note":{"text":"coffee","tags":[],"flagged":false},"history":[]}"# { return false }
-    }
+    if !original_draft(cli, dir, display, profile)? { return false }
     trace.stage = "editor close"
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Escape"]))?
     if app.wait_within(5000000000)? != .Some(.Code(0)) { return false }
