@@ -66,3 +66,63 @@ test "selected lab preserves independent source and receiver edits across reopen
         assert std.sys.Fs.read_text(file)? == APPROVED
     }
 }
+
+test "profile imports preserve stash and pad across overlap, rollback and independent revisions" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let path = "/lab/marrow-lab.db"
+        let file = "/lab/incoming.json"
+        seed_transfer(path)?
+        let before = inspect(path)?
+        let recipient = std.path.parent(path)?
+        let preview: Vec<str> = ["--profile", recipient.clone(), "preview-import", file.clone()]
+        let receive: Vec<str> = ["--profile", recipient.clone(), "import", file.clone()]
+        let first = r#"{"destination":"00000000000000000000000000000001","account":"00000000000000000000000000000002","id":19,"revision":4,"note":{"text":"pine","tags":["hill"],"flagged":true}}"#
+        let second = first.replace("19", "20").replace("pine", "oak")
+        let single = "{\"version\":1,\"notes\":[$first]}"
+        for bad in [single.replace("\"version\":1", "\"version\":2"), "$single\n", single.replace("pine", " "),
+            single.replace("19", "0"), single.replace("[$first]", "[$first,$first]"), single.replace("pine", "pine\",\"other\":\"x")] {
+            std.sys.write_text(file, bad)?
+            assert transfer_cli(preview) != 0
+            assert std.sys.Stdio.Capture.stdout_text()? == ""
+            assert inspect(path)? == before
+        }
+        std.sys.write_text(file, single)?
+        assert transfer_cli(preview) == 0
+        let approval = std.sys.Stdio.Capture.stdout_text()?
+        assert !approval.contains("private") && !approval.contains("pond")
+        std.sys.Stdio.Capture.clear_stdout()
+        std.sys.Stdio.Capture.feed_text(approval)
+        assert transfer_cli(receive) == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == "{\"ids\":[5]}\n"
+        let _ = transact(path, .Edit { base: .Inbox { id: 5, revision: 0 }, note: plain("local pine") })?
+        let edited = inspect(path)?
+        assert edited.stash == before.stash && active_pad(edited) == active_pad(before)
+        assert edited.generation == before.generation + 3
+        let pair = "{\"version\":1,\"notes\":[$second,$first]}"
+        for raw in [pair.replace("pine", "changed"), pair.clone()] {
+            std.sys.write_text(file, raw)?
+            std.sys.Stdio.Capture.clear_stdout()
+            assert transfer_cli(preview) == 0
+            std.sys.Stdio.Capture.feed_text(std.sys.Stdio.Capture.stdout_text()?)
+            std.sys.Stdio.Capture.clear_stdout()
+            if raw != pair {
+                assert transfer_cli(receive) == 3
+                assert inspect(path)? == edited
+            } else {
+                assert transfer_cli(receive) == 0
+                assert std.sys.Stdio.Capture.stdout_text()? == "{\"ids\":[6,5]}\n"
+            }
+        }
+        std.sys.write_text(file, single.replace("pine", "remote pine").replace("\"revision\":4", "\"revision\":5"))?
+        std.sys.Stdio.Capture.clear_stdout()
+        assert transfer_cli(preview) == 0
+        std.sys.Stdio.Capture.feed_text(std.sys.Stdio.Capture.stdout_text()?)
+        assert transfer_cli(receive) == 0
+        let after = inspect(path)?
+        assert after.inbox == [1, 2, 3, 5, 6, 7] && after.receipts.len() == 6
+        assert after.stash == before.stash && active_pad(after) == active_pad(before)
+        assert after.drafts[4].note == plain("local pine")
+        assert after.drafts[4].history == [Note { text: "pine", tags: ["hill"], flagged: true }]
+        assert after.drafts[5].note.text == "oak" && after.drafts[6].note.text == "remote pine"
+    }
+}
