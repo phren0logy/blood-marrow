@@ -104,6 +104,33 @@ test "terminate pad and two-note writers around commit and proposal writers arou
     }
 }
 
+test "full disk during submit preserves the capture and permits one save on retry" {
+    provide { std.sim.SimDisk, std.sys.SimFs } {
+        let path = "/lab/owner.db"
+        fixture_profile(path)?
+        let _ = transact(path, .Edit { base: .Capture(0), note: fixture() })?
+        let before = inspect(path)?
+        assert capture(before) == Buffer { version: .Capture(1), note: fixture() }
+        let save = Command.Submit { request: 81, displayed: capture(before) }
+        let bytes = std.sys.Fs.read(path)?
+        std.sim.Disk.faults(std.sim.SimFsFaults { eio_at: 0, space: bytes.len() })
+        assert try {
+            let _ = transact(path, save)?
+            false
+        } catch { bsqlite.Error.Full => true, _ => ? }
+        std.sim.Disk.faults(std.sim.SimFsFaults { eio_at: 0, space: 0 })
+        assert inspect(path)? == before
+        assert std.sys.Fs.read(path)? == bytes
+        assert transact(path, save)? == .Saved(1)
+        assert transact(path, save)? == .Saved(1)
+        let after = inspect(path)?
+        assert capture(after) == Buffer { version: .Capture(2), note: plain("") }
+        assert after.inbox == [1]
+        assert after.drafts[0].note == fixture()
+        assert after.receipts.len() == 1
+    }
+}
+
 test "a malformed journal row blocks new commands instead of resetting the owner" {
     provide { std.sys.MemFs } {
         let path = "/lab/owner.db"

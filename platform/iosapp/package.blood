@@ -3,6 +3,7 @@ Package {
     version: "0.0.1"
     caps: [.Env, .Stdio]
     ffi: Ffi { symbols: [
+        "setenv", "marrow_device_main",
         "UIApplicationMain", "NSHomeDirectory", "marrow_ios_main", "marrow_ios_connect",
         "objc_allocateClassPair", "objc_registerClassPair", "objc_getProtocol",
         "class_addMethod", "class_addProtocol", "sel_registerName",

@@ -1,7 +1,8 @@
 # Mobile capture trial
 
 This page is for developers testing Marrow, a local scratchpad, in an
-isolated iPhone simulator. **There is no public app to install.** To try Marrow itself, use the
+isolated iPhone simulator or a dedicated development app container.
+**There is no public app to install.** To try Marrow itself, use the
 [command line program](../README.md#try-a-disposable-profile).
 
 The [Blood surface](../mobile/lib.blood) implements Quick Capture with
@@ -47,6 +48,17 @@ check Blood's trap indicator after each call.
   second submission.
 * Close with `marrow_close` only after resolving any unsaved text.
   Do not reuse the handle.
+
+## Physical iPhone development build
+
+On a Mac with Xcode, run `blood run workflow.main -- device "$out"`
+with a private absolute output parent. It builds for iPhoneOS arm64,
+minimum 17.4, and leaves the app unsigned. Provision and sign the fresh
+`io.github.phren0logy.MarrowLab.isolated` bundle with an authorized
+development identity before installing it. Preserve existing containers.
+The device entry checks the app container path before enabling the
+adapter for an icon launch. The simulator entry still requires the
+launcher flag. Use invented text only.
 
 ## Stock UIKit controller
 

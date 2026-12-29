@@ -1,5 +1,39 @@
 namespace desktop
 
+test "opening an editor during a theme swap keeps Inbox colors and the editor layout" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test, ui.WindowHost } {
+        for arg in ["--profile", "/lab", "init"] { std.sys.Env.Test.push_arg(arg) }
+        assert marrow.run_cli() == 0
+        let .Some(list) = sample_list(2) else { assert false; return }
+        let b = Browser { list, wide: true }
+        let a = Appearance { path: "/layouts.json", palette: "/colors.toml" }
+        let light = "background = \"#ffffff\"\nforeground = \"#111111\"\naccent = \"#205ea6\"\nselection = \"#ccddee\"\n"
+        std.sys.write_text(a.palette, light)?
+        b.look.warning = true
+        assert update_look(mut a, mut b.look, .Browse, 0)
+        assert b.look.mode == .Sonar && b.look.bg == ui.Color.from_rgb(0xffffff, 1.0)
+        std.sys.Fs.rename(a.palette, "/old.toml")?
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(920.0, 520.0)
+        for mode in [Layout.Relay, .Sonar, .Press] {
+            std.sys.write_text(a.path, std.json.encode(Layouts { edit: mode }))?
+            let p = page("Swifts", .Saved(1))
+            a.next = 0
+            assert update_look(mut a, mut p.look, task_for(p.surface), 1)
+            assert p.look.mode == mode && !p.look.warning
+            assert p.look.bg == b.look.bg && p.look.ink == b.look.ink
+            assert p.look.accent == b.look.accent && p.look.selection == b.look.selection
+            let _ = redraw(mut p, mut scene, mut sh)
+            std.sys.write_text(a.palette, "background = \"#080910\"")?
+            assert !update_look(mut a, mut p.look, .Edit, a.next)
+        }
+        std.sys.write_text(a.palette, light.replace("#ffffff", "#080910").replace("#111111", "#ddf7ff"))?
+        assert update_look(mut a, mut b.look, .Browse, a.next)
+        assert b.look.bg == ui.Color.from_rgb(0x080910, 1.0) && b.look.warning
+    }
+}
+
 test "low contrast theme swaps keep Inbox text readable across all layouts" {
     provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test, ui.WindowHost } {
         for arg in ["--profile", "/lab", "init"] { std.sys.Env.Test.push_arg(arg) }
@@ -80,8 +114,8 @@ test "live palette keeps the selection and composition across incomplete theme r
         std.sys.write_text(a.palette, "accent = \"#ff0000\"")?
         assert !update_look(mut a, mut p.look, .Capture, 500000000)
         assert p.look.bg == ui.Color.srgb(255, 252, 240, 1.0)
-        assert palette(light.replace("#205EA6", "#ZZFFFF"), .Relay).is_none()
-        assert palette("$light$light", .Relay).is_none()
+        assert palette(light.replace("#205EA6", "#ZZFFFF")).is_none()
+        assert palette("$light$light").is_none()
         std.sys.write_text(a.palette, light.replace("#FFFCF0", "#080910").replace("#100f0f", "#ddf7ff"))?
         assert update_look(mut a, mut p.look, .Capture, 1000000000)
         for mode in [Layout.Relay, .Sonar, .Press] {

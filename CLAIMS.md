@@ -5,6 +5,37 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Installation candidate · sampled
+
+On beefmarchy, Linux x86-64, Blood 0.0.26 `9278c48e`, base `43ed8cd`:
+
+* The [new-file publisher](marrow/proposal.blood) now takes a nonblocking
+  directory lock through readback. In the [process drill](marrow/proposal_tests.blood)
+  a child held the directory while staging. A case variant was refused
+  without another file. After SIGKILL the original review succeeded.
+  This requires a stable local directory and cooperating writers. It
+  does not protect against outside programs, other replicas or edits.
+* A [simulated disk quota](marrow/store_tests.blood) returned Full
+  during submission. The reopened journal and raw database bytes matched
+  the original. Two identical retries produced one draft and one receipt.
+  No physical power failure was simulated.
+* [Appearance tests](desktop/appearance_tests.blood) covered a missing
+  and partial palette between views and recovery across all layouts.
+  With the four `--opt 1` binaries, private Sway passed the [Waybar
+  theme swap](desktop/bar_tests.blood) and five [Inbox rounds](desktop/inbox_tests.blood).
+  The first tray invocation lacked the bundle setting and failed before
+  starting the seat. Neither test establishes keyboard loss handling.
+* [Packaging tests](workflow/simulator_tests.blood) check device and
+  simulator SDK, architecture, entry and signing separation. They
+  cannot establish launch on a phone.
+
+On a Mac at `43ed8cd`, a separate Blood harness on an isolated iOS
+27.3 simulator opened the original stash. After profile replacement,
+simulator shutdown killed the holder. On reboot a new process opened
+the replacement with Press restored and the parked stash intact.
+Wrong expected text and missing isolation failed. This exercised the
+adapter without UIKit or a write in progress.
+
 ## Unpinned workspaces · observed
 
 On 2026-12-29 the root and platform workspaces both selected the

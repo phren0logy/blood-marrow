@@ -10,20 +10,23 @@ priv fn tool(program: str, move args: Vec<str>) -> std.sys.Command {
     cmd
 }
 
-priv fn simulator_steps(out: str, sdk: str, ui_path: str) -> Vec<std.sys.Command> needs { std.sys.Env } {
+priv fn ios_sdk(device: bool) -> str { if device { "iphoneos" } else { "iphonesimulator" } }
+
+priv fn ios_steps(out: str, sdk: str, ui_path: str, device: bool) -> Vec<std.sys.Command> needs { std.sys.Env } {
     let steps: Vec<std.sys.Command> = []
     for (package, header, archive) in [("mobile", "BloodApp.h", "libMarrow.a"), ("iosapp", "App.h", "libApp.a")] {
-        let cmd = tool("blood", ["build", package.clone(), "--target", "ios-sim-arm64", "--emit", "staticlib",
+        let cmd = tool("blood", ["build", package.clone(), "--target", if device { "ios-arm64" } else { "ios-sim-arm64" }, "--emit", "staticlib",
             "--emit-header", "$out/$header", "-o", "$out/$archive"])
         if package == "iosapp" {
             cmd.cwd = "platform"
             cmd.args.push("--rt-prefix")
             cmd.args.push("marrowapp")
         }
-        cmd.env = .Some(build_env(cmd.cwd, sdk))
+        cmd.env = .Some(build_env(cmd.cwd, sdk, device))
         steps.push(move cmd)
     }
-    let clang = tool("/usr/bin/xcrun", ["--sdk", "iphonesimulator", "clang", "-target", "arm64-apple-ios17.4-simulator", "-isysroot", sdk.clone()])
+    let target = if device { "arm64-apple-ios17.4" } else { "arm64-apple-ios17.4-simulator" }
+    let clang = tool("/usr/bin/xcrun", ["--sdk", ios_sdk(device), "clang", "-target", target, "-isysroot", sdk.clone()])
     for (source, object) in [("ios/BloodViewController.m", "BloodViewController.o"), ("mac/metal_mac.m", "metal_mac.o")] {
         let cmd = clang.clone()
         for arg in ["-std=c23", "-fobjc-arc", "-I$out", "-I$ui_path", "-I$ui_path/mac", "-c", "$ui_path/$source", "-o", "$out/$object"] {
@@ -32,10 +35,12 @@ priv fn simulator_steps(out: str, sdk: str, ui_path: str) -> Vec<std.sys.Command
         steps.push(move cmd)
     }
     let app = "$out/MarrowLab.app"
-    steps.push(tool("/usr/bin/plutil", ["-replace", "CFBundleSupportedPlatforms", "-json", "[\"iPhoneSimulator\"]", "$app/Info.plist"]))
+    let platforms = if device { "[\"iPhoneOS\"]" } else { "[\"iPhoneSimulator\"]" }
+    steps.push(tool("/usr/bin/plutil", ["-replace", "CFBundleSupportedPlatforms", "-json", platforms, "$app/Info.plist"]))
     let link = move clang
     // Keep archive paths separate from the linker options even for commas in the parent path.
-    for arg in ["-Wl,-e,_marrow_ios_main", "-Xlinker", "-force_load", "-Xlinker", "$out/libApp.a",
+    let entry = if device { "-Wl,-e,_marrow_device_main" } else { "-Wl,-e,_marrow_ios_main" }
+    for arg in [entry, "-Xlinker", "-force_load", "-Xlinker", "$out/libApp.a",
         "-Xlinker", "-force_load", "-Xlinker", "$out/libMarrow.a", "$out/BloodViewController.o", "$out/metal_mac.o"] {
         link.args.push(arg.clone())
     }
@@ -46,12 +51,17 @@ priv fn simulator_steps(out: str, sdk: str, ui_path: str) -> Vec<std.sys.Command
     link.args.push("-o")
     link.args.push("$app/MarrowLab")
     steps.push(move link)
+    if device {
+        steps.push(tool("/usr/bin/plutil", ["-replace", "CFBundleIdentifier", "-string",
+            "io.github.phren0logy.MarrowLab.isolated", "$app/Info.plist"]))
+        return steps
+    }
     steps.push(tool("/usr/bin/codesign", ["--sign", "-", app.clone()]))
     steps.push(tool("/usr/bin/codesign", ["--verify", "--strict", app]))
     steps
 }
 
-priv fn simulator(parent: str) -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Fs }
+priv fn package_ios(parent: str, device: bool) -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Fs }
     fails { std.sys.IoError, std.sys.Nonzero } {
     let _ = std.sys.Process.run(tool("blood", ["pkg", "fetch", "--offline", "--frozen"]))?
     let info = std.sys.Process.run(tool("blood", ["pkg", "info", "ui", "--json"]))?
@@ -59,20 +69,21 @@ priv fn simulator(parent: str) -> u8 needs { std.sys.Process, std.sys.Env, std.s
         std.sys.Stdio.eprintln("Could not locate the locked ui package.")
         return 2
     }
-    let sdk = std.sys.Process.run(tool("/usr/bin/xcrun", ["--sdk", "iphonesimulator", "--show-sdk-path"]))?.stdout.trim()
+    let sdk = std.sys.Process.run(tool("/usr/bin/xcrun", ["--sdk", ios_sdk(device), "--show-sdk-path"]))?.stdout.trim()
     if !pkg.cached || !pkg.cache_path.starts_with("/") || !sdk.starts_with("/") {
-        std.sys.Stdio.eprintln("Expected absolute paths to the cached ui package and iPhone simulator SDK.")
+        std.sys.Stdio.eprintln("Expected absolute paths to the cached ui package and iOS SDK.")
         return 2
     }
-    let stage = std.r#test.TempDir.new_in(parent, "marrow-simulator")?
+    let stage = std.r#test.TempDir.new_in(parent, "marrow-ios")?
     errdefer std.r#test.TempDir.close_quiet(move stage)
     let app = stage.join("MarrowLab.app")?
     std.sys.Fs.make_dir_all(app)?
     let _ = std.sys.Fs.copy_file("platform/iosapp/Info.plist", "$app/Info.plist")?
-    for cmd in simulator_steps(stage.path(), sdk, pkg.cache_path) {
+    for cmd in ios_steps(stage.path(), sdk, pkg.cache_path, device) {
         std.sys.Stdio.eprintln("${cmd.program} ${std.text.join(cmd.args, " ")}")
         let _ = std.sys.Process.run(cmd)?
     }
+    if device { std.sys.Stdio.eprintln("Device bundle requires provisioning and signing before installation.") }
     std.sys.Stdio.write_out("$app\n")?
     let _ = std.r#test.TempDir.keep(move stage)
     0

@@ -82,6 +82,11 @@ all publication from the directory scan through readback.
 conflict, keep the draft and outside file. Review again even if the text
 was restored at a new revision. Never redirect output to the destination.
 
+Cooperating Marrow publishers take a nonblocking exclusive advisory lock
+on the destination directory before scanning names. A busy folder refuses
+the write. Keep the draft and review the folder again. This applies to
+new proposals, backups and exports on local filesystems supporting these
+locks. It cannot serialize other programs or separate replicas.
 A differing or unverifiable existing file blocks publication.
 After linking, Marrow syncs the directory and checks the entire regular
 file without following a final symlink. Before confirming matching bytes

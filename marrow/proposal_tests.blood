@@ -55,6 +55,15 @@ priv fn interrupted_proposal(binary: str, profile: str, phase: str)
         assert child.read_stdout_within(mut signal, 5000000000)? == 1
         assert signal.to_str()? == "!"
         assert std.sys.Fs.exists(dest)? == linked
+        if phase == "proposal-before" {
+            // Another process holds the directory from scan through readback.
+            let other = std.path.join(vault, "proposal.md")
+            provide { std.sys.Stdio.Capture } {
+                assert publish_new(other, "outside")? == 3
+                assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+            }
+            assert !std.sys.Fs.exists(other)? && std.sys.Fs.list(vault)?.len() == 1
+        }
         std.sys.Process.kill(child.pid().to_u64(), std.sys.SIGKILL)?
         assert child.wait_within(5000000000)? == .Some(.Signal(9))
     }

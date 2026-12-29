@@ -88,8 +88,12 @@ pub fn pause_at_commit() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } 
             if publish_new(dest, markdown)? != 0 { return 3 }
             return pause_writer(signal)?
         }
+        let dir = std.sys.Fs.open("vault", .Read)?
+        defer std.sys.Fs.close_quiet(move dir)
+        std.sys.Fs.lock(dir, .ExclusiveNonBlocking)?
         let temp = stage_markdown(dest, markdown)?
         if phase == "proposal-after" { std.sys.Fs.link_os(temp, std.path.OsPath.from_str(dest))? }
+        return pause_writer(signal)?
     } else if pair {
         if !stage_selected(mut db, APPROVED)? { return 3 }
     } else {

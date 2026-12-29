@@ -36,6 +36,8 @@ priv struct Look {
 priv struct Appearance {
     path: str,
     palette: str,
+    // The same window can open a fresh editor while Omarchy replaces its theme.
+    colors: Look = Look {},
     next: u64 = 0,
 }
 
@@ -49,8 +51,8 @@ priv fn theme_path() -> str needs { std.sys.Env } {
 }
 
 // Omarchy's flat, quoted #RRGGBB entries. A partial swap never mixes palettes.
-priv fn palette(text: str, mode: Layout) -> Option<Look> {
-    let look = Look { mode }
+priv fn palette(text: str) -> Option<Look> {
+    let look = Look {}
     let seen = 0u8
     for line in text.split("\n") {
         let pair = line.split("=")
@@ -125,17 +127,20 @@ priv fn choose(a: Appearance, task: Task, current: Layout, all: bool) -> Option<
     .Some(l.for_task(task))
 }
 
+priv fn read_palette(path: str) -> Option<Look> needs { std.sys.Fs } {
+    if path.is_empty() { return .None }
+    let bytes = std.sys.Fs.read_regular_bounded(path, 16384) ?? { return .None }
+    palette(bytes.to_str() ?? { return .None })
+}
+
 priv fn update_look(mut a: Appearance, mut look: Look, task: Task, now: u64) -> bool needs { std.sys.Fs } {
     if now < a.next { return false }
     a.next = now + 500000000
-    let mode = if layouts(a.path) is .Some(l) { l.for_task(task) } else { look.mode }
-    let changed = mode != look.mode
-    look.mode = mode
-    if a.palette.is_empty() { return changed }
-    let bytes = std.sys.Fs.read_regular_bounded(a.palette, 16384) ?? { return changed }
-    let next = palette(bytes.to_str() ?? { return changed }, mode) ?? { return changed }
+    if read_palette(a.palette) is .Some(colors) { a.colors = move colors }
+    let next = a.colors.clone()
+    next.mode = if layouts(a.path) is .Some(l) { l.for_task(task) } else { look.mode }
     next.warning = look.warning
-    if look == next { return changed }
+    if look == next { return false }
     look = move next
     true
 }

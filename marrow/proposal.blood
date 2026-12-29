@@ -101,7 +101,13 @@ priv fn case_conflict(destination: str) -> bool needs { std.sys.Fs } fails { std
 // review. Publish by linking the complete sibling instead, never by rename.
 priv fn publish_new(destination: str, markdown: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let parent = std.path.parent(destination) ?? { return report(2, "invalid_destination", "Choose a parent directory.") }
-    // The exclusive link below still arbitrates writers of the exact same name.
+    // Cooperating local publishers lock the directory inode, so different
+    // spellings share one lock without leaving a file in the user's folder.
+    let dir = std.sys.Fs.open(parent, .Read)?
+    defer std.sys.Fs.close_quiet(move dir)
+    std.sys.Fs.lock(dir, .ExclusiveNonBlocking) catch {
+        std.sys.IoError { .. } => return report(3, "occupied", "Cannot reserve the destination folder. Review it before retrying."),
+    }
     if case_conflict(destination)? { return report(3, "occupied", "A name differs only by case. Review the folder and choose a distinct name.") }
     if std.sys.Fs.exists(destination)? { return verify_proposal(destination, markdown, false)? }
     let temp = stage_markdown(destination, markdown)?

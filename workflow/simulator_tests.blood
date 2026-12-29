@@ -16,7 +16,7 @@ test "simulator uses two separate archives and one SDK across paths with spaces 
     provide { std.sys.Env.Test } {
         std.sys.Env.Test.set("BLOOD_IOS_SIMULATOR_SDK", "/old")
         std.sys.Env.Test.set("BLOOD_DB", "/root-store")
-        let steps = simulator_steps("/my, private", "/x code/sdk", "/ui cache")
+        let steps = ios_steps("/my, private", "/x code/sdk", "/ui cache", false)
         assert steps.len() == 8
         for i in 0..2 {
             assert steps[i].program == "blood"
@@ -42,6 +42,25 @@ test "simulator uses two separate archives and one SDK across paths with spaces 
     }
 }
 
+test "device uses physical SDK and entry without simulator signing" {
+    provide { std.sys.Env.Test } {
+        std.sys.Env.Test.set("BLOOD_IOS_SIMULATOR_SDK", "/wrong")
+        std.sys.Env.Test.set("BLOOD_IOS_SDK", "/old")
+        let steps = ios_steps("/build", "/device sdk", "/ui", true)
+        assert steps.len() == 7
+        for i in 0..2 {
+            assert steps[i].args.contains("ios-arm64")
+            assert steps[i].env == .Some(["BLOOD_NO_VERDICT_CACHE=1", "BLOOD_IOS_SDK=/device sdk"])
+        }
+        for i in [2u64, 3, 5] {
+            assert steps[i].args.contains("iphoneos") && steps[i].args.contains("arm64-apple-ios17.4")
+        }
+        assert steps[4].args.contains("[\"iPhoneOS\"]")
+        assert steps[5].args.contains("-Wl,-e,_marrow_device_main")
+        assert steps[6].args.contains("io.github.phren0logy.MarrowLab.isolated")
+    }
+}
+
 priv layer RefuseSignature: std.sys.Process needs { std.sys.Process } {
     fn run_status(cmd: std.sys.Command) -> std.sys.Output fails { std.sys.IoError } {
         let reply = if cmd.program == "blood" && cmd.args.contains("info") {
@@ -59,7 +78,7 @@ test "simulator verification failure removes its stage and preserves an earlier 
         std.sys.write_text("/build/MarrowLab.app/keep", "earlier")?
         std.sys.Fs.make_dir_all("platform/iosapp")?
         std.sys.write_text("platform/iosapp/Info.plist", "fixture")?
-        let result = simulator("/build") catch {
+        let result = package_ios("/build", false) catch {
             std.sys.Nonzero { output } => { assert output.status == .Code(9); 9u8 },
             _ => ?,
         }

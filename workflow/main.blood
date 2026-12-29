@@ -11,15 +11,15 @@ priv fn run(move args: Vec<str>, cwd: str = ".") needs { std.sys.Process, std.sy
     let _ = std.sys.Process.run(cmd)?
 }
 
-priv fn build_env(cwd: str, sdk: str = "") -> Vec<str> needs { std.sys.Env } {
+priv fn build_env(cwd: str, sdk: str = "", device: bool = false) -> Vec<str> needs { std.sys.Env } {
     let env: Vec<str> = ["BLOOD_NO_VERDICT_CACHE=1"]
-    if !sdk.is_empty() { env.push("BLOOD_IOS_SIMULATOR_SDK=$sdk") }
+    if !sdk.is_empty() { env.push(if device { "BLOOD_IOS_SDK=$sdk" } else { "BLOOD_IOS_SIMULATOR_SDK=$sdk" }) }
     for entry in std.sys.Env.vars_bytes() {
         let key = entry.key.to_str() ?? { continue }
         if key == "BLOOD_NO_VERDICT_CACHE" { continue }
         // The root workspace store cannot also own the nested iOS entry.
         if cwd == "platform" && key == "BLOOD_DB" { continue }
-        if !sdk.is_empty() && key == "BLOOD_IOS_SIMULATOR_SDK" { continue }
+        if !sdk.is_empty() && (key == "BLOOD_IOS_SIMULATOR_SDK" || key == "BLOOD_IOS_SDK") { continue }
         let value = entry.value.to_str() ?? { continue }
         env.push("$key=$value")
     }
@@ -28,12 +28,12 @@ priv fn build_env(cwd: str, sdk: str = "") -> Vec<str> needs { std.sys.Env } {
 
 pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, std.sys.Nonzero } {
     let args = std.os.args()
-    if args.len() == 2 && args[0] == "simulator" && args[1].starts_with("/") && args[1] != "/" {
+    if args.len() == 2 && (args[0] == "simulator" || args[0] == "device") && args[1].starts_with("/") && args[1] != "/" {
         if !std.os.macos() {
-            std.sys.Stdio.eprintln("Simulator packaging requires an Apple Silicon Mac with Xcode.")
+            std.sys.Stdio.eprintln("iOS packaging requires an Apple Silicon Mac with Xcode.")
             return 2
         }
-        return simulator(args[1])?
+        return package_ios(args[1], args[0] == "device")?
     }
     if args.len() == 2 && args[0] == "desktop" && args[1].starts_with("/") && args[1] != "/" {
         // Stage in a new private directory. Never replace an installed binary.
@@ -59,7 +59,7 @@ pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys
         return 0
     }
     if args.len() != 1 || args[0] != "verify" {
-        std.sys.Stdio.eprintln("usage: blood run workflow.main -- verify | desktop /private/output-parent | simulator /private/output-parent | power /path/to/vmlinuz | editor /path/to/blood-marrow /path/to/blood-fibril")
+        std.sys.Stdio.eprintln("usage: blood run workflow.main -- verify | desktop /private/output-parent | simulator /private/output-parent | device /private/output-parent | power /path/to/vmlinuz | editor /path/to/blood-marrow /path/to/blood-fibril")
         return 2
     }
     run(["check"])?
