@@ -346,6 +346,50 @@ SHA-256 values for this single run follow.
 Keep rollout on hold. The separate Mac standalone search failure
 reported after preedit cancellation is outside this attachment trial.
 
+## Concurrent proposal names · observed outside the supported writer model
+
+Marrow `499e918d3a9ca70e1cc9fef039e14386627969d4`, Blood 0.0.26,
+Linux x86-64, case-sensitive tmpfs. The [existing test](marrow/proposal_tests.blood)
+covers a case-only sibling already present at the directory scan.
+The [exclusive link](marrow/proposal.blood) protects the exact name.
+The scan does not reserve other spellings.
+
+One disposable Blood test forced this interleaving with two real CLI
+processes built with `--dev`. Separate journals held different invented
+drafts. The fixture checked each preview's account, ID, revision,
+destination and complete Markdown before feeding it back unchanged.
+This simulated approval and controlled scheduling on a real filesystem.
+
+1. Writer A scanned the folder and staged `Proposals/Pond.md`. A
+   disposable build signalled readiness and waited before `link_os`.
+   Both destination names were absent.
+2. Unmodified writer B created `Proposals/pond.md` and exited 0 with
+   `created`. A resumed and also exited 0 with `created`.
+3. Two distinct inodes held the expected 32 bytes each, including
+   `status: draft`. Both identical retries through the unmodified CLI
+   exited 3 with `occupied` and empty stdout. Each scan now saw the
+   other spelling. Both drafts and journals retained their prior state.
+
+The Fibril owner checked the resulting folder after both writers finished
+using `0d8de63` with reader code from `9092741`. Granting `Pond.md`
+first yielded Review, empty search scope and no preview. Granting
+`pond.md` then revoked the collection and grants. Search reported no
+grants and the session exited 5. Both file hashes were unchanged.
+Neither proposal had a preview to invalidate. A separate approved
+Notes fixture showed an existing preview became unavailable after
+collision and a pending search was discarded.
+
+An independent Blood 0.0.26 control on one case-insensitive Mac arm64
+temporary volume staged different bytes and tried both link orders.
+The second link returned `Exists` each time. Both spellings opened
+the first inode. Two unrelated names both linked. This tested sequential
+filesystem operations only, without the Marrow publisher.
+
+Keep one naming owner across devices and serialize the entire scan
+through readback for each destination folder. Concurrent writers remain
+unsupported. These results establish neither race frequency nor Unicode
+equivalence, replication behavior or a cross-filesystem guarantee.
+
 ## Local proposal readback and handoff · observed
 
 Linux x86-64, Blood 0.0.26, marrow tree

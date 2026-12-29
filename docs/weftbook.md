@@ -54,8 +54,11 @@ check. A differing or unverifiable existing file blocks publication.
 After linking, Marrow syncs the directory and checks the entire regular
 file without following a final symlink. On a failed check, inspect the
 destination before trying again. The name scan cannot serialize another
-writer creating a different spelling. Use one naming owner and check
-Unicode aliases separately.
+writer creating a different spelling. Use one naming owner across devices.
+Serialize all publications in the destination folder from the name scan
+through readback, even across separate profiles. Check Unicode aliases
+separately. If [both spellings exist](../CLAIMS.md#concurrent-proposal-names--observed-outside-the-supported-writer-model),
+preserve both files for comparison. A different name requires fresh approval.
 
 An ordinary note without status defaults to stable. Cite an explicit
 decision before claiming approval. Drafts, ambiguous proposals, unknown statuses

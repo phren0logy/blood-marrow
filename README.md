@@ -141,8 +141,10 @@ metadata. Check any links and sensitive content in the text yourself.
 Any change to the preview, profile identity, draft revision or target
 requires fresh review. Use a stable directory on a filesystem supporting
 hard links. Allow listing that directory to check sibling names. A name
-that differs only in ASCII case blocks publication. Use a single writer
-for naming across devices. Existing files are never replaced. After a
+that differs only in ASCII case blocks publication. One naming owner
+must serialize all publications in the destination folder across profiles
+and devices, from directory scan through readback. Concurrent writers can
+both create case variants. Existing files are never replaced. After a
 lost reply, check the destination before retrying the same reviewed
 command. `created` requires directory sync and exact local readback.
 Exit 4 with `published` means the link succeeded but staging cleanup or
