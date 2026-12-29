@@ -436,6 +436,22 @@ the API get at revision 5. The intended seat assertion failed. Desktop
 tree `0e3c687397e2060de202aed027c13313df8858e2` removes the forced
 failure. No new Strix run or production instrumentation.
 
+## Partial input and queued confirmation · observed locally
+
+Desktop test tree `a9bb02f8eab4a35f8f064234c529473999645b5c`, Linux
+x86-64, Blood 0.0.26, Fibril 4b38960. The [focused test](desktop/tagging_tests.blood)
+requires the forwarded suffix through Escape to match the keys remaining
+after the virtual presses before enter. Both builds passed eight focused
+cases and idle recovery. Two additional ordinary and one diagnostic
+attempt lost the first press and cancelled safely. All three remain
+inconclusive for full delivery. No new 100-run sample was taken.
+
+On both immediate diagnostic attachments the server logged no surface
+commit between Down and confirmation. The probe matched the intended
+IDs. Both ordinary attachments had an intervening commit. A commit from
+any surface can interrupt the observation. Neither ordering establishes
+what was presented on screen or how the client grouped events.
+
 ## Revised picker integration · sampled locally, rollout on hold
 
 Marrow `2f4b2a8`, Fibril `4b38960f9b30fb07d1311f4a8b72442db51b0481`,
@@ -674,6 +690,26 @@ beginning with approval metadata, including two trailing spaces and a
 final newline. The source journal recovered unchanged. This checks bytes
 only. Interpretation by external Markdown readers remains untested for
 this example.
+
+## Interrupted proposal publication · observed locally
+
+Marrow tree `76cb733ccf84f839d475951b87f4a32ce66fb679`, Blood 0.0.26,
+Linux x86-64. The [native drill](marrow/proposal_tests.blood) killed a
+[child](marrow/drill.blood) holding the writer lease after the shared
+staging step twice and immediately after exclusive linking once. The
+destination was absent before linking and complete after linking.
+Each directory retained one complete staging sibling. Replaying the
+original review through publish created the missing proposal, recognized
+identical bytes after linking and refused an intervening outside file.
+All three preserved the journal and the staging sibling. Only disposable
+fixture teardown removed leftovers. No power failure, mid-write kill,
+hostile directory changes or automated orphan cleanup were tested.
+
+The native retry test refused absolute and relative symlinks to identical
+bytes, preserving the link, target and source state. An independent
+macOS arm64 trial on 1df97d6 with Blood 0.0.26 observed the same refusals
+after a discarded CLI reply. Replacing the bounded no-follow read with a
+following read in a disposable clone failed the intended exit assertion.
 
 ## Exclusive Markdown publication · observed locally
 

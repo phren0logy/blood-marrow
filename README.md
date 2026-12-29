@@ -141,8 +141,11 @@ hard links. Existing files are never replaced. Retry the same reviewed
 command after a lost reply. `created` reports publication and
 `matching_bytes` reports identical content without asserting authorship
 or durability. A differing, partial or unverifiable file returns
-`occupied`. An interrupted command can leave a private staging file.
-Check the directory before sharing it. This grants no search access.
+`occupied`. An interrupted command can leave a private staging file
+containing the full draft. It may be a second name for the published
+file, so editing it can change the proposal too. Retry the original
+approval and inspect the directory before sharing it. Marrow leaves
+earlier staging files untouched. This grants no search access.
 
 ## Selected-note transfer lab
 

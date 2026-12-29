@@ -31,7 +31,7 @@ test "a fresh connection restores the stash pad and original receipt" {
 
 @target(os: "linux")
 @timeout(ms: 120000)
-test "terminate pad and two-note writers before commit and after commit before reply" {
+test "terminate pad and two-note writers around commit and proposal writers around publication" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("marrow-kill")?
         defer std.r#test.TempDir.close(move dir) ?? ()
@@ -41,6 +41,9 @@ test "terminate pad and two-note writers before commit and after commit before r
         build.stderr = .Inherit
         build.timeout_ns = 90000000000
         let _ = std.sys.Process.run(build)?
+        for phase in ["proposal-before", "proposal-after", "proposal-occupied"] {
+            interrupted_proposal(binary, dir.join(phase)?, phase)?
+        }
         for phase in ["before", "after", "pair-before", "pair-after"] {
             let pair = phase.starts_with("pair-")
             let profile = dir.join(phase)?

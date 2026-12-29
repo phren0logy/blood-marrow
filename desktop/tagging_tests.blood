@@ -179,16 +179,55 @@ priv fn presses(log: str, setup: bool) -> str {
     keys
 }
 
-priv fn before_focus(log: str) -> bool {
-    let sent = false
+// A partial burst must lose exactly the prefix sent before enter.
+// Compare every later press, including the final Escape, before retry.
+priv fn partial_suffix(log: str, expected: str, seen: str) -> bool {
+    let sent: u64 = 0
+    let codes = expected.replace("+", "").trim().split(" ")
     for line in std.text.lines(log) {
-        if line.contains("zwp_virtual_keyboard_v1#") && line.ends_with(".key(0, 1, 1)") { sent = true }
+        if line.contains("zwp_virtual_keyboard_v1#") && line.contains(".key(") && line.ends_with(", 1)") {
+            if sent >= codes.len() || !line.ends_with(".key(0, ${codes[sent]}, 1)") { return false }
+            sent += 1
+        }
         if line.contains("-> wl_keyboard#") {
             if line.contains(".key(") { return false }
-            if line.contains(".enter(") { return sent }
+            if line.contains(".enter(") {
+                if sent == 0 { return false }
+                let remaining = expected.trim().split(" ")
+                let suffix = ""
+                let escape: u64 = 1
+                for i in 0..codes.len() {
+                    if i == 0 || codes[i] != codes[i-1] { escape += 1 }
+                    if i >= sent { suffix.push("${remaining[i]} ") }
+                }
+                return seen == "$suffix$escape " || seen == "$suffix$escape leave"
+            }
         }
     }
     false
+}
+
+// A compositor trace can bound surface commits, never presentation.
+priv fn no_commit_between(log: str, down: u64, confirm: u64) -> bool {
+    let pending = false
+    for line in std.text.lines(log) {
+        if pending && line.contains("wl_surface#") && line.contains(".commit(") { return false }
+        if !line.contains("-> wl_keyboard#") { continue }
+        if line.contains(".leave(") { return false }
+        if !line.contains(".key(") { continue }
+        if line.ends_with(", $down, 1)") { pending = true }
+        if line.ends_with(", $confirm, 1)") { return pending }
+    }
+    false
+}
+
+test "a commit between Down and confirmation invalidates the no-commit observation" {
+    let down = " -> wl_keyboard#13.key(1985, 0, 8, 1)\n"
+    let confirm = " -> wl_keyboard#13.key(1988, 0, 9, 1)\n"
+    assert no_commit_between("$down$confirm", 8, 9)
+    assert !no_commit_between("${down}wl_surface#3.commit()\n$confirm", 8, 9)
+    assert !no_commit_between("$confirm$down", 8, 9)
+    assert !no_commit_between(down, 8, 9)
 }
 
 // Only the complete virtual burst, including Escape release, can explain
@@ -250,9 +289,11 @@ test "only activation sent before keyboard enter can explain a missing first pre
     let sent = "zwp_virtual_keyboard_v1#5.key(0, 1, 1)\n"
     let enter = " -> wl_keyboard#13.enter(1967, wl_surface#3, array[0])\n"
     let key = " -> wl_keyboard#13.modifiers(1969, 4, 0, 0, 0)\n -> wl_keyboard#13.key(1970, 0, 1, 1)\n"
-    assert before_focus("$sent$enter")
-    assert !before_focus("$enter$sent$key")
-    assert !before_focus(sent)
+    assert partial_suffix("$sent$enter", "+1 2 +3 ", "2 +3 4 leave")
+    assert !partial_suffix("$sent$enter", "+1 2 +3 ", "2 3 4 leave")
+    assert !partial_suffix("$sent$enter", "+1 2 +3 ", "+3 4 leave")
+    assert !partial_suffix("$enter$sent$key", "+1 ", "2 leave")
+    assert !partial_suffix(sent, "+1 ", "2 leave")
     assert presses("$enter$sent$key", false) == "+1 "
     assert presses("$sent$key", false) == ""
 }
@@ -467,7 +508,7 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
     let log = protocol_since(protocol, offset)?
     let keys_seen = presses(log, false)
     let positive = loss == .Intact || loss == .IntentionalSuffix || (loss == .None && i % 2 == 1)
-    trace.early = missed || (before_focus(log) && !keys_seen.starts_with("1 ") && !keys_seen.starts_with("+1 "))
+    trace.early = missed || partial_suffix(log, expected_keys, keys_seen)
     if missed && !keys_seen.starts_with("1 ") { return false }
     if !trace.early && !keys_seen.starts_with(expected_keys) {
         std.sys.Stdio.eprintln("expected $expected_keys got $keys_seen")
@@ -478,7 +519,7 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
     if replacement.try_wait()?.is_some() { std.sys.Stdio.eprintln("replacement disconnected"); return false }
     if status == cancelled {
         if positive && !trace.early { trace.stage = "cancelled after focused input"; return false }
-        if trace.early && !missed { std.sys.Stdio.eprintln("hotplug $i partial delivery before focus; inconclusive") }
+        if trace.early && !missed { std.sys.Stdio.eprintln("hotplug $i partial delivery, inconclusive. Expected $expected_keys before Escape, forwarded $keys_seen") }
         trace.stage = "cancel readback"
         if !untagged(tool, dir, display, store, trace.account)? { return false }
         trace.stage = "retry map"
@@ -490,6 +531,10 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
         hotplug_line(mut app, mut trace.retry)?
         if trace.retry != attached { return false }
     } else if !positive || trace.early || status != attached { std.sys.Stdio.eprintln(status); return false }
+    if status == attached {
+        let down = if loss == .IntentionalSuffix { 7u64 } else { 8u64 }
+        std.sys.Stdio.eprintln("hotplug $i no intervening surface commit between Down and confirmation: ${no_commit_between(log, down, down + 1)}")
+    }
     std.sys.Stdio.eprintln("hotplug $i $status")
     trace.stage = "assignment readback"
     let found = catalogue(tool, dir, display, store, "find $target\nquit\n")?

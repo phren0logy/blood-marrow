@@ -317,7 +317,10 @@ general peer identity, import mapping or automatic conflict merge exists.
   Failed saves must leave copyable text and the prior saved revision.
 * **Recovery.** Keep local receipts distinct from delivery acknowledgements.
   Interruption drills cover pad promotion and both selected notes across
-  commit. Inspect a proposal directory after interrupted staging.
+  commit. Killing a proposal writer after staging can leave a complete
+  private sibling. After linking, that sibling and the destination share
+  an inode. Review leftovers before sharing the folder. Retry the original
+  approval without deleting files or overwriting an occupied destination.
 * **Tagging.** Keep live deployment on hold. Require a candidate-specific
   check of immediate input after keyboard replacement, cancellation and
   retry. Compare selected and stored IDs and path results, one draft and

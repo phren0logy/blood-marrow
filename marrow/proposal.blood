@@ -63,11 +63,7 @@ priv fn existing_proposal(destination: str, markdown: str) -> u8 needs { std.sys
     report(3, "occupied", "Existing file differs, is incomplete or cannot be verified. Review it without overwriting.")
 }
 
-// Ordinary AtomicFile.commit would replace a destination created during
-// review. Publish by linking the complete sibling instead, never by rename.
-priv fn publish_new(destination: str, markdown: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
-    let parent = std.path.parent(destination) ?? { return report(2, "invalid_destination", "Choose a parent directory.") }
-    if std.sys.Fs.exists(destination)? { return existing_proposal(destination, markdown)? }
+priv fn stage_markdown(destination: str, markdown: str) -> std.path.OsPath needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let staged = std.sys.AtomicFile.create(destination, 384)?
     let (temp, fd) = std.sys.AtomicFile.into_parts(move staged)
     {
@@ -79,6 +75,15 @@ priv fn publish_new(destination: str, markdown: str) -> u8 needs { std.sys.Fs, s
         }
         std.sys.Fs.close(move fd)?
     }
+    temp
+}
+
+// Ordinary AtomicFile.commit would replace a destination created during
+// review. Publish by linking the complete sibling instead, never by rename.
+priv fn publish_new(destination: str, markdown: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let parent = std.path.parent(destination) ?? { return report(2, "invalid_destination", "Choose a parent directory.") }
+    if std.sys.Fs.exists(destination)? { return existing_proposal(destination, markdown)? }
+    let temp = stage_markdown(destination, markdown)?
     std.sys.Fs.link_os(temp, std.path.OsPath.from_str(destination)) catch {
         std.sys.IoError { kind: .Exists, .. } => {
             std.sys.Fs.remove_os(temp)?

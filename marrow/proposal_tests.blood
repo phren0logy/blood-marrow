@@ -1,5 +1,90 @@
 namespace marrow
 
+test "proposal retry refuses a symlink even when the target matches the review" {
+    provide { std.sys.Host } {
+        // Use a physical parent so a symlink in TMPDIR cannot reject the preview.
+        let base = if std.sys.Fs.exists("/private/tmp")? { "/private/tmp" } else { "/tmp" }
+        let dir = std.r#test.TempDir.new_in(base, "marrow-link")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let path = dir.join("journal.db")?
+        seed_transfer(path)?
+        let before = inspect(path)?
+        let dest = dir.join("Proposal.md")?
+        let outside = dir.join("other.md")?
+        std.sys.write_text(outside, "---\nstatus: draft\n---\npond")?
+        provide { std.sys.Stdio.Capture } {
+            assert run(path, ["preview", "1", dest.clone()])? == 0
+            let review = std.sys.Stdio.Capture.stdout_text()?
+            let publish: Vec<str> = ["publish", "1", dest.clone()]
+            std.sys.Stdio.Capture.feed_text(review)
+            assert run(path, publish)? == 0
+            for target in ["other.md", outside.clone()] {
+                std.sys.Fs.remove(dest)?
+                std.sys.Fs.symlink(target, dest)?
+                let link = std.sys.Fs.lstat(dest)?
+                std.sys.Stdio.Capture.feed_text(review)
+                assert run(path, publish)? == 3
+                assert std.sys.Fs.lstat(dest)? == link
+                assert std.sys.Fs.read_text(outside)? == "---\nstatus: draft\n---\npond"
+                assert inspect(path)? == before
+            }
+        }
+    }
+}
+
+priv fn interrupted_proposal(binary: str, profile: str, phase: str)
+    needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.os.Errno, std.Malformed, bsqlite.Error, Rejection } {
+    let path = std.path.join(profile, "marrow-drill.db")
+    let vault = std.path.join(profile, "vault")
+    let dest = std.path.join(vault, "Proposal.md")
+    std.sys.Fs.make_dir_all(vault)?
+    seed_transfer(path)?
+    let before = inspect(path)?
+    let review = provide { std.sys.Stdio.Capture } {
+        assert run(path, ["preview", "1", dest.clone()])? == 0
+        std.sys.Stdio.Capture.stdout_text()?
+    }
+    let linked = phase == "proposal-after"
+    let cmd = std.sys.command(binary)
+    cmd.cwd = profile.clone()
+    cmd.args = [if linked { "proposal-after" } else { "proposal-before" }]
+    {
+        let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+        defer std.sys.IoChild.abort(move child)
+        let signal = std.bytes.Bytes.new()
+        assert child.read_stdout_within(mut signal, 5000000000)? == 1
+        assert signal.to_str()? == "!"
+        assert std.sys.Fs.exists(dest)? == linked
+        std.sys.Process.kill(child.pid().to_u64(), std.sys.SIGKILL)?
+        assert child.wait_within(5000000000)? == .Some(.Signal(9))
+    }
+    let expected = "---\nstatus: draft\n---\npond"
+    let entries = std.sys.Fs.list(vault)?
+    assert entries.len() == if linked { 2 } else { 1 }
+    let stage = ""
+    for entry in entries {
+        if entry.name != "Proposal.md" { stage = std.path.join(vault, entry.name) }
+    }
+    assert !stage.is_empty() && std.sys.Fs.read_text(stage)? == expected
+    assert std.sys.Fs.exists(dest)? == linked
+    if linked { assert std.sys.Fs.read_text(dest)? == expected }
+    let occupied = phase == "proposal-occupied"
+    if occupied { std.sys.write_text(dest, "outside decision")? }
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.feed_text(review)
+        let status = run(path, ["publish", "1", dest.clone()])?
+        if occupied { assert status == 3 }
+        else {
+            assert status == 0
+            let result = if linked { "matching_bytes" } else { "created" }
+            assert std.sys.Stdio.Capture.stdout_text()? == "{\"result\":\"$result\"}\n"
+        }
+    }
+    assert std.sys.Fs.read_text(dest)? == if occupied { "outside decision" } else { expected }
+    assert std.sys.Fs.list(vault)?.len() == 2 && std.sys.Fs.read_text(stage)? == expected
+    assert inspect(path)? == before
+}
+
 test "proposal review covers the account, revision and destination while sharing only Markdown" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         let path = "/lab/source.db"

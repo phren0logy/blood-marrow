@@ -30,11 +30,19 @@ pub fn pause_at_commit() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } 
         let _ = transact(path, .Edit { base: .Pad { id: 1, revision: 0 }, note })?
     }
     let pair = !guest && (phase == "pair-before" || phase == "pair-after")
-    if !pair && phase != "before" && phase != "after" { return 2 }
+    let publishing = !guest && (phase == "proposal-before" || phase == "proposal-after")
+    if !publishing && !pair && phase != "before" && phase != "after" { return 2 }
     if !std.sys.Fs.exists(path)? { return 2 }
     let db = bsqlite.Database.open_rw(path)?
     defer bsqlite.Database.close(move db)
-    if pair {
+    if publishing {
+        let _ = db.exec("BEGIN IMMEDIATE")?
+        let owner = recover(mut db)?
+        let .Some(buffer) = saved_buffer(owner, 1) else { return 3 }
+        let dest = "vault/Proposal.md"
+        let temp = stage_markdown(dest, "---\nstatus: draft\n---\n${buffer.note.text}")?
+        if phase == "proposal-after" { std.sys.Fs.link_os(temp, std.path.OsPath.from_str(dest))? }
+    } else if pair {
         if !stage_selected(mut db, APPROVED)? { return 3 }
     } else {
         let o = recover(mut db)?
