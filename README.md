@@ -1,5 +1,9 @@
 # Marrow
 
+[![Watch Marrow in action. A neon skyline behind the Marrow wordmark.](docs/media/marrow.png)](docs/media/marrow.mp4?raw=true)
+
+[Watch the 13-second intro](docs/media/marrow.mp4?raw=true) · Relay, Sonar and Press with live Omarchy themes, shared tags with Fibril and a two-note transfer trial with Circulation.
+
 Marrow is a local notebook with two places to write and one library.
 It saves as you type and keeps earlier versions of your notes.
 Once built, it needs no account, server or network connection.
