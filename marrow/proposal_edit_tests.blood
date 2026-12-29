@@ -228,27 +228,31 @@ priv struct Raced { code: Option<u8>, steps: u64, dest: Option<str>, others: Vec
 // Run one replacement under a schedule and collect every file left behind.
 priv fn raced(plan: Vec<(str, str)>) -> Raced fails { std.sys.IoError, std.Malformed } {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
-        std.sys.Fs.make_dir_all("/race")?
-        std.sys.Fs.make_dir_all("/vault")?
-        let dest = "/vault/Pond.md"
-        std.sys.write_text(dest, DRAFT)?
-        for (name, action) in plan { std.sys.write_text("/race/$name", action)? }
-        let result = provide { RaceFs } { try replace_reviewed(dest, DRAFT, EDITED) }
-        let others: Vec<str> = []
-        for entry in std.sys.Fs.list("/vault")? {
-            if entry.name != "Pond.md" { others.push(std.sys.Fs.read_text("/vault/${entry.name}")?) }
-        }
-        let left: Option<str> = .None
-        if std.sys.Fs.exists(dest)? { left = .Some(std.sys.Fs.read_text(dest)?) }
-        let steps = std.num.parse_u64(std.sys.Fs.read_text("/race/count")?) ?? 0
-        if plan.len() == 1 && plan[0].0 == "cut" && steps > 0 {
-            // Restart on a working filesystem with the identical request.
-            assert left == .Some(DRAFT) || left == .Some(EDITED)
-            assert replace_reviewed(dest, DRAFT, EDITED)? == 0
-            assert std.sys.Fs.read_text(dest)? == EDITED
-        }
-        Raced { code: result.ok(), steps, dest: left, others }
+        run_schedule(plan)?
     }
+}
+
+priv fn run_schedule(plan: Vec<(str, str)>) -> Raced needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    std.sys.Fs.make_dir_all("/race")?
+    std.sys.Fs.make_dir_all("/vault")?
+    let dest = "/vault/Pond.md"
+    std.sys.write_text(dest, DRAFT)?
+    for (name, action) in plan { std.sys.write_text("/race/$name", action)? }
+    let result = provide { RaceFs } { try replace_reviewed(dest, DRAFT, EDITED) }
+    let others: Vec<str> = []
+    for entry in std.sys.Fs.list("/vault")? {
+        if entry.name != "Pond.md" { others.push(std.sys.Fs.read_text("/vault/${entry.name}")?) }
+    }
+    let left: Option<str> = .None
+    if std.sys.Fs.exists(dest)? { left = .Some(std.sys.Fs.read_text(dest)?) }
+    let steps = std.num.parse_u64(std.sys.Fs.read_text("/race/count")?) ?? 0
+    if plan.len() == 1 && plan[0].0 == "cut" && steps > 0 {
+        // Restart on a working filesystem with the identical request.
+        assert left == .Some(DRAFT) || left == .Some(EDITED)
+        assert replace_reviewed(dest, DRAFT, EDITED)? == 0
+        assert std.sys.Fs.read_text(dest)? == EDITED
+    }
+    Raced { code: result.ok(), steps, dest: left, others }
 }
 
 test "an outside save, replacement or deletion before any filesystem step keeps its name and bytes" {
