@@ -1,0 +1,87 @@
+namespace desktop
+
+test "membership shows only whole quoted names and never reinterprets separators" {
+    let reply = Response { version: 1, code: "ok", revision: 5, capabilities: [],
+        objects: [Object { id: "draft1", kind: "draft", tags: [Tag { id: "1", name: "a, b" }] }] }
+    assert membership(reply, "draft1") == .Some("Current tags: \"a, b\"")
+    let exact = "é".repeat(23)
+    reply.objects[0].tags[0].name = exact.clone()
+    assert membership(reply, "draft1") == .Some("Current tags: \"$exact\"")
+    for name in ["${exact}x", "a\u{a0}b", "a\u{2028}b", "a\u{202e}b", "a\nb"] {
+        reply.objects[0].tags[0].name = name.clone()
+        assert membership(reply, "draft1") == .Some("Current tags: 1 (names omitted)")
+        assert reply.objects[0].tags[0].name == name
+    }
+    reply.objects[0].tags.push(Tag { id: "", name: "invalid" })
+    assert membership(reply, "draft1").is_none()
+}
+
+priv fn painted_tags(mut scene: ui.Scene<u8>, mut sh: ui.Window, mut p: Page, move state: TagState) -> str
+    needs { ui.WindowHost } {
+    p.status = feedback(state)
+    p.tagging = .Some(move state)
+    scene.invalidate()
+    let _ = scene.step_host_with(p, mut sh, paint)
+    let root = ui.key("capture")
+    let at = ui.snapshot_rects(scene, [root.child("body"), root.child("keys")])
+    assert at[0].rect.h > 0.0
+    assert at[1].rect.h > 0.0 && at[1].rect.y + at[1].rect.h <= 340.0
+    scene.a11y.speak(root.child("membership"))
+}
+
+test "large memberships preserve the draft and close hint at 560 by 340" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let p = page("tile samples", .Capture)
+        let scene = ui.Scene.new<u8>(560.0, 340.0)
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        for count in [56u64, 4] {
+            let tags: Vec<Tag> = []
+            for i in 0..count {
+                let name = if count == 4 { "w".repeat(256) } else { "project/area$i" }
+                tags.push(Tag { id: "$i", name })
+            }
+            let reply = Response { version: 1, code: "ok", revision: 5, capabilities: [],
+                objects: [Object { id: "draft1", kind: "draft", tags }] }
+            let names = membership(reply, "draft1") ?? { assert false; return }
+            assert painted_tags(mut scene, mut sh, mut p, .Attached(.Some(names.clone()))) == "Current tags: $count (names omitted), text"
+            assert painted_tags(mut scene, mut sh, mut p, .Review(names)) == "Current tags: $count (names omitted), text"
+        }
+    }
+}
+
+@timeout(ms: 120000)
+test "picker success paints only fresh membership and survives a stalled lookup" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-tag")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let binary = dir.join("fixture")?
+        let build = std.sys.command("blood")
+        build.args = ["--db", dir.join("build")?, "build", "--dev", "cli.tag_fixture.main", "-o", binary.clone()]
+        build.stderr = .Inherit
+        let _ = std.sys.Process.run(build)?
+        let p = page("tile samples", .Capture)
+        let scene = ui.Scene.new<u8>(560.0, 340.0)
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let binding = Binding { account: "fixture", draft: 1, reference: .Some("draft1") }
+        for mode in ["normal", "invalid", "empty", "slow"] {
+            let config = Picker { api: binary.clone(), binary: binary.clone(), store: mode.clone() }
+            let start = std.sys.Clock.now()
+            provide { std.sys.Stdio.Capture } {
+                finish_tagging(config, mut binding, mut p)?
+                assert std.sys.Stdio.Capture.stdout_text()? == "Saved to Inbox. Shared tag added.\n"
+            }
+            assert std.sys.Clock.now() - start < 2500000000
+            let result = p.tagging.clone() ?? { assert false; return }
+            let detail = painted_tags(mut scene, mut sh, mut p, result)
+            if mode == "normal" { assert detail == "Current tags: \"cafe\", text" }
+            else if mode == "empty" { assert detail == "No shared tags, text" }
+            else { assert detail == "Current tags unavailable, text" }
+        }
+        for state in [TagState.Cancelled, TagState.Unknown, TagState.Stale, TagState.Failed] {
+            assert painted_tags(mut scene, mut sh, mut p, .Review("Current tags: prior")) == "Current tags: prior, text"
+            assert painted_tags(mut scene, mut sh, mut p, state.clone()) == ""
+        }
+    }
+}

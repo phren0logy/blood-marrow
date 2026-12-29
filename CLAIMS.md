@@ -1,5 +1,60 @@
 # Capture evidence
 
+## Bounded membership display · observed, desktop hold
+
+Linux x86-64, Blood 0.0.26, desktop tree
+`731e633a272d710b65023eeb4ff171d9ea344042`, CLI tree
+`3abd4bd3eef6a178f0f069d19933f32d5dc65245`. At 560 by 340 the draft
+must retain positive height and the close hint must fit. A confirmed
+write stays successful if its optional snapshot fails. Only a fresh
+snapshot can supply names. The command reply must contain no names.
+
+The [native tests](desktop/membership_tests.blood) reproduced zero
+draft height at 56 tags and a 3.002 second completion for a three-second
+lookup on the previous implementation. The new layout checks passed
+for 56 short and four 256-byte names in Attached and Review. They
+check scene geometry and accessibility text. Quoted names at 48 bytes
+fit the display policy. At 49 bytes, or with a no-break space, line
+separator, bidi override or newline, only a count appears.
+
+The [Blood fixture](cli/tag_fixture.blood) exercised the editor's
+completion path with an existing binding. Normal, malformed, empty
+and stalled replies each preserved the exact status line and finished
+under 2.5 seconds. The optional lookup timeout is 500 ms. This is a
+process timeout, not an end-to-end guarantee. Two disposable mutations
+independently failed the intended accessibility assertion. Omitting
+lookup produced unavailable. Omitting paint produced empty text.
+
+One optimized private Sway [editor trial](desktop/tagging_tests.blood)
+with Fibril `9440e29` passed both cancellation and stale-selection
+sequences. Editor SHA-256 was
+`58212bef57fe9d76656c284f2fd5449d0eeea380e5128605c9f00b1019156d5d`.
+Clang 23.1.5 warned about vectorization and Sway lacked its optional
+background helper. No pixel check, new Mac run or keyboard stress trial
+on this build. All 57 uncached headless tests, lint and CLI build passed.
+
+## Strix paced composition · observed once
+
+The Strix owner reported one uncached serial run of the [paced
+fixture](desktop/seat_tests.blood) with Marrow
+`8fd40e2d888757d588d6708720338f53e911e6ed` and Fibril
+`9440e296f057b5e9e7c292505e642627a5947d6c`. Blood 0.0.26 prebuilt
+all four optimized binaries. Private Sway used lavapipe, wgpu-native
+29.0.1.1 and text-input-v3. All 24 starts had matching readback and
+focus completions, without preedit resend. Ten cancels and ten commits
+stayed untagged at revision 6 before reselection. Four more cancelled
+and immediately selected with Down. Each checked the expected tag name
+at revision 7, one unchanged draft and Foot return. This fixture does
+not independently assert a tag ID or exercise a physical IME.
+
+The command including test compilation took 64.129 seconds. The outer
+120-second and individual five-second limits were unchanged. On the
+earlier pair, the fifth [pre-reselection marker](desktop/ime_tests.blood)
+required delivered composition and untagged readback. Setup had finished.
+The old log cannot apportion time between builds and interaction or
+identify the cause of that timeout. This single pass does not establish
+a latency bound or cover the subsequent membership display changes.
+
 ## Saved view membership and resume · desktop hold
 
 Preserve acknowledged attachment even when lookup fails. Only the same

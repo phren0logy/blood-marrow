@@ -366,11 +366,17 @@ the original reference. Only Review and Attached can display names.
 Show observed tag names for review and require
 a new action to launch again. Explicit stale registration discards only
 the rejected revision. Unknown registration retains the original revision.
-On acknowledged attachment, emit the existing status and fetch current
-membership for the local view by the same saved reference. Show only
-names from the fresh reply. A failed lookup leaves the attachment
-acknowledged and displays unavailable. Membership cannot identify the
-last change. The picker process currently runs synchronously. Focus restoration relies
+After the picker confirms a write, preserve that outcome. Give the
+optional membership query 500 ms before emitting the existing status.
+This keeps the catalogue lock clear for immediate callers and reserves
+most of their five-second reply budget. Recovery of an unknown outcome
+still uses the full lookup budget. An unavailable snapshot cannot undo
+success or supply old names. Membership cannot identify the last change.
+
+Quote each complete name in the local view. If the quoted list exceeds
+48 UTF-8 bytes or contains unsafe separators or directional controls,
+show the count with an omission notice. Never shorten stored names.
+The picker process currently runs synchronously. Focus restoration relies
 on the compositor and the picker must close before Marrow can process input.
 
 Fibril owns IME composition and tag selection. Starting composition

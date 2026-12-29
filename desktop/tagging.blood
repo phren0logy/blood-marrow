@@ -37,10 +37,10 @@ priv fn tag_detail(state: TagState) -> Option<str> {
     }
 }
 
-priv fn exchange(config: Picker, input: str) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
+priv fn exchange(config: Picker, input: str, timeout: u64) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
     let cmd = std.sys.command(config.api)
     cmd.args = ["--api", config.store.clone()]
-    cmd.timeout_ns = 5000000000
+    cmd.timeout_ns = timeout
     let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
     child.write_all(std.bytes.of_str(input)) catch {
         std.sys.IoError { path, kind } => {
@@ -65,8 +65,8 @@ priv struct Response {
     capabilities: Vec<str>,
 }
 
-priv fn read_reply(config: Picker, input: str) -> Option<Response> needs { std.sys.Process } {
-    let output = exchange(config, input) ?? { return .None }
+priv fn read_reply(config: Picker, input: str, timeout: u64 = 5000000000) -> Option<Response> needs { std.sys.Process } {
+    let output = exchange(config, input, timeout) ?? { return .None }
     if output.timed_out || !output.stdout.ends_with("\n") { return .None }
     let reply = std.json.decode<Response>(output.stdout) ?? { return .None }
     if reply.version != 1 { return .None }
@@ -105,6 +105,14 @@ priv fn classify(output: std.sys.Output) -> TagState {
     }
 }
 
+priv fn finish_tagging(config: Picker, mut binding: Binding, mut p: Page)
+    needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let state = pick(config, mut binding, p.tagging ?? .Pending)
+    p.status = feedback(state)
+    p.tagging = .Some(move state)
+    std.sys.Stdio.write_out("${p.status}\n")?
+}
+
 priv fn pick(config: Picker, mut binding: Binding, previous: TagState) -> TagState needs { std.sys.Process } {
     let .Some(id) = register(config, mut binding) else { return .Failed }
     if previous != .Unknown {
@@ -112,26 +120,36 @@ priv fn pick(config: Picker, mut binding: Binding, previous: TagState) -> TagSta
         cmd.args = [config.store.clone(), id.clone()]
         let result: Option<std.sys.Output> = try std.sys.Process.run_status(cmd)
         let state = if result is .Some(output) { classify(output) } else { TagState.Unknown }
-        // Finish the get before a caller awakened by stdout can contend
-        // for the same catalogue lock. Membership is a separate snapshot.
-        if state is .Attached(_) { return .Attached(current_tags(config, id)) }
+        // Keep the catalogue lock clear at acknowledgement. Only the
+        // optional snapshot after a confirmed write gets a short budget.
+        if state is .Attached(_) { return .Attached(current_tags(config, id, 500000000)) }
         if state != .Unknown { return state }
     }
-    let .Some(names) = current_tags(config, id) else { return .Unknown }
+    let .Some(names) = current_tags(config, id, 5000000000) else { return .Unknown }
     .Review(names)
 }
 
-priv fn current_tags(config: Picker, id: str) -> Option<str> needs { std.sys.Process } {
+priv fn current_tags(config: Picker, id: str, timeout: u64) -> Option<str> needs { std.sys.Process } {
     let request = "{\"version\":1,\"op\":\"get\",\"id\":${std.json.encode(id)}}"
-    membership(read_reply(config, request)?, id)
+    membership(read_reply(config, request, timeout)?, id)
 }
 
 priv fn membership(reply: Response, id: str) -> Option<str> {
     if reply.code != "ok" || reply.objects.len() != 1 || reply.objects[0].id != id || reply.objects[0].kind != "draft" { return .None }
-    let names: Vec<str> = []
+    let count = reply.objects[0].tags.len()
+    if count == 0 { return .Some("No shared tags") }
+    let names = ""
+    let omit = false
     for tag in reply.objects[0].tags {
         if tag.id.is_empty() || tag.name.is_empty() { return .None }
-        names.push(tag.name.clone())
+        if omit { continue }
+        if tag.name.len() > 48 || tag.name.contains("\u{a0}") || std.text.escape_term_hazards(tag.name) != tag.name {
+            omit = true
+            continue
+        }
+        if !names.is_empty() { names.push(", ") }
+        names.push(std.json.encode(tag.name))
+        omit = names.len() > 48
     }
-    .Some(if names.is_empty() { "No shared tags" } else { "Current tags: ${std.text.join(names, ", ")}" })
+    .Some(if omit { "Current tags: $count (names omitted)" } else { "Current tags: $names" })
 }

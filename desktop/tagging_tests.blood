@@ -179,7 +179,7 @@ test "attachment reports success separately from private current membership" {
     assert tag_detail(empty) == .Some("No shared tags")
     reply.objects[0].tags = [Tag { id: "3", name: "cafe" }, Tag { id: "4", name: "cafeteria" }]
     let full = TagState.Attached(membership(reply, "draft1"))
-    assert tag_detail(full) == .Some("Current tags: cafe, cafeteria")
+    assert tag_detail(full) == .Some("Current tags: \"cafe\", \"cafeteria\"")
     let missing = TagState.Attached(membership(reply, "other"))
     assert tag_detail(missing) == .Some("Current tags unavailable")
     for state in [empty, full, missing] {

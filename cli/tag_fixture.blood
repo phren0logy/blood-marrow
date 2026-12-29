@@ -1,0 +1,25 @@
+namespace cli.tag_fixture
+
+// One invented picker and its editor API for the saved-view process test.
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    let args = std.os.args()
+    if args.len() != 2 { return 2 }
+    std.sys.Stdio.eprintln("private fixture diagnostic")
+    if args[0] != "--api" {
+        if args[1] != "draft1" { return 2 }
+        std.sys.Stdio.write_out("ok\n")?
+        return 0
+    }
+    let input = std.sys.Stdio.read_all_bytes(1024)?.to_str() ?? { return 2 }
+    if input != r#"{"version":1,"op":"get","id":"draft1"}"# { return 2 }
+    if args[1] == "slow" { std.sys.Clock.sleep(std.time.millis(3000)) }
+    if args[1] == "invalid" { std.sys.Stdio.write_out("invalid\n")?; return 0 }
+    if args[1] == "empty" {
+        std.sys.Stdio.write_out(r#"{"version":1,"code":"ok","revision":6,"objects":[{"id":"draft1","kind":"draft","tags":[]}],"capabilities":[]}"#)?
+        std.sys.Stdio.write_out("\n")?
+        return 0
+    }
+    std.sys.Stdio.write_out(r#"{"version":1,"code":"ok","revision":5,"objects":[{"id":"draft1","kind":"draft","tags":[{"id":"3","name":"cafe"}]}],"capabilities":[]}"#)?
+    std.sys.Stdio.write_out("\n")?
+    0
+}

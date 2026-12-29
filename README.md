@@ -249,7 +249,10 @@ check the name and select it again. R reopens tagging and Escape closes the save
 view. Normal capture works without either Fibril binary.
 
 After a successful attachment the local saved view reads current tags
-by the saved reference. This is a snapshot. Other writers can change it.
+by the saved reference. This optional lookup has a 500 ms timeout.
+This is a snapshot. Other writers can change it.
+Long lists and names with unsafe formatting show a count instead of
+names. The full names remain in Fibril.
 An empty list shows **No shared tags**. A failed lookup shows **Current
 tags unavailable** and leaves the acknowledged attachment successful.
 Names stay out of the command reply. Close with Escape.

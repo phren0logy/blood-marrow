@@ -21,11 +21,8 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
         if launch && picker is .Some(config) && binding is .Some(target) {
             launch = false
             let frozen = target.clone()
-            let state = pick(config, mut frozen, p.tagging ?? .Pending)
+            finish_tagging(config, mut frozen, mut p)?
             binding = .Some(move frozen)
-            p.status = feedback(state)
-            p.tagging = .Some(move state)
-            std.sys.Stdio.write_out("${p.status}\n")?
             scene.invalidate()
             continue
         }
