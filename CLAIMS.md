@@ -5,6 +5,63 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Stock test installations · observed on 2026-12-29
+
+The desktop and its private Marrow CLI must agree on the journal. A
+missing private CLI must stop launch. Use a fresh profile for this pair.
+Keep prior profiles separate even on rollback. The installed global CLI
+predates the [Arrange command](marrow/inbox.blood). No migration ran.
+
+Marrow acb7d3e and Fibril main 259b87a used stock Blood 0.0.26 with
+`--opt 1`. These are isolated test builds for invented data only.
+The [keyboard issue](https://github.com/anomalyco/blood/issues/11641)
+still blocks rollout. Neither the private host patch nor the experimental
+search branch was installed.
+
+**beefmarchy, Linux x86-64.** SHA-256 prefixes were `7acc50be` for the
+editor, `ac84f564` for the picker, `47219928` for the private Marrow
+CLI and `e55e094f` for the local Blood launcher. The launcher runs
+`status` by absolute path before opening the editor. Removing that CLI
+in staging returned 4. Global CLI hashes matched their prior manifests.
+The three menu entries and guide point at the new Marrow profile.
+
+Staged, installed and reinstalled paths each passed a private Sway
+[Inbox trial](desktop/inbox_tests.blood) through the launcher and the
+single [picker trial](desktop/tagging_tests.blood) with the existing
+Fibril CLI. The private harness used one profile for ordering, stopped
+after move and removal, and logged the CLI journal readback
+`[1,2,3,4,7,6,8]`. Cancellation and stale selection allowed tagging
+retry without resubmission. Restoring the previous desktop directory,
+menu entries, guide and manifests passed byte checks and a picker smoke.
+The private archive holds the prior set, driver changes and logs.
+No live menu input, hotplug or stress trial ran.
+
+**Strix, reported by the host owner.** SHA-256 prefixes were `b68eea1e`
+for Marrow, `5393c4f2` for the picker, `043cf6f4` and `2bd92702`
+for their private CLIs and `0238e411` for the launcher. Three menu
+entries select fresh stores. The missing private CLI returned 4.
+The installed launcher passed the private Sway Inbox ordering check.
+The first staged picker check routed Foot's profile-free stdin control
+through the launcher and failed. Only that control used the raw editor
+in the corrected harness. Cancellation and stale retry then passed
+through the staged launcher. The CLI editor trial and matched backup,
+rollback and reinstall checks passed. No live GUI or stress trial ran.
+
+**Mac, macOS 27.4 arm64, reported by the host owner.** SHA-256 prefixes
+were `0b26b418` for Marrow, `d92e6e99` for the picker, `b9c653f0`
+and `4682b660` for the respective private CLIs, `d1995509` for transfer
+and `245af50f` for the launcher. The three icons use a separate directory
+with fresh stores. The earlier terminal command retains its own binaries
+and profiles. Install, rollback and reinstall matched recorded hashes.
+In a disposable home the installed launcher refused an altered review,
+then [imported](docs/transfer.md) one approved note with exact readback.
+All six actions stopped with exit 3 when the private CLI was absent.
+The global Marrow CLI refused the new journal. Marrow passed 78 headless
+tests with three Linux-only skips. Fibril passed 139 and the matched CLI
+editor trial passed. Capture and Scratchpad path checks used a stand-in.
+No real windows, catalogue icon, desktop handoff, Arrange via UI, AppKit
+focus, typing or composition were exercised for this pair.
+
 ## Patched keyboard loss with the real caller · observed privately
 
 The invariant is that losing the keyboard disarms the picker before
