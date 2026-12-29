@@ -57,14 +57,14 @@ test "mobile resume refuses a replacement profile after keep and submit" {
             assert marrow.create_profile(path)
             let other = marrow.open_session(path,false) ?? { fail NotFound {} }
             assert other.sync("other profile",.Escape) == .Hidden
-            tap(mut c,root.child("resume"),30)
+            tap(mut c,root.child("after").child("resume"),30)
             assert c.done() && c.model.text == "tide\nΔ" && c.revision() == 1
-            assert status(c.model) == "Original profile unavailable"
+            assert status(c.model) == "Note or profile unavailable"
             assert marrow.open_session(path,false) is .Some(unrelated) && unrelated.text() == "other profile"
             std.sys.Fs.rename("$path/original",file)?
-            tap(mut c,root.child("resume"),40)
+            tap(mut c,root.child("after").child("resume"),40)
             assert !c.done() && c.model.text == (if send { "" } else { "tide\nΔ" })
-            assert status(c.model) == "Saved locally"
+            assert status(c.model) == "Saved in Capture"
         }
     }
 }

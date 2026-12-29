@@ -10,7 +10,7 @@ priv enum Task { Capture, Pad, Browse, Edit, Review }
 priv struct Layouts {
     capture: Layout = .Relay,
     pad: Layout = .Press,
-    browse: Layout = .Sonar,
+    browse: Layout = .Relay,
     edit: Layout = .Press,
     review: Layout = .Press,
 }
@@ -34,6 +34,7 @@ priv struct Look {
 }
 
 priv struct Appearance {
+    return_note: Option<u64> = .None,
     optional_picker: Option<Picker> = .None,
     request: str = "",
     destination: Option<Task> = .None,

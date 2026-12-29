@@ -2,6 +2,22 @@ namespace desktop
 
 priv fn ignore(mut _p: Page, move _msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> { cmds }
 
+priv fn record_receipt(mut p: Page, id: u64) {
+    p.receipt = .Some(id)
+    p.status = if p.surface is .Pad { "Moved to Inbox" } else { "Added to Inbox" }
+}
+
+priv fn open_receipt(mut session: marrow.Session, mut p: Page) -> bool needs { std.sys.Fs } {
+    if !p.focused { return false }
+    let id = p.receipt ?? { return false }
+    let list = session.inbox() ?? { return false }
+    let index = list.locate(id) ?? { return false }
+    let next = list.open(index) ?? { return false }
+    session = move next
+    p = page(session.text(), .Saved(id))
+    true
+}
+
 priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface, picker: Option<Picker>, resident: bool,
     mut appearance: Appearance, move context: Vec<(u64, str)>) -> u8
     needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
@@ -33,6 +49,8 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
         let intent: Option<marrow.Gesture> = .None
         let frozen: Option<str> = .None
         let quit = false
+        let clicked = false
+        let open_note = false
         let switch_to: Option<Task> = .None
         for i in 0..n {
             let event = events[i]
@@ -43,16 +61,34 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
             }
             if event.kind == ui.engine.EV_QUIT {
                 quit = true
-                if p.tagging.is_some() { return 0 }
+                if p.tagging.is_some() || p.receipt.is_some() { return 0 }
                 if intent.is_none() { intent = .Some(.Escape) }
                 break
             }
             if sh.event_input(event, 0.0, 0.0) is .Some(input) {
-                if p.focused && p.preedit.is_empty() && p.tagging.is_none() && p.save == .Current &&
-                    editor_mode(mut p, mut scene, input) is .Some(task) {
-                    if task != task_for(p.surface) { switch_to = .Some(task) }
+                if editor_action(mut p, mut scene, input) is .Some(action) {
+                    match action {
+                        .Go(task) => {
+                            if p.receipt.is_some() { appearance.destination = .Some(task); return 0 }
+                            if task != task_for(p.surface) { switch_to = .Some(task) }
+                        },
+                        .Close => {
+                            if p.receipt.is_some() { return 0 }
+                            if intent.is_none() { intent = .Some(.Escape) }
+                        },
+                        .Submit => {
+                            if intent.is_none() {
+                                intent = .Some(.Submit)
+                                frozen = .Some(p.doc.to_str())
+                                clicked = true
+                                active_picker = picker.clone()
+                            }
+                        },
+                        .Open => { open_note = true },
+                    }
                     continue
                 }
+                if p.receipt.is_some() && !(input is .Resize { .. }) { continue }
                 if p.focused && p.preedit.is_empty() && p.tagging.is_none() &&
                     layout_key(mut appearance, mut p.look, task_for(p.surface), input) {
                     scene.invalidate()
@@ -95,6 +131,18 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
                 scene.invalidate()
             }
         }
+        if p.receipt.is_some() {
+            // Finish the entire input batch before swapping in a live editor.
+            if open_note && p.focused {
+                if open_receipt(mut session, mut p) { appearance.next = 0 }
+                else { p.status = "Note unavailable   ·   Check Inbox" }
+                scene.invalidate()
+            } else if requested(appearance.request) is .Some(task) {
+                appearance.destination = .Some(task)
+                return 0
+            }
+            continue
+        }
         if intent.is_none() && p.save == .Current && p.preedit.is_empty() && p.tagging.is_none() {
             if switch_to.is_none() { switch_to = requested(appearance.request) }
         } else { switch_to = .None }
@@ -109,11 +157,12 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
         match result {
             .Current => {
                 if switch_to is .Some(task) && task != task_for(p.surface) {
+                    if task == .Browse && p.surface is .Saved(id) { appearance.return_note = .Some(id) }
                     appearance.destination = .Some(task)
                     return 0
                 }
                 p.save = .Current
-                p.status = "Saved locally"
+                p.status = saved_in(p.surface)
             },
             .Empty => { p.save = .Current; p.status = "Enter text before sending" },
             .TooLarge => { p.save = .TooLarge; p.status = "Not saved   ·   Note too large" },
@@ -152,6 +201,11 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
             .Saved { account, id } => {
                 std.sys.Stdio.write_out("{\"account\":\"$account\",\"id\":$id}\n")?
                 if snapshot == p.doc.text() {
+                    if clicked && !quit && active_picker.is_none() {
+                        record_receipt(mut p, id)
+                        scene.invalidate()
+                        continue
+                    }
                     if active_picker.is_none() { return 0 }
                     binding = .Some(Binding { account: account.clone(), draft: id })
                     p.tagging = .Some(.Pending)

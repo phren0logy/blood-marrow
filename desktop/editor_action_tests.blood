@@ -1,0 +1,107 @@
+namespace desktop
+
+test "editor buttons name each destination and accept pointer and accessibility activation" {
+    provide { ui.WindowHost } {
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let root = ui.key("capture")
+        let bar = root.child("bar")
+        let send = bar.child("send")
+        let close = bar.child("close")
+        for width in [400.0f32, 560.0] {
+            let scene = ui.Scene.new<u8>(width, 340.0)
+            for (surface, label, status) in [(Surface.Capture, "Add to Inbox", "Saved in Capture"),
+                (.Pad, "Move to Inbox", "Saved in Scratchpad"), (.Saved(7), "Done", "Saved in Inbox")] {
+                let p = page("River walk\nLeave at six", surface)
+                editor_focus(mut p, mut scene, true)
+                for layout in [Layout.Relay, .Sonar, .Press] {
+                    p.look.mode = layout
+                    let _ = redraw(mut p, mut scene, mut sh)
+                    assert p.status == status && scene.a11y.speak(send).contains(label)
+                    let area = scene.rect_of(send) ?? { fail NotFound {} }
+                    assert area.h >= 34.0 && area.bottom() <= 340.0 && area.right() <= width
+                    let x = area.x + area.w / 2.0
+                    let y = area.y + area.h / 2.0
+                    let action: EditorAction = if surface is .Saved(_) { .Go(.Browse) } else { .Submit }
+                    assert editor_action(mut p, mut scene, .Down { x, y }).is_none()
+                    assert editor_action(mut p, mut scene, .Up { x, y }) == .Some(action)
+                    assert editor_action(mut p, mut scene, .Activate { id: send }) == .Some(action)
+                    if surface is .Saved(_) {
+                        assert scene.a11y.speak(root.child("header").child("heading")).contains("River walk")
+                        let notes = root.child("modes").child("3")
+                        assert scene.a11y.speak(notes).contains("Notes")
+                        assert editor_action(mut p, mut scene, .Activate { id: notes }) == .Some(.Go(.Browse))
+                    } else {
+                        assert scene.a11y.speak(close).contains("Close")
+                        assert editor_action(mut p, mut scene, .Activate { id: close }) == .Some(.Close)
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "editor actions refuse pending composition, stale presses after blur and unsafe saves" {
+    provide { ui.WindowHost } {
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(560.0, 340.0)
+        let p = page("River walk", .Capture)
+        editor_focus(mut p, mut scene, true)
+        let _ = redraw(mut p, mut scene, mut sh)
+        let send = ui.key("capture").child("bar").child("send")
+        let area = scene.rect_of(send) ?? { fail NotFound {} }
+        let x = area.x + area.w / 2.0
+        let y = area.y + area.h / 2.0
+        let click = ui.Input.Activate { id: send }
+        assert editor_action(mut p, mut scene, .Down { x, y }).is_none()
+        editor_focus(mut p, mut scene, false)
+        assert editor_action(mut p, mut scene, click).is_none()
+        editor_focus(mut p, mut scene, true)
+        assert editor_action(mut p, mut scene, .Up { x, y }).is_none()
+        p.preedit = "歩"
+        assert editor_action(mut p, mut scene, click).is_none()
+        p.preedit = ""
+        for state in [SaveState.Failed, .TooLarge] {
+            p.save = state
+            assert editor_action(mut p, mut scene, click).is_none()
+        }
+        assert p.doc.text() == "River walk"
+    }
+}
+
+test "editor confirmation opens the submitted ID after intervening writes and refuses an archived note" {
+    provide { ui.WindowHost, std.sys.MemFs, std.sys.Random.Live } {
+        std.sys.Fs.make_dir_all("/lab")?
+        assert marrow.create_profile("/lab")
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(560.0, 340.0)
+        let root = ui.key("capture")
+        let bar = root.child("bar")
+        let session = marrow.open_session("/lab", false) ?? { fail NotFound {} }
+        let p = page("River walk", .Capture)
+        editor_focus(mut p, mut scene, true)
+        assert redraw(mut p, mut scene, mut sh).active == 1
+        let .Saved { id, .. } = session.sync(p.doc.to_str(), .Submit) else { assert false; return }
+        record_receipt(mut p, id)
+        assert redraw(mut p, mut scene, mut sh).active == 0
+        assert p.status == "Added to Inbox" && scene.rect_of(root.child("body")).is_none()
+        assert editor_action(mut p, mut scene, .Activate { id: bar.child("close") }) == .Some(.Close)
+        assert editor_action(mut p, mut scene, .Activate { id: bar.child("open") }) == .Some(.Open)
+        let pad = marrow.open_session("/lab", true) ?? { fail NotFound {} }
+        let .Saved { id: other, .. } = pad.sync("Dock", .Submit) else { assert false; return }
+        assert id != other && open_receipt(mut session, mut p)
+        assert p.doc.text() == "River walk" && p.receipt.is_none() && p.focused
+        assert redraw(mut p, mut scene, mut sh).active == 1
+        assert session.sync("River walk edited", .Flush) == .Current
+        let list = session.inbox() ?? { fail NotFound {} }
+        assert list.len() == 2 && list.row(list.locate(id) ?? 99) == .Some((id, "River walk edited"))
+        assert list.change(list.locate(other) ?? 99, .Archive)
+        let q = page("Dock", .Pad)
+        record_receipt(mut q, other)
+        editor_focus(mut q, mut scene, true)
+        assert q.status == "Moved to Inbox" && !open_receipt(mut pad, mut q)
+        assert q.receipt == .Some(other) && q.doc.text() == "Dock"
+    }
+}

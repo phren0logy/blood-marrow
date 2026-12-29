@@ -5,14 +5,31 @@ isolated iPhone simulator or a dedicated development app container.
 **There is no public app to install.** To try Marrow itself, use the
 [command line program](../README.md#try-a-disposable-profile).
 
-The [Blood surface](../mobile/lib.blood) implements Quick Capture with
-Relay, Sonar and Press, 48-point layout controls, Keep for later, Send
-to Inbox and a separate retry after an unresolved save. A presentation
-retains one Marrow session. In the iPhone line editor with at least 340
-points of height, tabs switch between Capture, Scratchpad and Inbox.
-Capture and Scratchpad keep separate text. Open a saved Inbox item to
-edit it under its original ID. Finish composing text before switching.
-See the [navigation test](../mobile/navigation_tests.blood).
+## Writing and finding notes
+
+The iPhone trial opens in **Capture**. With at least 340 points of available
+height, the editor shows three tabs. Finish composing before switching.
+Relay, Sonar and Press change the appearance while keeping your place.
+
+* **Capture** holds one quick thought. **Keep for later** leaves it here.
+  **Add to Inbox** creates a note and clears Capture.
+* **Scratchpad** holds a separate work in progress. **Move to Inbox** moves
+  that same note out of the pad. Its history stays with it.
+* **Notes** opens the Inbox. A nonblank Scratchpad appears above the first
+  page so you can resume it. Tap a title or excerpt to edit an Inbox note.
+  Edits save in place. **Done** returns to its page. Use **Previous** and
+  **Next** for lists longer than 12 notes. **Archive** and **Trash** show
+  read-only previews. Tap a folder again to refresh it.
+
+After adding or moving a note, **Open note** goes directly to that note
+even if a newer one arrives. If the note leaves the Inbox, the completed
+text stays on screen. An unresolved save offers **Retry save** and blocks
+navigation. These flows have [headless touch tests](../mobile/navigation_tests.blood).
+Device layout and keyboard behavior need separate verification.
+
+## Host interface
+
+The [Blood surface](../mobile/lib.blood) retains one session at a time.
 The [host interface](../mobile/host.blood)
 exports a library. The [simulator entry](../platform/iosapp/app.blood)
 creates one window and loads the controller supplied by Blood. A separate
@@ -76,8 +93,10 @@ Use a disposable app container with `MARROW_ISOLATED=1`. The adapter
 keeps its journal under `Library/Application Support/MarrowLab` and
 stores only a layout byte in the controller snapshot.
 
-After Keep or Send, **Open Quick Capture** reloads the current stash
-from the same account. If the original profile is unavailable or another
+After **Keep for later**, resume the original Capture or Scratchpad.
+After submitting, **New capture** or **New Scratchpad** reopens that
+workspace from the same account, including any intervening edits.
+If the original profile is unavailable or another
 profile has replaced it, the completed text stays visible. Restore access
 to the original profile and tap again. This check applies within a running
 session. A new launch opens the profile in the app container.
@@ -89,7 +108,7 @@ to revise completed rows. Finish composing first. The stock controller rejects
 multiline paste. A host with a multiline editor can use the full
 `marrow_input` interface above. The [touch and host tests](../mobile/surface_tests.blood)
 run headlessly. Below 270 points of available height the header collapses.
-On wide screens the layout switch moves beside Keep and Send. Below 170
+On wide screens the layout switch moves beside the writing actions. Below 170
 points the earlier lines are hidden until more room becomes available.
 
 ## Simulator app

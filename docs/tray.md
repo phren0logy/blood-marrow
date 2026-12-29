@@ -8,7 +8,8 @@ The [Blood tray command](../desktop/tray.blood) emits one line of JSON
 per invocation. Omarchy's built-in command widget can put it in the tray
 drawer. The bar supplies its own font, colors and refresh timer. Left click
 requests Quick Capture through [Marrow's profile locks](../desktop/launcher.blood).
-Right click requests the Inbox.
+Right click opens **Notes** in the Inbox. From Capture, choose **Notes**
+to browse without submitting your unfinished text.
 
 The text widget uses three slashes so it follows the bar font and color.
 Hosts that accept SVG can use the [symbolic mark](../icons/marrow-symbolic.svg).

@@ -7,6 +7,10 @@ pub struct Inbox {
     priv folder: Folder,
     priv rows: Vec<Row>,
     priv order: u64,
+    priv pad: Option<str>,
+    priv query: str,
+    priv tag: str,
+    priv flagged: bool,
 }
 
 @derive(Copy, Eq)
@@ -62,7 +66,7 @@ priv fn arrange(mut owner: Owner, id: u64, revision: u64, order: u64, action: In
 @derive(Eq)
 priv struct Row { id: u64, revision: u64, note: Note }
 
-priv fn preview(text: str) -> str {
+pub fn note_title(text: str) -> str {
     let s = text.trim()
     if s.is_empty() { return "(empty)" }
     let end: u64 = 0
@@ -70,7 +74,9 @@ priv fn preview(text: str) -> str {
         if end == s.len() || s[end..].starts_with("\n") || s[end..].starts_with("\r") { break }
         end = std.text.next_grapheme(s, end)
     }
-    if end == s.len() { s.clone() } else { "${s[0..end]}…" }
+    if end == s.len() || s[end..].starts_with("\n") || s[end..].starts_with("\r") {
+        s[0..end].trim().clone()
+    } else { "${s[0..end]}…" }
 }
 
 pub fn inbox(dir: str) -> Option<Inbox> needs { std.sys.Fs } {
@@ -78,10 +84,10 @@ pub fn inbox(dir: str) -> Option<Inbox> needs { std.sys.Fs } {
     snapshot(path, .Inbox)
 }
 
-priv fn snapshot(path: str, folder: Folder) -> Option<Inbox> needs { std.sys.Fs } {
+priv fn snapshot(path: str, folder: Folder, query: str = "", flagged: bool = false, tag: str = "") -> Option<Inbox> needs { std.sys.Fs } {
     let owner = inspect(path) ?? { return .None }
     let entries = match folder {
-        .Inbox => search(owner, "", "", false),
+        .Inbox => search(owner, query, tag, flagged),
         .Archive => library(owner).archive,
         .Trash => library(owner).trash,
     }
@@ -89,7 +95,22 @@ priv fn snapshot(path: str, folder: Folder) -> Option<Inbox> needs { std.sys.Fs 
     for entry in entries {
         rows.push(Row { id: entry.id, revision: entry.revision, note: owner.drafts[entry.id-1].note.clone() })
     }
-    .Some(Inbox { path: path.clone(), account: owner.account.clone(), folder, rows, order: ordering(owner) })
+    let pad: Option<str> = .None
+    if owner.active is .Some(id) {
+        let body = owner.drafts[id-1].note.text
+        if !empty_submission(body) { pad = .Some(note_title(body)) }
+    }
+    .Some(Inbox { path: path.clone(), account: owner.account.clone(), folder, rows, order: ordering(owner),
+        pad, query: query.clone(), flagged, tag: tag.clone() })
+}
+
+pub fn Inbox.pad_title(list: Inbox) -> Option<str> { list.pad.clone() }
+
+pub fn Inbox.filter(mut list: Inbox, query: str, flagged: bool, tag: str) -> bool needs { std.sys.Fs } {
+    let fresh = snapshot(list.path, .Inbox, query, flagged, tag) ?? { return false }
+    if fresh.account != list.account { return false }
+    list = move fresh
+    true
 }
 
 pub fn Inbox.folder(list: Inbox) -> Folder { list.folder }
@@ -105,7 +126,7 @@ pub fn Inbox.show(mut list: Inbox, folder: Folder) -> bool needs { std.sys.Fs } 
 // Keep selection by stable ID. A removed row has no automatic successor.
 // Automatic refresh never accepts an unseen revision of the selected draft.
 pub fn Inbox.refresh(mut list: Inbox, index: u64, automatic: bool = false) -> Option<u64> needs { std.sys.Fs } {
-    let fresh = snapshot(list.path, list.folder)?
+    let fresh = snapshot(list.path, list.folder, list.query, list.flagged, list.tag)?
     if fresh.account != list.account { return .None }
     if index < list.len() {
         let row = list.rows[index]
@@ -124,6 +145,7 @@ pub fn Inbox.refresh(mut list: Inbox, index: u64, automatic: bool = false) -> Op
 }
 
 pub fn Inbox.change(list: Inbox, index: u64, action: InboxAction) -> bool needs { std.sys.Fs } {
+    if (action == .Up || action == .Down) && (list.flagged || !list.query.is_empty() || !list.tag.is_empty()) { return false }
     if index >= list.len() || (list.folder == .Inbox) == (action == .Restore) { return false }
     let row = list.rows[index]
     let command = Command.Arrange { id: row.id, revision: row.revision, order: list.order, action }
@@ -136,7 +158,25 @@ pub fn Inbox.len(list: Inbox) -> u64 { list.rows.len() }
 pub fn Inbox.row(list: Inbox, index: u64) -> Option<(u64, str)> {
     if index >= list.len() { return .None }
     let row = list.rows[index]
-    .Some((row.id, preview(row.note.text)))
+    .Some((row.id, note_title(row.note.text)))
+}
+
+pub fn Inbox.summary(list: Inbox, index: u64) -> str {
+    if index >= list.len() { return "" }
+    let body = list.rows[index].note.text.trim()
+    let at = body.find("\n") ?? { return "" }
+    let rest = body[at+1..].trim()
+    if rest.is_empty() { "" } else { note_title(rest) }
+}
+
+pub fn Inbox.review_file(list: Inbox, index: u64, destination: str) -> Option<Review> needs { std.sys.Fs } {
+    if list.folder != .Inbox || index >= list.len() || !proposal_path(destination) { return .None }
+    let owner = inspect(list.path) ?? { return .None }
+    let row = list.rows[index]
+    if owner.account != list.account { return .None }
+    let frozen = selected_proposal(owner, row.id, destination)?
+    if frozen.revision != row.revision { return .None }
+    .Some(Review { path: list.path.clone(), frozen })
 }
 
 pub fn Inbox.labels(list: Inbox, index: u64) -> (bool, Vec<str>) {

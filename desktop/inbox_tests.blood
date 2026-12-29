@@ -24,7 +24,7 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str, rou
     let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "inbox"]))?
     defer std.sys.IoChild.abort(move app)
     if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
-    // Cycle Sonar to Press for browsing, then independently switch the
+    // Cycle Relay to Sonar for browsing, then independently switch the
     // saved editor to Relay. Neither shortcut may enter the draft.
     let keys: Vec<str> = ["-M", "ctrl", "-k", "l", "-m", "ctrl"]
     for _ in 0..6 { keys.push("-k"); keys.push("Down") }
@@ -45,11 +45,34 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str, rou
     keys.push("ctrl")
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, move keys))?
     if app.wait_within(5000000000)? != .Some(.Code(0)) { return false }
-    if layouts("$profile/layouts.json") != .Some(Layouts { browse: .Press, edit: .Relay }) { return false }
+    if layouts("$profile/layouts.json") != .Some(Layouts { browse: .Sonar, edit: .Relay }) { return false }
     let first = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "draft", "1"]))?
     if first.stdout.trim() != r#"{"version":{"Inbox":{"id":1,"revision":1}},"note":{"text":"note 1Δ","tags":[],"flagged":false},"history":[{"text":"note 1","tags":[],"flagged":false}]}"# {
         std.sys.Stdio.eprintln(first.stdout)
         return false
+    }
+    if round == 0 {
+        phase = "search Inbox and preview a selected note"
+        std.sys.Fs.make_dir_all("$dir/Proposals")?
+        let filed = "$dir/Proposals/Selected.md"
+        let notes = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "inbox"]))?
+        defer std.sys.IoChild.abort(move notes)
+        if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
+        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [
+            "-M","ctrl","-k","f","-m","ctrl","note 3","-k","Return","m$filed","-k","Return",
+            "-M","ctrl","-k","Return","-m","ctrl","y",
+        ]))?
+        // The long path queues many key events. Wait for the actual write
+        // before dismissing the result and the newly mapped Notes window.
+        phase = "read back note 3 proposal"
+        for _ in 0..200 {
+            if std.sys.Fs.exists(filed)? { break }
+            std.sys.Clock.sleep(std.time.millis(20))
+        }
+        if (std.sys.Fs.read_text(filed) ?? "") != "---\nstatus: draft\n---\nnote 3" { return false }
+        phase = "close Notes after review"
+        let _ = std.sys.Process.run(isolated("/usr/bin/wtype",dir,display,["-k","Escape","-s","900","-k","Escape"]))?
+        if notes.wait_within(5000000000)? != .Some(.Code(0)) { return false }
     }
     if round == 0 {
         phase = "proposal confirmation"
@@ -72,7 +95,7 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str, rou
     let .Some(restored) = marrow.open_session(profile, false) else { return false }
     if restored.text() != "later" { return false }
     if round == 0 {
-        phase = "Press cancel, append and repeated confirmation"
+        phase = "Sonar cancel, append and repeated confirmation"
         let proof = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "inbox"]))?
         defer std.sys.IoChild.abort(move proof)
         if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
@@ -149,7 +172,7 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str, rou
         "-M", "ctrl", "v", "-m", "ctrl", "-k", "Escape",
     ]))?
     if !expect_line(mut capture, "hidden\n")? { return false }
-    if layouts("$profile/layouts.json") != .Some(Layouts { capture: .Sonar, pad: .Sonar, edit: .Sonar, review: .Sonar }) { return false }
+    if layouts("$profile/layouts.json") != .Some(Layouts { capture: .Sonar, browse: .Sonar, pad: .Sonar, edit: .Sonar, review: .Sonar }) { return false }
     let .Some(final) = marrow.open_session(profile, false) else { return false }
     if final.text() != "aterΔpack my box with five dozen liquor jugs\n" { std.sys.Stdio.eprintln(std.json.encode(final.text())); return false }
     // Delete the previous stash and submit whitespace, then continue

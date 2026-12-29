@@ -1,0 +1,71 @@
+namespace desktop
+
+// Layouts change the reading surface. Review and filing keep the same
+// destination in view and replace the entire action row until resolved.
+priv fn note_tools(b: Browser, count: u64, mut v: ui.View<u8>) {
+    let l = b.look
+    let normal = mono(l.ink, 12.0)
+    normal.bg = .Some(ui.Color.mix_srgb(l.bg, l.ink, 0.045))
+    normal.hover_bg = .Some(l.selection)
+    let button = v.style(normal)
+    let strong = mono(l.bg, 12.0)
+    strong.bg = .Some(l.accent)
+    let primary = v.style(strong)
+    divider(l, mut v, "tools-rule")
+    v.row("tools", ui.Box { h: .Fixed(43.0), gap: 6.0, align: .Center }.with_pad_xy(12.0,5.0)) { mut v =>
+        if b.review.is_some() || b.pending.is_some() {
+            let prompt = if b.pending is .Some(action) { "Move this note to ${destination(action)}?" }
+                else { "Append to this note and keep Capture?" }
+            if v.width() >= 800.0 && v.height() >= 480.0 { v.text("prompt", prompt, v.style(mono(l.ink,13.0))) }
+            v.rect("space", ui.Box { w: .Fill })
+            v.button_box("cancel", "Cancel", .Fixed(92.0), .Fill, button, 110)
+            let confirm = if b.pending is .Some(action) { "Move to ${destination(action)}" } else { "Apply edit" }
+            v.button_box("apply", confirm, .Fixed(150.0), .Fill, primary, 121)
+        } else if b.list.folder() != .Inbox {
+            v.button_box("restore", "Return to Inbox", .Fixed(158.0), .Fill, primary, 117)
+        } else {
+            if !b.trail.is_empty() { v.button_box("back", "← Back", .Fixed(76.0), .Fill, button, 8) }
+            v.button_box("edit", "Edit note", .Fixed(96.0), .Fill, primary, 13)
+            v.button_box("links", if b.links_open { "Hide links" } else { "Links ($count)" }, .Fixed(108.0), .Fill, button, 108)
+            v.button_box("append", "Append Capture…", .Fixed(154.0), .Fill, button, 112)
+            v.button_box("proposal", "Proposal…", .Fixed(108.0), .Fill, button, 109)
+            v.rect("space", ui.Box { w: .Fill })
+            v.button_box("archive", "Archive", .Fixed(90.0), .Fill, button, 97)
+            v.button_box("trash", "Trash", .Fixed(76.0), .Fill, button, 127)
+        }
+    }
+}
+
+priv fn links_panel(b: Browser, links: Vec<u64>, mut v: ui.View<u8>) {
+    let l = b.look
+    let rail = v.style(ui.Style { bg: .Some(ui.Color.mix_srgb(l.bg,l.ink,0.045)), clip_children: true })
+    v.col("links", ui.Box { w: .Fixed(v.width()*0.40), h: .Fill, gap: 6.0, style: rail }.with_pad_all(12.0)) { mut v =>
+        v.text("heading", "LINKED NOTES   /   ${links.len()}", v.style(mono(l.accent, 12.0)))
+        divider(l, mut v, "rule")
+        if links.is_empty() {
+            v.text("empty", "No linked notes in this list.", v.style(mono(l.ink,13.0)))
+            v.text("hint", "Use [[draft:1]] to link to local note #1.", v.style(mono(l.ink,12.0)))
+        }
+        let style = mono(l.ink,12.0)
+        style.bg = .Some(l.bg)
+        style.hover_bg = .Some(l.selection)
+        let button = v.style(style)
+        for i in 0..links.len() {
+            let .Some((_,label)) = b.list.row(links[i]) else { continue }
+            v.button_box("link$i", "${i+1}   $label", .Fill, .Fixed(32.0), button, (49+i).to_u8())
+        }
+    }
+}
+
+priv fn append_panel(review: marrow.AppendReview, l: Look, mut v: ui.View<u8>) {
+    let rail = v.style(ui.Style { bg: .Some(ui.Color.mix_srgb(l.bg,l.ink,0.045)), clip_children: true })
+    v.col("proof", ui.Box { w: .Fixed(v.width()*0.40), h: .Fill, gap: 12.0, style: rail }.with_pad_all(16.0)) { mut v =>
+        v.text("label", "APPEND CAPTURE", v.style(mono(l.accent, 12.0)))
+        divider(l, mut v, "rule")
+        let insert = review.insertion()
+        v.scroll("insert", ui.Box { h: .Fill, gap: 10.0, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+            v.text("breaks", "+ 2 line breaks   /   ${insert.len()} bytes total", v.style(mono(l.accent)))
+            v.text("change", insert[2..], v.style(mono(l.ink,14.0)))
+        }
+    }
+}

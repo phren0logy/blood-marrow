@@ -47,7 +47,7 @@ test "Inbox opens by displayed identity across a newer submission and preserves 
         let first = Command.Submit { request: 7, displayed: Buffer { version: .Capture(1), note: fixture() } }
         assert transact(path, first)? == .Saved(1)
         let .Some(list) = inbox("/profile") else { assert false; return }
-        assert list.row(0) == .Some((1, "Δ…"))
+        assert list.row(0) == .Some((1, "Δ"))
         assert list.open(1).is_none()
         let _ = transact(path, .Edit { base: .Capture(2), note: plain("new") })?
         let _ = transact(path, .Submit { request: 8, displayed: Buffer { version: .Capture(3), note: plain("new") } })?
@@ -97,9 +97,35 @@ test "Inbox rejects concurrent updates and profile replacement without losing vi
 }
 
 test "Inbox previews stop at a line or 36 whole graphemes" {
-    assert preview("  \n ") == "(empty)"
-    assert preview(" title\r\nbody") == "title…"
+    assert note_title("  \n ") == "(empty)"
+    assert note_title(" title\r\nbody") == "title"
     let title = "12345678901234567890123456789012345e\u{301}"
-    assert preview(title) == title
-    assert preview("${title}z") == "${title}…"
+    assert note_title(title) == title
+    assert note_title("${title}z") == "${title}…"
+}
+
+test "Notes filters intersect and forbid reordering or proposing a changed note" {
+    provide { std.sys.MemFs, std.sys.Random.Fixed } {
+        let path = "/profile/marrow-lab.db"
+        fixture_profile(path)?
+        std.sys.Fs.make_dir_all("/notes/Proposals")?
+        let dest = "/notes/Proposals/Pond.md"
+        let note = Note { text: "Pier\nLow tide", tags: ["shore"], flagged: true }
+        let _ = transact(path,.Edit { base: .Capture(0), note: note.clone() })?
+        let _ = transact(path,.Submit { request: 1, displayed: Buffer { version: .Capture(1), note } })?
+        let s = open_session("/profile",false) ?? { fail NotFound {} }
+        assert s.sync("Low tide",.Submit) is .Saved { id: 2, .. }
+        let list = inbox("/profile") ?? { fail NotFound {} }
+        assert list.filter("Low",true,"shore") && list.len() == 1
+        assert list.summary(0) == "Low tide" && list.row(0) == .Some((1,"Pier"))
+        assert !list.change(0,.Up) && inspect(path)?.inbox == [1,2]
+        assert list.filter("low",true,"shore") && list.len() == 0
+        assert list.filter("Low",false,"shore") && list.len() == 1
+        let preview = list.review_file(0,dest) ?? { fail NotFound {} }
+        assert preview.markdown() == "---\nstatus: draft\n---\nPier\nLow tide"
+        let editor = list.open(0) ?? { fail NotFound {} }
+        assert editor.sync("Pier",.Escape) == .Hidden
+        assert list.review_file(0,dest).is_none() && list.refresh(0,true).is_none()
+        assert !std.sys.Fs.exists(dest)?
+    }
 }

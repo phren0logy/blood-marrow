@@ -44,61 +44,66 @@ priv fn desk(b: Browser, mut v: ui.View<u8>) {
     let l = b.look
     let folder = b.list.folder()
     let name = match folder { .Inbox => "INBOX", .Archive => "ARCHIVE", .Trash => "TRASH" }
-    let title = match l.mode {
-        .Relay => match folder {
-            .Inbox => "[ 01 INBOX ]    02 ARCHIVE    03 TRASH",
-            .Archive => "01 INBOX    [ 02 ARCHIVE ]    03 TRASH",
-            .Trash => "01 INBOX    02 ARCHIVE    [ 03 TRASH ]",
-        },
-        .Sonar => "SONAR    /    $name     ${b.cursor+1} OF ${b.list.len()}",
-        .Press => "QUEUE    ${b.cursor+1} / ${b.list.len()}      PROOF MODE",
-    }
     let paper = v.style(ui.Style { bg: .Some(l.bg), border: .Some(l.accent), border_w: 1.0, clip_children: true })
     v.col("inbox", ui.Box { h: .Fill, style: paper }.with_pad_all(1.0)) { mut v =>
-        masthead(l, mut v, title, layout_hint(l))
-        let h = v.height()-79.0
-        if b.review.is_none() && b.pending.is_none() {
-            switcher(l, mut v, .Browse)
-            h -= 30.0
-        }
-        let links: Vec<u64> = if l.mode == .Sonar { b.list.neighbors(b.cursor) } else { [] }
-        if l.mode == .Sonar {
+        notes_header(b, mut v)
+        // Frame, header, actions and footer including the two dividers.
+        let h = v.height()-2.0-106.0-44.0-36.0
+        let links = b.list.neighbors(b.cursor)
+        if b.review.is_some() || b.pending.is_some() || b.links_open {
+            v.row("panels", ui.Box { h: .Fill }) { mut v =>
+                article(b, mut v, links)
+                if b.review is .Some(review) { append_panel(review, l, mut v) }
+                else if b.pending.is_none() { links_panel(b, links, mut v) }
+            }
+        } else if l.mode == .Sonar {
             let w = v.width()-2.0
             chart(b, mut v, w, h, links)
         } else {
             v.row("panels", ui.Box { h: .Fill }) { mut v =>
                 if l.mode == .Relay { index_panel(b, mut v, name, h) }
                 else { queue_strip(b, mut v) }
-                article(b, mut v)
-                if l.mode == .Press { proof_panel(b, mut v) }
+                article(b, mut v, links)
+                if l.mode == .Press { note_details(b, mut v) }
             }
         }
+        note_tools(b, links.len(), mut v)
         divider(l, mut v, "bottom")
         v.row("foot", ui.Box { h: .Fixed(35.0), justify: .SpaceBetween, align: .Center }.with_pad_xy(14.0, 0.0)) { mut v =>
-            let status = if !b.notice.is_empty() { b.notice.clone() } else { "■  SAVED LOCALLY" }
-            v.text("status", status, v.style(mono(l.accent)))
-            let help = if b.review.is_some() { "Review pending    /    Quick Capture will be kept" }
-            else if b.pending is .Some(a) && b.list.row(b.cursor) is .Some((id,_)) {
-                "Move #$id to ${destination(a)}?    Y  Confirm    Esc  Cancel"
-            } else if folder != .Inbox { "↑ ↓  Select    U  Restore    Tab  Folder    Esc  Close" }
-            else { inbox_help(links.len(), l.mode == .Sonar && !b.trail.is_empty()) }
+            let status = if !b.notice.is_empty() { b.notice.clone() }
+                else if b.links_open && b.list.row(b.cursor) is .Some((id,_)) { "■  $name    Note #$id" }
+                else { "■  $name    ${b.cursor+1} / ${b.list.len()}" }
+            v.row("position",ui.Box { w: .Hug, align: .Center, gap: 6.0 }) { mut v =>
+                if b.review.is_none() && b.pending.is_none() && b.list.len() > 1 {
+                    let step = mono(l.ink,14.0)
+                    step.bg = .Some(l.selection)
+                    if b.cursor > 0 { v.button_box("previous","↑",.Fixed(34.0),.Fixed(28.0),v.style(step),156) }
+                    if b.cursor+1 < b.list.len() { v.button_box("next","↓",.Fixed(34.0),.Fixed(28.0),v.style(step),157) }
+                }
+                v.text("status", status, v.style(mono(l.accent)))
+            }
+            let help = if b.review.is_some() || b.pending.is_some() { "Y  Confirm    Esc  Cancel" }
+            else if folder != .Inbox { "↑ ↓  Select    U  Restore    Tab  Folder    Esc  Close" }
+            else { inbox_help(if b.links_open || l.mode == .Sonar { links.len() } else { 0 }, !b.trail.is_empty(), b.links_open) }
             v.text("help", help, v.style(mono(l.ink)))
         }
     }
 }
 
-priv fn inbox_help(count: u64, can_go_back: bool) -> str {
-    if count == 0 && !can_go_back {
+priv fn inbox_help(count: u64, can_go_back: bool, open: bool = false) -> str {
+    if count == 0 && !can_go_back && !open {
         return "↑ ↓  Select    Enter  Edit    A  Archive    D  Trash    Tab  Folder    Esc  Close"
     }
     let links = if count == 0 { "" } else if count == 1 { "1  Link   " } else { "1–$count  Links   " }
     let back = if can_go_back { "←  Back   " } else { "" }
-    "$links${back}↑ ↓  Select   Enter  Edit   Tab  Folder   Esc  Close"
+    let close = if open { "Hide links" } else { "Close" }
+    "$links${back}↑ ↓  Select   Enter  Edit   Tab  Folder   Esc  $close"
 }
 
 priv fn index_panel(b: Browser, mut v: ui.View<u8>, name: str, h: f32) {
     let l = b.look
-    let panel = v.style(ui.Style { bg: .Some(ui.Color.mix_srgb(l.bg, l.selection, 0.5)), clip_children: true })
+    let idle = ui.Color.mix_srgb(l.bg,l.ink,0.045)
+    let panel = v.style(ui.Style { bg: .Some(idle), clip_children: true })
     v.col("rows", ui.Box { w: .Fixed(v.width()*0.31), h: .Fill, style: panel }) { mut v =>
         v.row("head", ui.Box { h: .Fixed(42.0), align: .Center, justify: .SpaceBetween }.with_pad_xy(14.0, 0.0)) { mut v =>
             v.text("count", "$name / ${b.list.len()}", v.style(mono(l.accent, 12.0)))
@@ -107,15 +112,18 @@ priv fn index_panel(b: Browser, mut v: ui.View<u8>, name: str, h: f32) {
         divider(l, mut v, "top")
         let (start,end) = page_bounds(b.cursor,b.list.len())
         for i in start..end {
-            let .Some((id,label)) = b.list.row(i) else { break }
+            let .Some((_,label)) = b.list.row(i) else { break }
             let active = i == b.cursor
-            let fill = if active { ui.Color.mix_srgb(l.bg, l.accent, 0.10) } else { ui.Color.mix_srgb(l.bg,l.selection,0.5) }
-            let row = v.style(ui.Style { bg: .Some(fill), clip_children: true })
+            let fill = if active { l.selection } else { idle }
+            let row = v.style(ui.Style { bg: .Some(fill), hover_bg: .Some(l.selection), clip_children: true })
             v.row("row$i", ui.Box { style: row, h: .Fixed(std.num.min(66.0f32, (h-50.0)/6.0)), align: .Center }) { mut v =>
+                v.on_click((100+i-start).to_u8())
+                v.describe_click_label(if active { "$label, selected" } else { label.clone() })
                 v.rect("bar", ui.Box { w: .Fixed(3.0), h: .Fill, style: v.style(ui.Style { bg: .Some(if active { l.accent } else { fill }) }) })
-                v.col("label", ui.Box { gap: 5.0 }.with_pad_xy(12.0,0.0)) { mut v =>
+                v.col("label", ui.Box { gap: 3.0 }.with_pad_xy(12.0,0.0)) { mut v =>
                     v.text("preview", if active { "›  $label" } else { label.clone() }, v.style(mono(if active { l.accent } else { l.ink },12.0)))
-                    v.text("id", "DRAFT  /  $id", v.style(mono(l.ink,10.0)))
+                    let summary = b.list.summary(i)
+                    if !summary.is_empty() { v.text("summary", summary, v.style(hint_style(l))) }
                 }
             }
             divider(l, mut v, "rule$i")
@@ -124,8 +132,7 @@ priv fn index_panel(b: Browser, mut v: ui.View<u8>, name: str, h: f32) {
 }
 
 // Consume only original tokens. A linked title may itself contain markup.
-priv fn named_links(b: Browser, text: str) -> str {
-    let links = b.list.neighbors(b.cursor)
+priv fn named_links(b: Browser, text: str, links: Vec<u64>) -> str {
     let out = ""
     let at = 0u64
     while at < text.len() {
@@ -147,10 +154,10 @@ priv fn named_links(b: Browser, text: str) -> str {
     out
 }
 
-priv fn article(b: Browser, mut v: ui.View<u8>) {
+priv fn article(b: Browser, mut v: ui.View<u8>, links: Vec<u64>) {
     let l = b.look
-    let .Some((id,_)) = b.list.row(b.cursor) else { return }
-    let text = b.list.excerpt(b.cursor) ?? ""
+    let .Some(excerpt) = b.list.excerpt(b.cursor) else { return }
+    let text = excerpt.trim()
     let (flagged,tags) = b.list.labels(b.cursor)
     let at = text.find("\n") ?? text.len()
     let press = l.mode == .Press
@@ -161,12 +168,12 @@ priv fn article(b: Browser, mut v: ui.View<u8>) {
         v.col("page", ui.Box { h: .Fill, style: frame }) { mut v =>
             if !press { v.rect("start", ui.Box { w: .Fixed(12.0), h: .Fixed(2.0), style: v.style(ui.Style { bg: .Some(l.accent) }) }) }
             v.scroll("excerpt", ui.Box { h: .Fill, gap: 18.0 }.with_pad_all(24.0)) { mut v =>
-                v.text("id", if flagged { "LOCAL    /    DRAFT  $id    [ FLAGGED ]" } else { "LOCAL    /    DRAFT  $id" }, ink)
+                if flagged { v.text("flag", "FLAGGED", ink) }
                 let face = if relay { ui.FACE_MONO } else if press { ui.FACE_BOLD } else { ui.FACE_USER }
                 let size: f32 = if relay { 26.0 } else if press { 37.0 } else { 29.0 }
-                let title = text[..at]
+                let title = if text.is_empty() { "(empty)" } else { named_links(b,text[..at].trim(),links) }
                 v.text("title", if press { std.text.upper(title) } else { title.clone() }, v.style(ui.Style { color: .Some(l.ink), font: ui.Font.sized(size,face) }))
-                let rest = if at < text.len() { named_links(b,text[at+1..]) } else { "" }
+                let rest = if at < text.len() { named_links(b,text[at+1..],links) } else { "" }
                 v.text("body", rest, v.style(if relay { mono(l.ink,14.0) } else { ui.Style { color: .Some(l.ink), font: ui.Font.sized(16.0,ui.FACE_REGULAR) } }))
                 if !tags.is_empty() {
                     v.text("tags", "#${std.text.join(tags, "    #")}", v.style(mono(l.accent,13.0)))
@@ -191,35 +198,22 @@ priv fn queue_strip(b: Browser, mut v: ui.View<u8>) {
     }
 }
 
-priv fn proof_panel(b: Browser, mut v: ui.View<u8>) {
+priv fn note_details(b: Browser, mut v: ui.View<u8>) {
     let l = b.look
-    let rail = v.style(ui.Style { bg: .Some(ui.Color.mix_srgb(l.bg,l.selection,0.5)), clip_children: true })
+    let rail = v.style(ui.Style { bg: .Some(ui.Color.mix_srgb(l.bg,l.ink,0.045)), clip_children: true })
     v.col("proof", ui.Box { w: .Fixed(v.width()*0.31), h: .Fill, gap: 14.0, style: rail }.with_pad_all(18.0)) { mut v =>
         stripes(l, mut v, true)
-        if b.review is .Some(review) {
-            v.text("label", "PROPOSED APPEND", v.style(mono(l.ink,12.0)))
-            divider(l, mut v, "before")
-            v.scroll("insert", ui.Box { h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
-                let insert = review.insertion()
-                v.text("breaks", "2 LINE BREAKS  /  ${insert.len()} B TOTAL", v.style(mono(l.ink)))
-                v.text("change", insert[2..], v.style(mono(l.accent,14.0)))
-            }
-            divider(l, mut v, "after")
-            v.text("cancel", "Esc    Keep original", v.style(mono(l.ink,13.0)))
-            divider(l, mut v, "rule")
-            v.text("apply", "Y      Apply edit", v.style(mono(l.accent,14.0)))
-            return
-        }
-        v.text("label", "DRAFT ACTIONS", v.style(mono(l.ink)))
+        v.text("label", "NOTE DETAILS", v.style(mono(l.ink)))
+        if b.list.row(b.cursor) is .Some((id,_)) { v.text("id", "Local note  #$id", v.style(mono(l.ink,13.0))) }
+        divider(l, mut v, "a")
         if b.list.folder() == .Inbox {
-            v.text("edit", "Enter    Edit draft", v.style(mono(l.accent,13.0)))
-            divider(l, mut v, "a")
-            v.text("move", "Shift ↑ ↓    Move in queue", v.style(mono(l.ink,12.0)))
-            divider(l, mut v, "b")
-            v.text("file", "A    Archive", v.style(mono(l.ink,12.0)))
-            divider(l, mut v, "c")
-            v.text("append", "P    Preview append from Quick Capture", v.style(mono(l.accent,13.0)))
-        } else { v.text("restore", "U    Restore to Inbox", v.style(mono(l.accent,13.0))) }
+            if !filtered(b) {
+                v.text("move", "Shift ↑ ↓    Move in Inbox", v.style(mono(l.ink,12.0)))
+                divider(l, mut v, "b")
+            }
+            v.text("append", "P    Append Capture…", v.style(mono(l.accent,12.0)))
+            v.text("proposal", "M    Proposal…", v.style(mono(l.accent,12.0)))
+        } else { v.text("restore", "U    Return to Inbox", v.style(mono(l.accent,13.0))) }
     }
 }
 
@@ -257,7 +251,7 @@ priv fn chart(b: Browser, mut v: ui.View<u8>, w: f32, h: f32, links: Vec<u64>) {
             for side in 0..2 {
                 if side == 1 {
                     v.col("center", ui.Box { h: .Fill }.with_pad_xy(48.0,35.0)) { mut v =>
-                        article(b, mut v)
+                        article(b, mut v, links)
                     }
                 }
                 v.col("side$side", ui.Box { w: .Fixed(w*0.18), h: .Fill, justify: .SpaceBetween }) { mut v =>
@@ -268,6 +262,8 @@ priv fn chart(b: Browser, mut v: ui.View<u8>, w: f32, h: f32, links: Vec<u64>) {
                         let .Some((id,label)) = b.list.row(links[i]) else { continue }
                         let box = v.style(ui.Style { bg: .Some(l.bg), border: .Some(l.accent), border_w: 1.0, clip_children: true })
                         v.col("node$i", ui.Box { h: .Fixed(46.0), style: box, gap: 3.0 }.with_pad_all(8.0)) { mut v =>
+                            v.on_click((49+i).to_u8())
+                            v.describe_click_label("Follow link ${i+1} to $label")
                             v.text("id", "◆  ${i+1}    /    #$id", v.style(mono(l.accent)))
                             v.text("draft", label, v.style(mono(l.ink)))
                         }

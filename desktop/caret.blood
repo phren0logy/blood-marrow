@@ -6,6 +6,7 @@ priv fn editor_focus(mut p: Page, mut scene: ui.Scene<u8>, focused: bool) {
         p.preedit = ""
         // Cancel even if a new enter arrives in the same poll batch.
         scene.eph.cancel_ime = true
+        scene.input_with(mut p, .Cancel, paint, ignore)
     }
     scene.invalidate()
 }

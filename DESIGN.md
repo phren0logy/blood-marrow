@@ -10,7 +10,19 @@ executable `marrow`, application ID `io.github.phren0logy.MarrowLab`,
 IPC endpoint and data directory distinct. Use invented notes exclusively.
 Leave installed libraries, desktop bindings and existing profiles untouched.
 
-## Two ways to write
+## One library and two ways to write
+
+The three navigation choices answer “Where will I find this again?”
+Capture and Scratchpad each resume their own text. Notes opens Inbox,
+Archive and Trash. Filing changes a note's location. Search, flags and
+tags narrow the Inbox without changing membership or creating copies.
+Use the first nonblank line as the title and keep the full text editable.
+Never match a note by its title. Two notes can have the same first line.
+
+Relay, Sonar and Press change presentation. At full desktop size every
+layout offers the same filing, linking, append and proposal actions.
+An append keeps Capture intact. A proposal is an explicitly reviewed
+draft file. Neither action moves the source note or approves its content.
 
 | Event | Quick Capture | Scratchpad |
 | --- | --- | --- |
@@ -264,12 +276,12 @@ profile even if its numeric generation matches.
 Keep the keyboard trial isolated. The window needs a disposable profile,
 a private compositor and the lab environment guard. The default is Quick
 Capture. Use `pad` or `inbox` after the profile path to start in another view.
-Ctrl+1, Ctrl+2 and Ctrl+3 select Quick Capture, Scratchpad and Inbox
+Ctrl+1, Ctrl+2 and Ctrl+3 select Quick Capture, Scratchpad and Notes
 respectively. Use Command on macOS.
 The renderer, multiline document, keyboard commands and selection belong
 to desktop. The CLI exposes no renderer or clipboard operations.
 
-Quick Capture, Scratchpad and Inbox share a window. On a disposable
+Quick Capture, Scratchpad and Notes share one app. On a disposable
 seat, later invocations request a view through [profile locks](desktop/launcher.blood).
 Acknowledgement confirms receipt only. Verify the active view and
 keyboard focus before typing. Preserve a visible unresolved edit for

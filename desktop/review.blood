@@ -66,9 +66,14 @@ priv fn review_window(mut sh: ui.Window, profile: str, id: u64, destination: str
         std.sys.Stdio.eprintln("Select a nonempty Inbox draft and an absolute Markdown destination.")
         return 3
     }
+    present_review(mut sh,move review,id,destination,mut appearance,false)
+}
+
+priv fn present_review(mut sh: ui.Window, move review: marrow.Review, id: u64, destination: str, mut appearance: Appearance, from_notes: bool) -> u8
+    needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Clock } {
     let p = Proof { draft: id, revision: review.revision(), destination: destination.clone(), body: review.markdown() }
     let scene = ui.Scene.new<u8>(920.0, 520.0)
-    let focused = false
+    let focused = from_notes
     let events: [ui.engine.HostEvent; 1] = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }]
     loop {
         if update_look(mut appearance, mut p.look, .Review, std.sys.Clock.now()) { scene.invalidate() }
@@ -92,7 +97,10 @@ priv fn review_window(mut sh: ui.Window, profile: str, id: u64, destination: str
             }
             match proof_key(mut p, key, mods) {
                 .Stay => (),
-                .Close => { return p.result ?? 0 },
+                .Close => {
+                    if from_notes { appearance.return_note = .Some(id); appearance.destination = .Some(.Browse) }
+                    return p.result ?? 0
+                },
                 .Publish => { p.result = .Some(review.publish()) },
             }
             scene.invalidate()

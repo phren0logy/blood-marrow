@@ -17,7 +17,7 @@ priv fn badge(profile: str) -> Badge needs { std.sys.Fs } {
     let action = if unfinished { "Resume capture" } else { "Quick Capture" }
     Badge {
         text: "/// $count$mark",
-        tooltip: "Left click   $action\nRight click   Inbox",
+        tooltip: "Left click   $action\nRight click   Notes",
         class: if unfinished { "active" } else { "idle" },
     }
 }

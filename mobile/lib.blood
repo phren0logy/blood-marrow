@@ -4,7 +4,7 @@ namespace mobile
 pub enum Layout { Relay, Sonar, Press }
 
 @derive(Copy, Eq)
-priv enum Action { Layout, Keep, Send, Retry, Resume, Previous, Next, Capture, Pad, Inbox, Open }
+priv enum Action { Layout, Keep, Send, Retry, Resume, Previous, Next, Capture, Pad, Notes(marrow.Folder), Open(u64), OpenSaved }
 
 @derive(Copy, Eq)
 priv enum Editor { Capture, Pad, Draft(u64) }
@@ -71,14 +71,15 @@ pub fn Capture.composition(mut c: Capture, active: bool) {
 }
 
 priv fn status(m: Model) -> str {
-    if m.resume_failed { return "Original profile unavailable" }
+    if m.resume_failed { return "Note or profile unavailable" }
     match m.outcome {
         .Failed => "Save unresolved · Keep open",
         .TooLarge => "Not saved · Shorten the note",
-        .Empty => "Write something before sending",
-        .Saved { id, .. } => "Saved to Inbox · #$id",
-        .Hidden => "Kept locally",
-        .Current => if m.composing { "Finish composing" } else { "Saved locally" },
+        .Empty => "Write something first",
+        .Saved { .. } => if m.editor == .Pad { "Moved to Inbox" } else { "Added to Inbox" },
+        .Hidden | .Current => if m.composing { "Finish composing" } else {
+            match m.editor { .Capture => "Saved in Capture", .Pad => "Saved in Scratchpad", .Draft(_) => "Saved in Inbox" }
+        },
     }
 }
 
@@ -93,100 +94,111 @@ priv fn draw(m: Model, mut v: ui.View<Action>) {
     // Keep capture/line mounted at the same key through every size change.
     let compact = m.line_mode && v.height() < 270.0
     let compact_bar = compact && v.width() >= 480.0
-    let show_page = v.height() >= 170.0
-    let (from,until) = if m.line_mode { current_line(m) } else { (0u64,m.text.len()) }
     let tight = m.line_mode && v.height() < 390.0
     let gap: f32 = if tight { 4.0 } else { 10.0 }
     let pad: f32 = if tight { 6.0 } else { 14.0 }
     v.col("capture", ui.Box { h: .Fill, gap, style: paper }.with_pad_all(pad)) { mut v =>
-        let title = match m.mode { .Relay => "RELAY", .Sonar => "(( SONAR ))", .Press => "Press" }
-        if !compact {
-            v.row("head", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
-                let heading = if m.inbox.is_some() { "Inbox" } else {
-                    match m.editor { .Capture => "Quick Capture", .Pad => "Scratchpad", .Draft(id) => "Draft #$id" }
-                }
-                v.text("title", heading, v.style(ui.Style { font: ui.Font { face: ui.FACE_SEMIBOLD, size_pt: if m.mode == .Press { 21.0 } else { 16.0 } } }))
-                v.button_box("layout", title, .Fixed(116.0), .Fixed(48.0), secondary, .Layout)
-            }
-        }
-        if navigable(m) && (v.height() >= 340.0 || m.inbox.is_some()) {
-            v.row("tabs", ui.Box { gap: 6.0 }) { mut v =>
-                let editing = m.inbox.is_none()
-                v.button_box("capture", "Capture", .Fill, .Fixed(44.0), if editing && m.editor == .Capture { active } else { secondary }, .Capture)
-                v.button_box("pad", "Scratchpad", .Fill, .Fixed(44.0), if editing && m.editor == .Pad { active } else { secondary }, .Pad)
-                v.button_box("inbox", "Inbox", .Fill, .Fixed(44.0), if editing { secondary } else { active }, .Inbox)
-            }
-        }
+        draw_header(m, mut v, active, secondary, compact)
         if m.inbox is .Some(list) {
-            let count = list.len()
-            if m.resume_failed {
-                v.text("error", "Unavailable · Refresh Inbox", ui.StyleId.none())
-            }
-            if list.row(m.index) is .Some((id, _)) {
-                v.text("position", "Draft #$id · ${m.index+1} of $count", ui.StyleId.none())
-                v.scroll("excerpt", ui.Box { h: .Fill }) { mut v =>
-                    v.text("text", list.excerpt(m.index) ?? "", ui.StyleId.none())
-                }
-                v.row("browse", ui.Box { gap: 6.0 }) { mut v =>
-                    if m.index > 0 { v.button_box("prev", "Previous", .Fill, .Fixed(44.0), secondary, .Previous) }
-                    v.button_box("open", "Open", .Fill, .Fixed(44.0), active, .Open)
-                    if m.index+1 < count { v.button_box("next", "Next", .Fill, .Fixed(44.0), secondary, .Next) }
-                }
-            } else {
-                v.text("empty", "Inbox is empty", ui.StyleId.none())
-            }
+            draw_notes(list, m.index, m.resume_failed, mut v, active, secondary)
             return
         }
-        if !compact && m.mode == .Sonar {
-            v.row("radar", ui.Box { gap: 3.0 }) { mut v =>
-                let pos = m.selection.caret * 23 / std.num.max(1u64, m.text.len())
-                for i in 0..24 {
-                    v.rect("tick$i", ui.Box { h: .Fixed(6.0), style: if pos == i { active } else { secondary } })
-                }
+        if !compact { draw_marker(m, mut v, active, secondary) }
+        draw_editor(m, mut v, secondary, compact_bar)
+        draw_actions(m, mut v, active, secondary, compact_bar)
+    }
+}
+
+priv fn layout_button(mode: Layout, mut v: ui.View<Action>, secondary: ui.StyleId) {
+    let title = match mode { .Relay => "RELAY", .Sonar => "(( SONAR ))", .Press => "Press" }
+    v.button_box("layout", title, .Fixed(116.0), .Fixed(48.0), secondary, .Layout)
+}
+
+priv fn draw_header(m: Model, mut v: ui.View<Action>, active: ui.StyleId, secondary: ui.StyleId, compact: bool) {
+    if !compact {
+        v.row("head", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+            let heading = if m.inbox.is_some() { "Notes" } else {
+                match m.editor { .Capture => "Capture", .Pad => "Scratchpad", .Draft(_) => "Inbox note" }
+            }
+            v.text("title", heading, v.style(ui.Style { font: ui.Font { face: ui.FACE_SEMIBOLD, size_pt: if m.mode == .Press { 21.0 } else { 16.0 } } }))
+            layout_button(m.mode, mut v, secondary)
+        }
+    }
+    if navigable(m) && (v.height() >= 340.0 || m.inbox.is_some()) {
+        v.row("tabs", ui.Box { gap: 6.0 }) { mut v =>
+            let editing = m.inbox.is_none()
+            v.button_box("capture", "Capture", .Fill, .Fixed(44.0), if editing && m.editor == .Capture { active } else { secondary }, .Capture)
+            v.button_box("pad", "Scratchpad", .Fill, .Fixed(44.0), if editing && m.editor == .Pad { active } else { secondary }, .Pad)
+            v.button_box("notes", "Notes", .Fill, .Fixed(44.0), if editing { secondary } else { active }, .Notes(.Inbox))
+        }
+    }
+}
+
+priv fn draw_marker(m: Model, mut v: ui.View<Action>, active: ui.StyleId, secondary: ui.StyleId) {
+    if m.mode == .Sonar {
+        v.row("radar", ui.Box { gap: 3.0 }) { mut v =>
+            let pos = m.selection.caret * 23 / std.num.max(1u64, m.text.len())
+            for i in 0..24 {
+                v.rect("tick$i", ui.Box { h: .Fixed(6.0), style: if pos == i { active } else { secondary } })
             }
         }
-        if !compact && m.mode == .Press { v.rect("rule", ui.Box { h: .Fixed(2.0), style: active }) }
-        if m.outcome == .Failed || m.outcome is .Saved { .. } || m.outcome == .Hidden {
-            v.scroll("review", ui.Box { h: .Fill }) { mut v => v.text("body", m.text, ui.StyleId.none()) }
-        } else if m.line_mode {
-            let current = m.text[from..until]
-            if show_page {
-                v.scroll("page", ui.Box { h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
-                    v.text("previous", if from == 0 && until == m.text.len() { "Return starts a new line" }
-                        else { "${m.text[..from]}› $current${m.text[until..]}" }, ui.StyleId.none())
-                }
+    }
+    if m.mode == .Press { v.rect("rule", ui.Box { h: .Fixed(2.0), style: active }) }
+}
+
+priv fn draw_editor(m: Model, mut v: ui.View<Action>, secondary: ui.StyleId, compact_bar: bool) {
+    let show_page = v.height() >= 170.0
+    let (from,until) = if m.line_mode { current_line(m) } else { (0u64,m.text.len()) }
+    if m.outcome == .Failed || m.outcome is .Saved { .. } || m.outcome == .Hidden {
+        v.scroll("review", ui.Box { h: .Fill }) { mut v => v.text("body", m.text, ui.StyleId.none()) }
+    } else if m.line_mode {
+        let current = m.text[from..until]
+        if show_page {
+            v.scroll("page", ui.Box { h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+                v.text("previous", if from == 0 && until == m.text.len() { "Return starts a new line" }
+                    else { "${m.text[..from]}› $current${m.text[until..]}" }, ui.StyleId.none())
             }
-            if !m.composing && v.height() >= 340.0 && (from > 0 || until < m.text.len()) {
-                v.row("lines", ui.Box { gap: 10.0 }) { mut v =>
-                    if from > 0 { v.button_box("prev", "Previous line", .Fill, .Fixed(44.0), secondary, .Previous) }
-                    if until < m.text.len() { v.button_box("next", "Next line", .Fill, .Fixed(44.0), secondary, .Next) }
-                }
-            }
-            let end = ui.doc.Selection { anchor: current.len(), caret: current.len() }
-            v.platform_field_with_hint(line_key(m), "Current line", "Write a line…", current, end, m.rev, false,
-                ui.FieldSpec { h: .Fixed(48.0), font: .Some(ui.Font { size_pt: 16.0 }) })
-        } else {
-            v.platform_field_with_hint("body", "Draft text", "Write a note…", m.text, m.selection, m.rev, true,
-                ui.FieldSpec { h: .Fill, follow_caret: true, swipe_dismiss: true, smooth_ime_step: true,
-                    font: .Some(ui.Font { size_pt: if m.mode == .Press { 19.0 } else { 16.0 } }) })
         }
-        let hidden_lines = compact_bar && !show_page && m.outcome == .Current && from > 0
-        v.text("status", if hidden_lines { "${status(m)} · Earlier lines hidden" } else { status(m) }, ui.StyleId.none())
-        if m.outcome == .Failed {
-            v.button_box("retry", "Retry save", .Fill, .Fixed(52.0), active, .Retry)
-        } else if m.line_mode && (m.outcome == .Hidden || m.outcome is .Saved { .. }) {
-            v.button_box("resume", if m.editor == .Pad { "Open Scratchpad" } else { "Open Quick Capture" }, .Fill, .Fixed(52.0), active, .Resume)
-        } else if !m.composing && (m.outcome == .Current || m.outcome == .Empty) {
-            v.row("actions", ui.Box { gap: 10.0 }) { mut v =>
-                if compact_bar {
-                    v.button_box("layout", title, .Fixed(116.0), .Fixed(48.0), secondary, .Layout)
-                }
-                if m.editor is .Draft(_) {
-                    v.button_box("done", "Done", .Fill, .Fixed(52.0), active, .Inbox)
-                } else {
-                    v.button_box("keep", "Keep for later", .Fill, .Fixed(52.0), secondary, .Keep)
-                    v.button_box("send", "Send to Inbox", .Fill, .Fixed(52.0), active, .Send)
-                }
+        if !m.composing && v.height() >= 340.0 && (from > 0 || until < m.text.len()) {
+            v.row("lines", ui.Box { gap: 10.0 }) { mut v =>
+                if from > 0 { v.button_box("prev", "Previous line", .Fill, .Fixed(44.0), secondary, .Previous) }
+                if until < m.text.len() { v.button_box("next", "Next line", .Fill, .Fixed(44.0), secondary, .Next) }
+            }
+        }
+        let end = ui.doc.Selection { anchor: current.len(), caret: current.len() }
+        v.platform_field_with_hint(line_key(m), "Current line", "Write a line…", current, end, m.rev, false,
+            ui.FieldSpec { h: .Fixed(48.0), font: .Some(ui.Font { size_pt: 16.0 }) })
+    } else {
+        v.platform_field_with_hint("body", "Draft text", "Write a note…", m.text, m.selection, m.rev, true,
+            ui.FieldSpec { h: .Fill, follow_caret: true, swipe_dismiss: true, smooth_ime_step: true,
+                font: .Some(ui.Font { size_pt: if m.mode == .Press { 19.0 } else { 16.0 } }) })
+    }
+    let hidden_lines = compact_bar && !show_page && m.outcome == .Current && from > 0
+    v.text("status", if hidden_lines { "${status(m)} · Earlier lines hidden" } else { status(m) }, ui.StyleId.none())
+}
+
+priv fn draw_actions(m: Model, mut v: ui.View<Action>, active: ui.StyleId, secondary: ui.StyleId, compact_bar: bool) {
+    if m.outcome == .Failed {
+        v.button_box("retry", "Retry save", .Fill, .Fixed(52.0), active, .Retry)
+    } else if m.line_mode && (m.outcome == .Hidden || m.outcome is .Saved { .. }) {
+        v.row("after", ui.Box { gap: 8.0 }) { mut v =>
+            if m.outcome is .Saved { .. } {
+                v.button_box("resume", if m.editor == .Pad { "New Scratchpad" } else { "New capture" }, .Fill, .Fixed(52.0), secondary, .Resume)
+                v.button_box("open", "Open note", .Fill, .Fixed(52.0), active, .OpenSaved)
+            } else {
+                v.button_box("resume", if m.editor == .Pad { "Resume Scratchpad" } else { "Resume Capture" }, .Fill, .Fixed(52.0), active, .Resume)
+            }
+        }
+    } else if !m.composing && (m.outcome == .Current || m.outcome == .Empty) {
+        v.row("actions", ui.Box { gap: 10.0 }) { mut v =>
+            if compact_bar {
+                layout_button(m.mode, mut v, secondary)
+            }
+            if m.editor is .Draft(_) {
+                v.button_box("done", "Done", .Fill, .Fixed(52.0), active, .Notes(.Inbox))
+            } else {
+                v.button_box("keep", "Keep for later", .Fill, .Fixed(52.0), secondary, .Keep)
+                v.button_box("send", if m.editor == .Pad { "Move to Inbox" } else { "Add to Inbox" }, .Fill, .Fixed(52.0), active, .Send)
             }
         }
     }
@@ -208,7 +220,7 @@ pub fn Capture.route(mut c: Capture, event: ui.engine.HostEvent) needs { std.sys
         c.model.mode = match c.model.mode { .Relay => .Sonar, .Sonar => .Press, .Press => .Relay }
         return
     }
-    if c.model.inbox.is_some() || action == .Capture || action == .Pad || action == .Inbox || action == .Resume {
+    if c.model.inbox.is_some() || action == .Capture || action == .Pad || action is .Notes(_) || action == .Resume || action == .OpenSaved {
         if navigable(c.model) { navigate(mut c.model, action) }
         return
     }

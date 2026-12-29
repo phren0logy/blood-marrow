@@ -120,10 +120,8 @@ priv fn proposal_edit(path: str, id: u64, destination: str, publish: bool) -> u8
     defer bsqlite.Database.close(move db)
     if publish { let _ = db.exec("BEGIN IMMEDIATE")? }
     let owner = recover(mut db)?
-    let .Some(buffer) = saved_buffer(owner, id) else { return report(3, "missing_draft", "Select a saved Inbox draft.") }
-    let .Inbox { revision, .. } = buffer.version else { return 3 }
-    if empty_submission(buffer.note.text) { return report(3, "empty", "Choose a nonempty saved draft.") }
-    let markdown = edit_body(source, before, buffer.note.text) catch {
+    let (revision,text) = proposal_source(owner,id) catch { reason => { return source_error(reason) } }
+    let markdown = edit_body(source, before, text) catch {
         EditRefusal.NotDraft => { return report(3, "not_draft", "Only one plain top-level status: draft can be edited. Use the source editor.") },
         EditRefusal.NoSelection => { return report(2, "no_selection", "Send the exact passage to replace on stdin.") },
         EditRefusal.Missing => { return report(3, "missing_passage", "Select exact text from the body. Metadata cannot be edited here.") },
@@ -132,7 +130,7 @@ priv fn proposal_edit(path: str, id: u64, destination: str, publish: bool) -> u8
     }
     let review = ProposalEdit {
         account: owner.account.clone(), id, revision, destination: destination.clone(),
-        source: source.clone(), before, after: buffer.note.text.clone(), markdown: markdown.clone(),
+        source: source.clone(), before, after: text, markdown: markdown.clone(),
         retain_previous_in_folder: true,
     }
     let bytes = "${std.json.encode(review)}\n"

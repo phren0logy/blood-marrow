@@ -1,7 +1,12 @@
 # Search the local Inbox
 
-Marrow is a local scratchpad. This command finds saved drafts in its Inbox by
-text, tag or flag. It prints matching draft numbers, not their contents.
+On desktop, open **Notes** and choose **Search Inbox** or press Ctrl+F
+(Command+F on Mac). Type text and press Enter. **Flagged** and **Tag**
+narrow the same results. Choose **Inbox** to see all notes again.
+Search covers the current text of Inbox notes only. Archive, Trash,
+Capture, Scratchpad and earlier versions stay out of the results.
+
+The command line uses the same matching rules and prints matching draft numbers.
 First [create a disposable profile](../README.md#try-a-disposable-profile), the
 folder that holds your drafts. Use the same shell, so that `$profile` is set.
 

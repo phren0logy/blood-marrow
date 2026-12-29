@@ -1,0 +1,157 @@
+namespace desktop
+
+@derive(Copy, Eq)
+priv enum Prompt { Search, Tag, Proposal }
+
+priv fn notes_header(b: Browser, mut v: ui.View<u8>) {
+    let l = b.look
+    let mode = match l.mode { .Relay => "RELAY", .Sonar => "SONAR", .Press => "PRESS" }
+    masthead(l, mut v, "NOTES   /   $mode", layout_hint(l))
+    if b.pending.is_some() || b.review.is_some() {
+        if b.list.row(b.cursor) is .Some((_,title)) {
+            v.row("subject", ui.Box { h: .Fixed(65.0), align: .Center }.with_pad_xy(16.0,0.0)) { mut v =>
+                v.text("note", title, v.style(heading_style(l)))
+            }
+        }
+        return
+    }
+    switcher(l, mut v, .Browse, b.list.pad_title() ?? "")
+    let folder = b.list.folder()
+    let tag = if b.tag.is_empty() { "Tag…" } else { "#${b.tag}" }
+    let search = if b.query.is_empty() { "Search Inbox…" } else { "Find · ${b.query}" }
+    let controls: [(u8,str,bool);6] = [(150,"Inbox",folder == .Inbox),(151,"Archive",folder == .Archive),
+        (152,"Trash",folder == .Trash),(153,"Flagged",b.flagged),(154,tag,!b.tag.is_empty()),(155,search,!b.query.is_empty())]
+    v.row("folders", ui.Box { h: .Fixed(35.0), gap: 4.0, align: .Center }) { mut v =>
+        for (id,label,active) in controls {
+            let style = mono(if active { l.accent } else { l.ink },12.0)
+            style.bg = .Some(if active { l.selection } else { l.bg })
+            style.hover_bg = .Some(l.selection)
+            style.clip_children = true
+            v.button_box("$id", label, .Fill, .Fixed(28.0), v.style(style), id)
+        }
+    }
+}
+
+priv fn filtered(b: Browser) -> bool { b.flagged || !b.query.is_empty() || !b.tag.is_empty() }
+
+priv fn select_folder(mut b: Browser, folder: marrow.Folder, query: str = "", flagged: bool = false, tag: str = "") needs { std.sys.Fs } {
+    let ok = if folder == .Inbox { b.list.filter(query,flagged,tag) } else { b.list.show(folder) }
+    if !ok { b.stale = true; return }
+    b.stale = false
+    b.cursor = 0
+    b.trail.clear()
+    b.links_open = false
+    b.notice = ""
+    b.query = query.clone()
+    b.flagged = flagged
+    b.tag = tag.clone()
+}
+
+priv fn empty_notes(b: Browser, mut v: ui.View<u8>) {
+    let l = b.look
+    let paper = v.style(ui.Style { bg: .Some(l.bg) })
+    v.col("inbox", ui.Box { h: .Fill, style: paper }) { mut v =>
+        notes_header(b,mut v)
+        v.col("empty", ui.Box { h: .Fill, gap: 14.0, align: .Center, justify: .Center }) { mut v =>
+            let title = if b.stale { "List changed or unavailable" } else if filtered(b) { "No matching notes in Inbox" }
+                else { match b.list.folder() { .Inbox => "Inbox is empty", .Archive => "Archive is empty", .Trash => "Trash is empty" } }
+            v.text("message",title,v.style(heading_style(l)))
+            let label = if b.stale { "Refresh" } else if filtered(b) || b.list.folder() != .Inbox { "Show all Inbox notes" } else { "Open Capture" }
+            let style = mono(l.bg,13.0)
+            style.bg = .Some(l.accent)
+            let id: u8 = if b.stale { 114 } else if filtered(b) || b.list.folder() != .Inbox { 150 } else { 201 }
+            v.button_box("action",label,.Fixed(210.0),.Fixed(36.0),v.style(style),id)
+            v.text("notice",b.notice,v.style(hint_style(l)))
+        }
+    }
+}
+
+priv fn begin_prompt(mut b: Browser, kind: Prompt) {
+    b.notice = ""
+    b.prompt = .Some(kind)
+    let value = match kind { .Search => b.query.clone(), .Tag => b.tag.clone(), .Proposal => "" }
+    b.field = page(value,.Capture)
+}
+
+priv fn draw_prompt(b: Browser, kind: Prompt, mut v: ui.View<u8>) {
+    let l = b.look
+    let paper = v.style(ui.Style { bg: .Some(l.bg) })
+    let title = match kind { .Search => "Search Inbox", .Tag => "Filter Inbox by tag", .Proposal => "Create Markdown proposal" }
+    let hint = match kind {
+        .Search => "Exact text, case sensitive. Leave blank to clear search.",
+        .Tag => "Enter an exact tag name. Leave blank to clear this filter.",
+        .Proposal => "Enter a new absolute .md path in Proposals/. Preview before writing.",
+    }
+    v.col("prompt",ui.Box { h: .Fill, style: paper, gap: 14.0 }.with_pad_all(18.0)) { mut v =>
+        v.text("title",title,v.style(heading_style(l)))
+        v.text("hint",hint,v.style(hint_style(l)))
+        let value = b.field.doc.text()
+        let at = b.field.selection.caret
+        let field = v.style(ui.Style { bg: .Some(l.selection), clip_children: true })
+        v.scroll("input",ui.Box { h: .Fill, style: field }.with_pad_all(12.0)) { mut v =>
+            v.text("value", "${value[0..at]}${b.field.preedit}│${value[at..]}",v.style(mono(l.ink,15.0)))
+        }
+        v.text("notice",b.notice,v.style(hint_style(l)))
+        v.row("actions",ui.Box { h: .Fixed(36.0), gap: 8.0 }) { mut v =>
+            let style = mono(l.bg,13.0)
+            style.bg = .Some(l.accent)
+            v.button_box("cancel","Cancel",.Fixed(104.0),.Fill,v.style(mono(l.ink,13.0)),160)
+            v.button_box("apply",if kind == .Proposal { "Preview" } else { "Apply" },.Fixed(128.0),.Fill,v.style(style),161)
+        }
+    }
+}
+
+priv fn prompt_input(mut b: Browser, sh: ui.Window, kind: Prompt, input: ui.Input, click: Option<u8>) -> BrowserIntent needs { ui.WindowHost, std.sys.Fs } {
+    if click == .Some(160) || input is .Key { key: .Escape, .. } { b.prompt = .None; b.notice = ""; return .Stay }
+    if click != .Some(161) && !(input is .Key { key: .Enter, .. }) {
+        let _ = handle(mut b.field,sh,input)
+        return .Stay
+    }
+    if !b.field.preedit.is_empty() { return .Stay }
+    let value = b.field.doc.to_str()
+    if value.len() > 4095 || value.contains("\n") || value.contains("\r") {
+        b.notice = "Enter one line up to 4095 bytes."
+        return .Stay
+    }
+    let tag = b.tag.clone()
+    let query = b.query.clone()
+    let flag = b.flagged
+    match kind {
+        .Search => select_folder(mut b,.Inbox,value,flag,tag),
+        .Tag => select_folder(mut b,.Inbox,query,flag,value),
+        .Proposal => { return .Preview },
+    }
+    b.prompt = .None
+    .Stay
+}
+
+priv fn click_note(mut b: Browser, msg: u8) -> BrowserIntent needs { std.sys.Fs } {
+    if b.review.is_some() || b.pending.is_some() {
+        if msg == 121 || msg == 110 { return navigate(mut b,.Char(msg.to_u32()),ui.Mods {}) }
+        return .Stay
+    }
+    if b.stale && msg != 114 { return .Stay }
+    match msg {
+        150 => select_folder(mut b,.Inbox),
+        151 => select_folder(mut b,.Archive),
+        152 => select_folder(mut b,.Trash),
+        153 => {
+            let tag = b.tag.clone()
+            let query = b.query.clone()
+            let flag = !b.flagged
+            select_folder(mut b,.Inbox,query,flag,tag)
+        },
+        154 => begin_prompt(mut b,.Tag),
+        155 => begin_prompt(mut b,.Search),
+        _ if msg >= 100 && msg <= 105 => {
+            let (start,end) = page_bounds(b.cursor,b.list.len())
+            let index = start + (msg.to_u64()-100)
+            if index < end { b.cursor = index; b.notice = "" }
+        },
+        _ => {
+            let key: ui.KeyIn = match msg { 8 => .Left, 13 => .Enter, 127 => .Char('d'), 156 => .Up, 157 => .Down, _ => .Char(msg.to_u32()) }
+            return navigate(mut b,key,ui.Mods {})
+        },
+    }
+    .Stay
+}

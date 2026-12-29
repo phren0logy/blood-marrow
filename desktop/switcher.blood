@@ -27,27 +27,34 @@ priv fn mode_icon(mut v: ui.View<u8>, task: Task, ink: ui.Color) {
     }
 }
 
-priv fn switcher(l: Look, mut v: ui.View<u8>, active: Task) {
+priv fn switcher(l: Look, mut v: ui.View<u8>, active: Task, pad: str = "") {
     let compact = v.width() < 550.0
     v.row("modes", ui.Box { h: .Fixed(30.0), gap: 4.0 }) { mut v =>
-        let modes: [(u32, str); 3] = [('1', "Capture"), ('2', "Scratchpad"), ('3', "Inbox")]
+        let modes: [(u32, str); 3] = [('1', "Capture"), ('2', "Scratchpad"), ('3', "Notes")]
         for (digit, name) in modes {
             let .Some(task) = mode_digit(digit) else { continue }
-            let here = task == active
+            let here = task == active || (active == .Edit && task == .Browse)
             let ink = if here { l.bg } else { l.ink }
             let style = mono(ink, 12.0)
             style.bg = .Some(if here { l.accent } else { l.bg })
             if !here { style.hover_bg = .Some(l.selection) }
             let key = std.text.from_scalar(digit)
-            let label = if compact { name.clone() } else { "$name  ${modifier()}+$key" }
+            style.clip_children = true
+            let label = if task == .Pad && !pad.is_empty() && v.width() >= 800.0 { "Resume Scratchpad · $pad" }
+                else if compact { name.clone() } else { "$name  ${modifier()}+$key" }
             v.row(key, ui.Box { h: .Fill, align: .Center, justify: .Center, gap: 6.0, style: v.style(style) }) { mut v =>
-                v.on_click(digit.to_u8())
+                v.on_click(digit.to_u8() - 48 + 200)
                 v.describe_click_label(if here { "$label, current" } else { label.clone() })
                 mode_icon(mut v, task, ink)
                 v.text("name", label, v.style(mono(ink, 12.0)))
             }
         }
     }
+}
+
+priv fn mode_button(msg: u8) -> Option<Task> {
+    if msg < 201 || msg > 203 { return .None }
+    mode_digit(msg.to_u32() - 200 + 48)
 }
 
 priv fn mode_digit(digit: u32) -> Option<Task> {
@@ -66,14 +73,31 @@ priv fn button_input(input: ui.Input) -> bool {
     }
 }
 
-priv fn editor_mode(mut p: Page, mut scene: ui.Scene<u8>, input: ui.Input) -> Option<Task> {
-    if !button_input(input) { return mode_key(input) }
+priv fn editor_action(mut p: Page, mut scene: ui.Scene<u8>, input: ui.Input) -> Option<EditorAction> {
+    if input is .Preedit { .. } { scene.input_with(mut p, .Cancel, paint, ignore) }
+    if !p.focused || !p.preedit.is_empty() || p.tagging.is_some() || p.save != .Current { return .None }
+    if !button_input(input) {
+        if p.receipt.is_some() && input is .Key { key: .Escape, .. } { return .Some(.Close) }
+        if mode_key(input) is .Some(task) { return .Some(.Go(task)) }
+        return .None
+    }
     scene.input_with(mut p, input, paint, editor_button)
-    std.mem.replace(mut p.destination, .None)
+    std.mem.replace(mut p.action, .None)
 }
 
 priv fn editor_button(mut p: Page, move msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> {
-    p.destination = mode_digit(msg.to_u32())
+    if p.receipt.is_some() {
+        p.action = match msg { 210 => .Some(.Close), 212 => .Some(.Open), _ => .None }
+    } else if mode_button(msg) is .Some(task) {
+        p.action = .Some(.Go(task))
+    } else if !p.writing {
+        p.action = match msg {
+            210 => .Some(.Close),
+            211 if p.surface is .Saved(_) => .Some(.Go(.Browse)),
+            211 => .Some(.Submit),
+            _ => .None,
+        }
+    }
     cmds
 }
 
@@ -84,6 +108,7 @@ priv fn inbox_mode(mut b: Browser, mut scene: ui.Scene<u8>, input: ui.Input) -> 
 }
 
 priv fn inbox_button(mut b: Browser, move msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> {
-    b.destination = mode_digit(msg.to_u32())
+    b.destination = mode_button(msg)
+    if b.destination.is_none() { b.clicked = .Some(msg) }
     cmds
 }

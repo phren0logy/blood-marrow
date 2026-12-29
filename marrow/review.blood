@@ -6,11 +6,26 @@ pub struct Review {
     priv frozen: Proposal,
 }
 
+@derive(Copy)
+priv enum SourceRefusal { Missing, Empty }
+
+priv fn proposal_source(owner: Owner, id: u64) -> (u64,str) fails { SourceRefusal } {
+    if !owner.inbox.contains(id) { fail .Missing }
+    let draft = owner.drafts[id-1]
+    if empty_submission(draft.note.text) { fail .Empty }
+    (draft.history.len(), draft.note.text.clone())
+}
+
+priv fn source_error(reason: SourceRefusal) -> u8 needs { std.sys.Stdio } {
+    match reason {
+        .Missing => report(3, "missing_draft", "Select a saved Inbox draft."),
+        .Empty => report(3, "empty", "Choose a nonempty saved draft."),
+    }
+}
+
 priv fn selected_proposal(owner: Owner, id: u64, destination: str) -> Option<Proposal> {
-    let buffer = saved_buffer(owner, id)?
-    let .Inbox { revision, .. } = buffer.version else { return .None }
-    if empty_submission(buffer.note.text) { return .None }
-    .Some(proposal_snapshot(owner, id, revision, destination, buffer.note.text))
+    let (revision,text) = proposal_source(owner,id) ?? { return .None }
+    .Some(proposal_snapshot(owner, id, revision, destination, text))
 }
 
 pub fn review_new(profile: str, id: u64, destination: str) -> Option<Review> needs { std.sys.Fs } {

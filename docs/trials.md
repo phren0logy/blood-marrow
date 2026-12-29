@@ -30,7 +30,7 @@ complete or cancel a filing confirmation before switching.
 | --- | --- | --- |
 | `capture` or omitted | Quick Capture | Ctrl+1 |
 | `pad` | Scratchpad | Ctrl+2 |
-| `inbox` | Inbox | Ctrl+3 |
+| `inbox` | Notes, starting in Inbox | Ctrl+3 |
 
 For the [tray](tray.md) use `badge` to print one JSON line. For a
 [proposal](#browse-linked-drafts-and-review-a-proposal) use `review ID DEST`.
@@ -162,11 +162,11 @@ Leave text composition or a filing confirmation before switching.
 | --- | --- |
 | Quick Capture | Relay |
 | Scratchpad | Press |
-| Browsing Inbox, Archive and Trash | Sonar |
+| Browsing Notes | Relay |
 | Editing a saved draft | Press |
 | Reviewing a new proposal | Press |
 
-Relay keeps the compact editor and an aligned ID column. Sonar shows
+Relay puts first lines and excerpts beside the selected note. Sonar shows
 row distances from the selected draft and marks the caret or selection
 along a strip using relative UTF-8 byte offsets. Press highlights the
 selected headline and compares the opening and current byte counts.
@@ -186,12 +186,25 @@ Missing or incomplete palettes leave the previous colors in place.
 
 ## Browse linked drafts and review a proposal
 
-In the isolated session below, open `--profile DIR inbox`. At 800 × 420
-or larger the second pane previews up to 420 graphemes. Relay keeps the
-six-row index from opening time beside the editor. It is a snapshot.
+In the isolated session below, open `--profile DIR inbox`. At 800 × 480
+or larger, choose **Inbox**, **Archive** or **Trash** in Notes. A nonempty
+Scratchpad has a **Resume** shortcut with its title. Click a row in Relay
+or move with the arrows. The preview shows up to 420 graphemes.
+Enter edits an Inbox note. **Done** returns to it in the full Inbox.
+To edit an archived or trashed note, restore it to Inbox first.
+
+**Search Inbox** (Ctrl+F) matches exact, case-sensitive text. **Tag**
+matches one local tag name. Combine either with **Flagged**. Click
+**Inbox** to clear all filters. To reorder, clear filters first and use
+Shift+Up or Shift+Down. A changed selection requires a refresh with **R**.
+Choose **Archive** or **Trash** in the bottom action row to move a note,
+then confirm the destination. The top folder buttons only change views.
+
+Relay keeps a snapshot of the six-row index beside the editor.
 Use Ctrl+J to hide the index and focus on writing.
 
-Sonar draws up to six distinct outgoing references. Type a literal
+Use **Links** (L) in any full layout. Sonar also draws up to six
+distinct outgoing references directly on its map. Type a literal
 `[[draft:42]]` in a note to refer to local Inbox ID 42. Numbers 1–6
 follow displayed connections. Left returns by stable ID, even after
 reordering. Switching folders clears the route. The scanner treats
@@ -199,14 +212,16 @@ examples and code as plain text too. References are profile-local and
 can point to different notes when text is copied between profiles.
 No link opens an external document or grants access.
 
-In the wide Press Inbox, select a saved draft and press **P** to preview
-appending Quick Capture. Read the proposed text in the right column.
-The byte count includes the two leading LF characters. **Esc** keeps the
+In any wide layout, select an Inbox note and choose **Append Capture**
+(P). Read the proposed text and two leading line breaks in the right
+column. **Esc** keeps the
 original. **Y** appends to the selected draft and leaves Quick Capture
 intact. Review again if either has changed. If the result is uncertain,
 refresh with **R** and check the draft before proposing another append.
 
-For a new proposal, open Marrow with
+For a new Markdown draft choose **Proposal…** (M), enter an absolute
+path under an existing `Proposals/` directory and choose **Preview**.
+Opening the preview writes nothing. You can also start Marrow with
 `--profile DIR review 42 /absolute/disposable/Proposals/Pond.md`.
 Inspect the destination, draft ID, revision and Markdown. Tab toggles
 escaped text so trailing whitespace and line endings can be checked.
@@ -239,14 +254,15 @@ In the isolated session `--profile /absolute/disposable/profile inbox`
 shows six rows per page. New submissions appear at the top. Use Up and
 Down to select, Page Up and Page Down to skip six rows, and Home and End
 to jump to either end. Tab cycles through Inbox, Archive and Trash, even
-when a folder is empty. The highlight and `>` mark the selected ID.
+when a folder is empty. In Relay the highlight marks the selected note.
+Use the footer arrows to move between notes in any full layout.
 
 In Inbox, Enter opens the draft and Shift+Up or Shift+Down moves it.
 A proposes Archive and D proposes Trash. In Archive or Trash, U proposes
-returning the draft to the top of Inbox. Check the ID and destination,
+returning the draft to the top of Inbox. Check the title and destination,
 then press Y. Escape cancels a pending move. A focus loss reported to
 Marrow also cancels it. If the list changes unexpectedly, press R to
-refresh and check the selected ID before continuing.
+refresh and check the selected note before continuing.
 
 Edits autosave. Ctrl+J toggles writing focus. The larger text area keeps
 the draft identity and save status visible. Recovery prompts and tagging

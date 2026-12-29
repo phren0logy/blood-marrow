@@ -45,10 +45,8 @@ priv fn proposal(path: str, id: u64, destination: str, publish: bool) -> u8
     defer bsqlite.Database.close(move db)
     if publish { let _ = db.exec("BEGIN IMMEDIATE")? }
     let owner = recover(mut db)?
-    let .Some(buffer) = saved_buffer(owner, id) else { return report(3, "missing_draft", "Select a saved Inbox draft.") }
-    let .Inbox { revision, .. } = buffer.version else { return 3 }
-    if empty_submission(buffer.note.text) { return report(3, "empty", "Choose a nonempty saved draft.") }
-    let review = proposal_snapshot(owner, id, revision, destination, buffer.note.text)
+    let (revision,text) = proposal_source(owner,id) catch { reason => { return source_error(reason) } }
+    let review = proposal_snapshot(owner, id, revision, destination, text)
     let bytes = "${std.json.encode(review)}\n"
     if !publish {
         std.sys.Stdio.write_out(bytes)?

@@ -1,6 +1,13 @@
 namespace desktop
 
 priv struct Browser {
+    prompt: Option<Prompt> = .None,
+    field: Page = page("", .Capture),
+    query: str = "",
+    flagged: bool = false,
+    tag: str = "",
+    clicked: Option<u8> = .None,
+    links_open: bool = false,
     destination: Option<Task> = .None,
     look: Look = Look {},
     list: marrow.Inbox,
@@ -31,7 +38,9 @@ priv fn change(mut b: Browser, action: marrow.InboxAction) needs { std.sys.Fs } 
     if !b.list.change(b.cursor, action) { b.stale = true; return }
     if action == .Up || action == .Down { refresh(mut b); return }
     let folder = b.list.folder()
-    if !b.list.show(folder) { b.stale = true; return }
+    let updated = if folder == .Inbox { b.list.filter(b.query,b.flagged,b.tag) } else { b.list.show(folder) }
+    if !updated { b.stale = true; return }
+    b.links_open = false
     if b.cursor >= b.list.len() { b.cursor = b.list.len().saturating_sub(1) }
     b.notice = "#$id moved to ${destination(action)}"
 }
@@ -41,13 +50,13 @@ priv fn destination(action: marrow.InboxAction) -> str {
 }
 
 @derive(Copy, Eq)
-priv enum BrowserIntent { Stay, Close, Edit }
+priv enum BrowserIntent { Stay, Close, Edit, Preview }
 
 priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent needs { std.sys.Fs } {
     let plain = !mods.cmd && !mods.ctrl && !mods.opt && !mods.shift
     b.notice = ""
     if b.review is .Some(review) {
-        if plain && key == .Char('y') && b.wide && !b.stale && b.look.mode == .Press {
+        if plain && key == .Char('y') && b.wide && !b.stale {
             if review.apply() {
                 refresh(mut b)
                 b.notice = "Append saved · Capture kept"
@@ -63,26 +72,31 @@ priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent 
     }
     let folder = b.list.folder()
     if !plain {
-        if mods.shift && !mods.ctrl && !mods.cmd && !mods.opt && !b.stale && folder == .Inbox {
+        if mods.cmd && !mods.shift && !mods.opt && key == .Char('f') && !b.stale { begin_prompt(mut b,.Search) }
+        if mods.shift && !mods.ctrl && !mods.cmd && !mods.opt && !b.stale && folder == .Inbox && (key == .Up || key == .Down) {
+            if filtered(b) { b.notice = "Clear filters in Inbox to reorder"; return .Stay }
             if key == .Up && b.cursor > 0 { change(mut b, .Up) }
             if key == .Down && b.cursor + 1 < b.list.len() { change(mut b, .Down) }
         }
         return .Stay
     }
     match key {
+        .Escape if b.links_open => { b.links_open = false },
         .Escape => { return .Close },
         .Char('r') => refresh(mut b),
         _ if b.stale => (),
         .Tab => {
             let next: marrow.Folder = match folder { .Inbox => .Archive, .Archive => .Trash, .Trash => .Inbox }
-            if b.list.show(next) { b.cursor = 0; b.trail.clear() } else { b.stale = true }
+            select_folder(mut b,next)
         },
         _ if b.list.len() == 0 => (),
-        .Char('p') if b.wide && b.look.mode == .Press && folder == .Inbox => {
+        .Char('m') if b.wide && folder == .Inbox => begin_prompt(mut b,.Proposal),
+        .Char('l') if b.wide && folder == .Inbox => { b.links_open = !b.links_open },
+        .Char('p') if b.wide && folder == .Inbox => {
             b.review = b.list.propose(b.cursor)
             if b.review.is_none() { b.notice = "Check capture and refresh" }
         },
-        .Char(c) if b.wide && b.look.mode == .Sonar && c >= '1' && c <= '6' => {
+        .Char(c) if b.wide && (b.links_open || b.look.mode == .Sonar) && c >= '1' && c <= '6' => {
             let links = b.list.neighbors(b.cursor)
             let slot = c.to_u64() - 49
             if slot < links.len() && b.list.row(b.cursor) is .Some((id, _)) {
@@ -90,7 +104,7 @@ priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent 
                 b.cursor = links[slot]
             }
         },
-        .Left if b.look.mode == .Sonar => {
+        .Left => {
             if (try b.trail.pop()) is .Ok(id) {
                 if b.list.locate(id) is .Some(index) { b.cursor = index }
                 else { b.notice = "Previous draft is no longer available" }
@@ -119,8 +133,10 @@ priv fn page_bounds(cursor: u64, count: u64) -> (u64,u64) {
 }
 
 priv fn draw_inbox(b: Browser, mut v: ui.View<u8>) {
-    if v.width() >= 800.0 && v.height() >= 420.0 && !b.stale && b.list.len() > 0 {
-        desk(b, mut v)
+    if b.prompt is .Some(kind) { draw_prompt(b,kind,mut v); return }
+    if v.width() >= 800.0 && v.height() >= 480.0 {
+        if !b.stale && b.list.len() > 0 { desk(b, mut v) }
+        else { empty_notes(b,mut v) }
         return
     }
     let paper = v.style(ui.Style { bg: .Some(b.look.bg) })
@@ -159,6 +175,10 @@ priv fn draw_inbox(b: Browser, mut v: ui.View<u8>) {
                 let style = if active { selected } else { normal }
                 let emphasis = if press { headline } else { strong }
                 v.row("row$i", ui.Box { h: .Fixed(32.0), style, align: .Center, gap: 8.0 }.with_pad_xy(8.0, 0.0)) { mut v =>
+                    if !b.stale && b.pending.is_none() {
+                        v.on_click((100+i-start).to_u8())
+                        v.describe_click_label(label)
+                    }
                     if sonar {
                         let offset = if active { "(●)" } else if i < b.cursor { "−${b.cursor-i}" } else { "+${i-b.cursor}" }
                         v.col("distance", ui.Box { w: .Fixed(36.0) }) { mut v =>
@@ -179,12 +199,12 @@ priv fn draw_inbox(b: Browser, mut v: ui.View<u8>) {
             v.text("help", "R   Refresh      Esc   Close", muted)
         } else if b.pending is .Some(action) && b.list.row(b.cursor) is .Some((id, _)) {
             v.text("actions", "Move draft #$id to ${destination(action)}?", strong)
-            v.text("help", "Y   Confirm      Esc   Cancel", muted)
+            note_tools(b,0,mut v)
         } else {
             let actions = if !b.notice.is_empty() { b.notice.clone() }
                 else if count == 0 { "Tab   Switch folder" }
                 else if folder == .Inbox { "$enter   Edit      A   Archive      D   Trash      Shift+↑ ↓   Move" }
-                else { "U   Restore to Inbox" }
+                else { "U   Return to Inbox" }
             v.text("actions", actions, strong)
             let keys = if count == 0 && b.notice.is_empty() { "R   Refresh      Esc   Close" }
                 else if count == 0 { "Tab   Switch folder      R   Refresh      Esc   Close" }
@@ -199,19 +219,23 @@ priv fn ignore_list(mut _b: Browser, move _msg: u8, move cmds: ui.Cmds<u8>) -> u
 priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance: Appearance) -> u8
     needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
     let b = Browser { list: move list, wide: true }
+    if std.mem.replace(mut appearance.return_note,.None) is .Some(id) {
+        if b.list.locate(id) is .Some(index) { b.cursor = index }
+        else { b.stale = true }
+    }
     let focused = false
     let next_refresh = std.sys.Clock.now() + 1000000000
     let scene = ui.Scene.new<u8>(920.0, 520.0)
     // Leave input following Enter in the host queue for the editor.
     let events: [ui.engine.HostEvent; 1] = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }]
     loop {
-        if !appearance.request.is_empty() && b.review.is_none() && b.pending.is_none()
+        if !appearance.request.is_empty() && b.review.is_none() && b.pending.is_none() && b.prompt.is_none()
             && requested(appearance.request) is .Some(task) && task != .Browse {
             appearance.destination = .Some(task)
             return 0
         }
         if update_look(mut appearance, mut b.look, .Browse, std.sys.Clock.now()) { b.review = .None; scene.invalidate() }
-        if focused && !b.stale && b.pending.is_none() && b.review.is_none() && std.sys.Clock.now() >= next_refresh {
+        if focused && !b.stale && b.pending.is_none() && b.review.is_none() && b.prompt.is_none() && std.sys.Clock.now() >= next_refresh {
             refresh(mut b, true)
             next_refresh = std.sys.Clock.now() + 1000000000
             scene.invalidate()
@@ -222,29 +246,47 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
         if sh.poll_window(16, mut events, mut scene, ui.OutlineText {}) == 0 { continue }
         let event = events[0]
         if event.kind == ui.engine.EV_QUIT { return 0 }
-        if event.kind == ui.engine.EV_BLUR { focused = false; b.pending = .None; b.review = .None; scene.invalidate() }
+        if event.kind == ui.engine.EV_BLUR { focused = false; b.pending = .None; b.review = .None; b.prompt = .None; b.notice = ""; scene.invalidate() }
         if event.kind == ui.engine.EV_FOCUS {
             focused = true
             next_refresh = 0
         }
         let .Some(input) = sh.event_input(event, 0.0, 0.0) else { continue }
-        if focused && b.review.is_none() && b.pending.is_none() && inbox_mode(mut b, mut scene, input) is .Some(task) {
+        if focused && inbox_mode(mut b, mut scene, input) is .Some(task) && b.review.is_none() && b.pending.is_none() && b.prompt.is_none() {
             if task == .Browse { continue }
             appearance.destination = .Some(task)
             return 0
         }
+        let click = std.mem.replace(mut b.clicked,.None)
+        let intent = BrowserIntent.Stay
         if input is .Wheel { .. } || input is .Pan { .. } {
             scene.input_with(mut b, input, draw_inbox, ignore_list)
         } else if input is .Resize { width, height } {
             b.review = .None
-            b.wide = width >= 800.0 && height >= 420.0
+            b.wide = width >= 800.0 && height >= 480.0
+            if !b.wide { b.links_open = false }
             scene.input_with(mut b, input, draw_inbox, ignore_list)
+        } else if focused && b.prompt is .Some(prompt) {
+            intent = prompt_input(mut b,sh,prompt,input,click)
+        } else if focused && click is .Some(msg) {
+            intent = click_note(mut b,msg)
         } else if focused && input is .Key { key, mods } {
             if b.review.is_none() && b.pending.is_none() && layout_key(mut appearance, mut b.look, .Browse, input) {
                 scene.invalidate()
                 continue
             }
-            match navigate(mut b, key, mods) {
+            intent = navigate(mut b, key, mods)
+        }
+        match intent {
+                .Preview => {
+                    let path = b.field.doc.to_str()
+                    if path.contains("/Proposals/") && b.list.row(b.cursor) is .Some((id,_))
+                        && b.list.review_file(b.cursor,path) is .Some(review) {
+                        appearance.next = 0
+                        return present_review(mut sh,move review,id,path,mut appearance,true)
+                    }
+                    b.notice = "Check the note and Proposals/ path, or cancel and refresh."
+                },
                 .Close => { return 0 },
                 .Edit => {
                     if b.list.open(b.cursor) is .Some(session) && b.list.row(b.cursor) is .Some((id, _)) {
@@ -258,7 +300,6 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
                     b.stale = true
                 },
                 .Stay => (),
-            }
         }
         scene.invalidate()
     }

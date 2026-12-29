@@ -5,6 +5,7 @@ test "Sonar offers only available link shortcuts before the first jump" {
     assert !none.contains("Link") && !none.contains("Back") && none.contains("Archive")
     let one = inbox_help(1, false)
     assert one.starts_with("1  Link   ") && !one.contains("Back")
+    assert inbox_help(0, false, true).ends_with("Esc  Hide links")
 }
 
 test "Inbox pages cap the final row without overflowing the count" {
@@ -198,11 +199,11 @@ test "Press previews one local append and refuses stale capture or destination" 
         assert b.review is .Some(first) && first.insertion() == "\n\ntide"
         let sh = ui.Window.headless(.Dark)
         defer sh.close()
-        let scene = ui.Scene.new<u8>(800.0,420.0)
+        let scene = ui.Scene.new<u8>(800.0,480.0)
         let _ = scene.step_host_with(b,mut sh,draw_inbox)
         let rail = ui.key("inbox").child("panels").child("proof")
         assert scene.a11y.speak(rail.child("insert").child("change")).contains("tide")
-        assert scene.a11y.speak(rail.child("apply")).contains("Apply edit")
+        assert scene.a11y.speak(ui.key("inbox").child("tools").child("apply")).contains("Apply edit")
         press_list(mut b,.Escape)
         press_list(mut b,.Char('y'))
         assert b.list.open(0) is .Some(original) && original.text() == "wing 0"
@@ -224,5 +225,72 @@ test "Press previews one local append and refuses stale capture or destination" 
         assert !b.stale && b.list.len() == 1
         assert b.list.open(0) is .Some(after) && after.text() == "outside\n\nbrass Δ  \r\n"
         assert marrow.open_session("/lab",false) is .Some(kept) && kept.text() == "brass Δ  \r\n"
+    }
+}
+
+test "Notes keeps links and append reviews reachable in all layouts at minimum desk size" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test, ui.WindowHost } {
+        for arg in ["--profile", "/lab", "init"] { std.sys.Env.Test.push_arg(arg) }
+        assert marrow.run_cli() == 0
+        let _ = sample_list(6) ?? { fail NotFound {} }
+        let source = marrow.open_session("/lab",false) ?? { fail NotFound {} }
+        assert source.sync("Shoal\n[[draft:1]] [[draft:2]] [[draft:3]] [[draft:4]] [[draft:5]] [[draft:6]]",.Submit) is .Saved { id: 7, .. }
+        let stash = marrow.open_session("/lab",false) ?? { fail NotFound {} }
+        assert stash.sync("Tide",.Flush) == .Current
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let root = ui.key("inbox")
+        let panels = root.child("panels")
+        let tools = root.child("tools")
+        for mode in [Layout.Relay,.Sonar,.Press] {
+            let b = Browser { list: marrow.inbox("/lab") ?? { fail NotFound {} }, wide: true, look: Look { mode } }
+            let scene = ui.Scene.new<u8>(800.0,480.0)
+            let _ = scene.step_host_with(b,mut sh,draw_inbox)
+            let right = 0.0f32
+            for (key,code) in [("edit",13u8),("links",108),("append",112),("proposal",109),("archive",97),("trash",127)] {
+                let id = tools.child(key)
+                let area = scene.rect_of(id) ?? { fail NotFound {} }
+                assert area.x >= right && area.right() <= 800.0 && area.h >= 30.0 && area.bottom() <= 480.0
+                right = area.right()
+                scene.input_with(mut b,.Activate { id },draw_inbox,inbox_button)
+                assert b.clicked == .Some(code)
+            }
+            if mode == .Relay {
+                let row = panels.child("rows").child("row5")
+                assert scene.a11y.speak(row).contains("wing 1")
+                scene.input_with(mut b,.Activate { id: row },draw_inbox,inbox_button)
+                assert b.clicked == .Some(105)
+            }
+            assert click_note(mut b,108) == .Stay && b.links_open
+            scene.invalidate()
+            let _ = scene.step_host_with(b,mut sh,draw_inbox)
+            let last = panels.child("links").child("link5")
+            let link = scene.rect_of(last) ?? { fail NotFound {} }
+            let actions = scene.rect_of(tools) ?? { fail NotFound {} }
+            assert link.bottom() <= actions.y && scene.a11y.speak(last).contains("wing 5")
+            scene.input_with(mut b,.Activate { id: last },draw_inbox,inbox_button)
+            assert b.clicked == .Some(54)
+            assert click_note(mut b,54) == .Stay
+            assert b.list.row(b.cursor) == .Some((6,"wing 5"))
+            assert click_note(mut b,8) == .Stay && b.cursor == 0
+            assert click_note(mut b,112) == .Stay
+            scene.invalidate()
+            let _ = scene.step_host_with(b,mut sh,draw_inbox)
+            assert scene.a11y.speak(panels.child("proof").child("insert").child("change")).contains("Tide")
+            assert scene.rect_of(tools.child("archive")).is_none() && scene.rect_of(tools.child("edit")).is_none()
+            scene.input_with(mut b,.Activate { id: tools.child("cancel") },draw_inbox,inbox_button)
+            assert b.clicked == .Some(110)
+            assert click_note(mut b,127) == .Stay && b.pending.is_none() && b.review.is_some()
+            assert click_note(mut b,110) == .Stay && b.review.is_none()
+            assert click_note(mut b,127) == .Stay
+            scene.invalidate()
+            let _ = scene.step_host_with(b,mut sh,draw_inbox)
+            assert scene.rect_of(tools.child("append")).is_none()
+            assert scene.a11y.speak(tools.child("apply")).contains("Move to Trash")
+            scene.input_with(mut b,.Activate { id: tools.child("apply") },draw_inbox,inbox_button)
+            assert b.clicked == .Some(121)
+            press_list(mut b,.Escape)
+            assert b.list.len() == 7 && b.list.open(0) is .Some(note) && !note.text().contains("Tide")
+        }
     }
 }

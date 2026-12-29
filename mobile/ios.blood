@@ -4,26 +4,35 @@ priv fn navigable(m: Model) -> bool {
     m.line_mode && !m.composing && m.outcome != .Failed && m.outcome != .TooLarge
 }
 
+priv fn show_notes(mut m: Model, folder: marrow.Folder) needs { std.sys.Fs } {
+    let list = m.session.inbox() ?? { m.resume_failed = true; return }
+    if folder != .Inbox && !list.show(folder) { m.resume_failed = true; return }
+    m.index = if m.inbox.is_none() && m.editor is .Draft(id) { list.locate(id) ?? 0 } else { 0 }
+    m.inbox = .Some(move list)
+    m.rev += 1
+}
+
 priv fn navigate(mut m: Model, action: Action) needs { std.sys.Fs } {
     m.resume_failed = false
-    if action == .Inbox {
-        let list = m.session.inbox() ?? { m.resume_failed = true; return }
-        m.index = if m.inbox.is_none() && m.editor is .Draft(id) { list.locate(id) ?? 0 } else { 0 }
-        m.inbox = .Some(move list)
-        m.rev += 1
-        return
-    }
+    if action is .Notes(folder) { show_notes(mut m, folder); return }
     if action == .Pad || action == .Capture || action == .Resume {
         let pad = action == .Pad || (action == .Resume && m.editor == .Pad)
         if !m.session.switch(pad) { m.resume_failed = true; return }
         m.editor = if pad { .Pad } else { .Capture }
+    } else if action == .OpenSaved {
+        let .Saved { id, .. } = m.outcome else { return }
+        let list = m.session.inbox() ?? { m.resume_failed = true; return }
+        let index = list.locate(id) ?? { m.resume_failed = true; return }
+        m.session = list.open(index) ?? { m.resume_failed = true; return }
+        m.editor = .Draft(id)
     } else {
         let .Some(list) = m.inbox else { return }
-        if action == .Next && m.index+1 < list.len() { m.index += 1; return }
-        if action == .Previous && m.index > 0 { m.index -= 1; return }
-        if action != .Open { return }
-        let (id, _) = list.row(m.index) ?? { return }
-        let draft = list.open(m.index) ?? { m.resume_failed = true; return }
+        let first = m.index / PAGE * PAGE
+        if action == .Next && first+PAGE < list.len() { m.index = first+PAGE; return }
+        if action == .Previous && first >= PAGE { m.index = first-PAGE; return }
+        let .Open(id) = action else { return }
+        let index = list.locate(id) ?? { return }
+        let draft = list.open(index) ?? { m.resume_failed = true; return }
         m.session = move draft
         m.editor = .Draft(id)
     }

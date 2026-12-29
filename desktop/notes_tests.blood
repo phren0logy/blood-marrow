@@ -1,0 +1,40 @@
+namespace desktop
+
+test "Notes scopes search to Inbox, preserves composition and clears filters without losing the pad" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test, ui.WindowHost } {
+        for arg in ["--profile", "/lab", "init"] { std.sys.Env.Test.push_arg(arg) }
+        assert marrow.run_cli() == 0
+        let pad = marrow.open_session("/lab",true) ?? { fail NotFound {} }
+        assert pad.sync("wing 1 plan",.Escape) == .Hidden
+        let b = Browser { list: sample_list(7) ?? { fail NotFound {} }, wide: true }
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(920.0,520.0)
+        let _ = scene.step_host_with(b,mut sh,draw_inbox)
+        let root = ui.key("inbox")
+        assert scene.a11y.speak(root.child("modes").child("2")).contains("wing 1 plan")
+        let search = root.child("folders").child("155")
+        assert scene.a11y.speak(search).contains("Search Inbox")
+        assert inbox_mode(mut b,mut scene,.Activate { id: search }).is_none()
+        assert b.clicked == .Some(155)
+        assert click_note(mut b,155) == .Stay && b.prompt == .Some(.Search)
+        let enter = ui.Input.Key { key: .Enter, mods: ui.Mods {} }
+        let _ = prompt_input(mut b,sh,.Search,.Preedit { text: "星", cursor_start: 3, cursor_end: 3 },.None)
+        assert prompt_input(mut b,sh,.Search,enter,.None) == .Stay && b.prompt.is_some()
+        let _ = prompt_input(mut b,sh,.Search,.Commit { text: "wing 1", composed: true },.None)
+        assert prompt_input(mut b,sh,.Search,enter,.None) == .Stay && b.prompt.is_none()
+        refresh(mut b,true)
+        assert b.list.len() == 1 && b.list.row(0) == .Some((3,"wing 1"))
+        assert click_note(mut b,153) == .Stay && b.list.len() == 0
+        assert click_note(mut b,150) == .Stay && b.list.len() == 7 && !filtered(b)
+        assert click_note(mut b,157) == .Stay && b.cursor == 1
+        assert click_note(mut b,156) == .Stay && b.cursor == 0
+        press_list(mut b,.PageDown)
+        assert click_note(mut b,100) == .Stay && b.cursor == 6
+        assert click_note(mut b,97) == .Stay && b.pending == .Some(.Archive)
+        assert click_note(mut b,152) == .Stay && b.list.folder() == .Inbox
+        assert click_note(mut b,121) == .Stay && b.list.len() == 6
+        assert click_note(mut b,151) == .Stay && b.list.row(0) == .Some((2,"wing 0"))
+        assert b.list.pad_title() == .Some("wing 1 plan")
+    }
+}

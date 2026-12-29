@@ -4,7 +4,7 @@ priv fn wire(kind: u32, x: f32, y: f32, ns: u64) -> ui.engine.HostEvent {
     ui.engine.HostEvent { kind, a: (x*16.0).to_i32(), b: (y*16.0).to_i32(), t_ns: ns, mods: 0 }
 }
 
-priv fn tap(mut c: Capture, id: ui.Id, ns: u64, width: f32 = 360.0, height: f32 = 420.0) needs { std.sys.Fs, std.sys.Random, ui.WindowHost } {
+priv fn tap(mut c: Capture, id: ui.Id, ns: u64, width: f32 = 360.0, height: f32 = 420.0, card: bool = false) needs { std.sys.Fs, std.sys.Random, ui.WindowHost } {
     c.frame(0)
     let r = c.surface.window.rect_of(id) ?? { assert false; return }
     assert r.w >= 44.0 && r.h >= 44.0 && r.x >= 0.0 && r.y >= 0.0 && r.bottom() <= height && r.right() <= width
@@ -16,7 +16,7 @@ priv fn tap(mut c: Capture, id: ui.Id, ns: u64, width: f32 = 360.0, height: f32 
         for run in c.surface.shell.core.fb.runs {
             let rect = std.simd.f32x4.to_array(run.rect)
             if !r.contains(rect[0], rect[1]) { continue }
-            assert (run.align & 3u8) == 1u8
+            assert (run.align & 3u8) == (if card { 0u8 } else { 1u8 })
             assert (run.align & ui.engine.RUN_TRIM_CAP) != 0
             found = true
         }
@@ -140,7 +140,7 @@ test "stock iOS controller line snapshots preserve completed rows and never save
         assert c.done()
         let list = marrow.inbox("/lab") ?? { fail NotFound {} }
         assert list.len() == 1 && list.open(0) is .Some(saved) && saved.text() == "café  \nΔ"
-        tap(mut c, root.child("resume"), 60)
+        tap(mut c, root.child("after").child("resume"), 60)
         assert !c.done() && c.model.text.is_empty() && list.len() == 1
     }
 }
@@ -200,7 +200,7 @@ test "landscape keyboard preserves the stock field through rotation and composit
         assert c.done() && marrow.tray_state("/lab") == .Some((1, false))
         let list = marrow.inbox("/lab") ?? { fail NotFound {} }
         assert list.open(0) is .Some(saved) && saved.text() == "café\n仮名"
-        tap(mut c, root.child("resume"), 90, 740.0, 145.0)
+        tap(mut c, root.child("after").child("resume"), 90, 740.0, 145.0)
         assert !c.done() && c.model.text.is_empty()
     }
 }

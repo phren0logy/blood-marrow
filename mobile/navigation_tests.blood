@@ -11,7 +11,7 @@ test "iPhone tabs keep the stash separate and edit the promoted Scratchpad in pl
         let root = ui.key("capture")
         let tabs = root.child("tabs")
         let actions = root.child("actions")
-        let browse = root.child("browse")
+        let browse = root.child("Inbox-0")
         let commit = wire(ui.engine.EV_COMMIT, 0.0, 0.0, 5)
         tap(mut c, root.child("line"), 3)
         line_event(mut c, commit, std.bytes.of_str("pond Δ"))
@@ -19,8 +19,8 @@ test "iPhone tabs keep the stash separate and edit the promoted Scratchpad in pl
         c.frame(0)
         assert c.surface.window.rect_of(tabs.child("pad")).is_none()
         line_event(mut c, commit, std.bytes.of_str("pond Δ"))
-        tap(mut c, tabs.child("inbox"), 10)
-        assert c.surface.window.rect_of(root.child("empty")).is_some()
+        tap(mut c, tabs.child("notes"), 10)
+        assert c.surface.window.rect_of(browse.child("empty")).is_some()
         assert !c.commit(c.revision(), "stray", ui.doc.Selection {})
         tap(mut c, tabs.child("pad"), 20)
         assert c.model.text.is_empty() && !line_focus(c)
@@ -31,18 +31,19 @@ test "iPhone tabs keep the stash separate and edit the promoted Scratchpad in pl
         tap(mut c, actions.child("keep"), 40)
         tap(mut c, tabs.child("capture"), 50)
         assert c.model.text == "pond Δ"
-        tap(mut c, tabs.child("pad"), 60)
+        tap(mut c, tabs.child("notes"), 55)
+        tap(mut c, browse.child("resume-pad"), 60, 360.0, 420.0, true)
         assert c.model.text == "rain  "
         tap(mut c, actions.child("send"), 70)
         assert c.model.outcome is .Saved { id: 1, .. }
+        assert status(c.model) == "Moved to Inbox"
         tap(mut c, tabs.child("capture"), 80)
         tap(mut c, actions.child("send"), 90)
         assert c.model.outcome is .Saved { id: 2, .. }
-        tap(mut c, tabs.child("inbox"), 100)
-        tap(mut c, browse.child("next"), 110)
-        tap(mut c, browse.child("prev"), 120)
-        tap(mut c, browse.child("next"), 130)
-        tap(mut c, browse.child("open"), 140)
+        assert status(c.model) == "Added to Inbox"
+        tap(mut c, tabs.child("notes"), 100)
+        assert c.surface.window.rect_of(browse.child("resume-pad")).is_none()
+        tap(mut c, browse.child("note-1"), 140, 360.0, 420.0, true)
         assert c.model.editor == .Draft(1) && c.model.text == "rain  "
         tap(mut c, root.child("draft-1"), 150)
         line_event(mut c, commit, std.bytes.of_str("雨"))
@@ -67,14 +68,14 @@ test "iPhone rejects a stale Inbox selection and keeps an unresolved editor visi
         c.model.line_mode = true
         c.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 1))
         let root = ui.key("capture")
-        let inbox = root.child("tabs").child("inbox")
-        let open = root.child("browse").child("open")
+        let inbox = root.child("tabs").child("notes")
+        let open = root.child("Inbox-0").child("note-1")
         tap(mut c, inbox, 10)
         assert writer.sync("rain", .Flush) == .Current
-        tap(mut c, open, 20)
+        tap(mut c, open, 20, 360.0, 420.0, true)
         assert c.model.inbox.is_some() && c.model.resume_failed
         tap(mut c, inbox, 30)
-        tap(mut c, open, 40)
+        tap(mut c, open, 40, 360.0, 420.0, true)
         assert c.model.text == "rain" && !c.model.resume_failed
         assert writer.sync("river", .Flush) == .Current
         let base = c.revision()
@@ -85,5 +86,62 @@ test "iPhone rejects a stale Inbox selection and keeps an unresolved editor visi
         assert c.model.outcome == .Failed && c.model.text == "pool"
         let after = marrow.inbox("/lab") ?? { fail NotFound {} }
         assert after.len() == 1 && after.open(0) is .Some(row) && row.text() == "river"
+    }
+}
+
+test "Open note follows the submitted ID past newer arrivals and Done returns to the right page" {
+    provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
+        std.sys.Fs.make_dir_all("/lab")?
+        assert marrow.create_profile("/lab")
+        let s = marrow.open_session("/lab", false) ?? { fail NotFound {} }
+        let c = Capture.new(move s, .Relay)
+        c.model.line_mode = true
+        c.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 1))
+        let root = ui.key("capture")
+        assert c.commit(0, "Sunset\nΔ at the pond", ui.doc.Selection {})
+        tap(mut c, root.child("actions").child("send"), 10)
+        for i in 0..12 {
+            let s = marrow.open_session("/lab", false) ?? { fail NotFound {} }
+            assert s.sync("Sunset\nOther $i", .Submit) is .Saved { .. }
+        }
+        tap(mut c, root.child("after").child("open"), 20)
+        assert c.model.editor == .Draft(1) && c.model.text == "Sunset\nΔ at the pond"
+        assert status(c.model) == "Saved in Inbox"
+        tap(mut c, root.child("actions").child("done"), 30)
+        let card = root.child("Inbox-12").child("note-1")
+        assert c.surface.window.rect_of(card.child("summary")).is_some()
+        tap(mut c, root.child("pages").child("prev"), 40)
+        assert c.surface.window.rect_of(card).is_none()
+        tap(mut c, root.child("pages").child("next"), 50)
+        tap(mut c, card, 60, 360.0, 420.0, true)
+        assert c.model.editor == .Draft(1)
+    }
+}
+
+test "a filed note cannot open through the saved receipt or its read-only preview" {
+    provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
+        std.sys.Fs.make_dir_all("/lab")?
+        assert marrow.create_profile("/lab")
+        let s = marrow.open_session("/lab", false) ?? { fail NotFound {} }
+        let c = Capture.new(move s, .Relay)
+        c.model.line_mode = true
+        c.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 1))
+        let root = ui.key("capture")
+        assert c.commit(0, "Rain\nPond", ui.doc.Selection {})
+        tap(mut c, root.child("actions").child("send"), 10)
+        let list = marrow.inbox("/lab") ?? { fail NotFound {} }
+        assert list.change(0, .Archive)
+        tap(mut c, root.child("after").child("open"), 20)
+        assert c.done() && c.model.resume_failed && c.model.text == "Rain\nPond"
+        tap(mut c, root.child("tabs").child("notes"), 30)
+        tap(mut c, root.child("folders").child("Archive"), 40)
+        tap(mut c, root.child("Archive-0").child("note-1"), 50, 360.0, 420.0, true)
+        assert c.model.inbox is .Some(archive) && archive.folder() == .Archive && !c.model.resume_failed
+        assert !c.commit(c.revision(), "stray", ui.doc.Selection {})
+        tap(mut c, root.child("folders").child("Trash"), 60)
+        assert c.model.inbox is .Some(trash) && trash.folder() == .Trash && trash.len() == 0
+        tap(mut c, root.child("folders").child("Inbox"), 70)
+        assert c.model.inbox is .Some(inbox) && inbox.folder() == .Inbox && inbox.len() == 0
+        assert list.show(.Archive) && list.excerpt(0) == .Some("Rain\nPond")
     }
 }

@@ -17,7 +17,7 @@ test "writing focus enlarges text without editing or hiding recovery and composi
         let expanded = scene.rect_of(body) ?? { fail NotFound {} }
         assert expanded.h > area.h && after.h > before.h
         assert after.active == 1 && after.sel_end == before.sel_end
-        assert scene.a11y.speak(root.child("status")).contains("Draft #7") && scene.a11y.speak(root.child("status")).contains("Exit focus")
+        assert scene.a11y.speak(root.child("status")).contains("one") && scene.a11y.speak(root.child("status")).contains("Exit focus")
         let _ = handle(mut p, sh, .Preedit { text: "かな", cursor_start: 6, cursor_end: 6 })
         let _ = handle(mut p, sh, toggle)
         assert p.writing && p.preedit == "かな"

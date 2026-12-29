@@ -11,7 +11,7 @@ test "opening an editor during a theme swap keeps Inbox colors and the editor la
         std.sys.write_text(a.palette, light)?
         b.look.warning = true
         assert update_look(mut a, mut b.look, .Browse, 0)
-        assert b.look.mode == .Sonar && b.look.bg == ui.Color.from_rgb(0xffffff, 1.0)
+        assert b.look.mode == .Relay && b.look.bg == ui.Color.from_rgb(0xffffff, 1.0)
         std.sys.Fs.rename(a.palette, "/old.toml")?
         let sh = ui.Window.headless(.Dark)
         defer sh.close()
@@ -75,10 +75,12 @@ test "layout shortcuts persist per task and apply the displayed choice everywher
         let dir = std.r#test.TempDir.with_prefix("marrow-look")?
         defer std.r#test.TempDir.close_quiet(move dir)
         let a = Appearance { path: dir.join("layouts.json")?, palette: "" }
-        let look = Look {}
+        let look = Look { mode: .Press }
         assert update_look(mut a, mut look, .Browse, 0)
-        assert look.mode == .Sonar
+        assert look.mode == .Relay
         let cycle = ui.Input.Key { key: .Char('l'), mods: ui.Mods { cmd: true } }
+        assert layout_key(mut a, mut look, .Browse, cycle)
+        assert look.mode == .Sonar
         assert layout_key(mut a, mut look, .Browse, cycle)
         assert !update_look(mut a, mut look, .Browse, 1)
         assert look.mode == .Press && !look.warning
@@ -186,6 +188,6 @@ test "Omarchy follows a replaced theme directory and keeps the previous colors d
         std.sys.Fs.rename("$current/next", "$current/theme")?
         assert !update_look(mut a, mut look, .Browse, 999999999)
         assert update_look(mut a, mut look, .Browse, 1000000000)
-        assert look.mode == .Sonar && look.bg == ui.Color.srgb(5, 24, 46, 1.0)
+        assert look.mode == .Relay && look.bg == ui.Color.srgb(5, 24, 46, 1.0)
     }
 }

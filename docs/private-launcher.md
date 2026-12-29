@@ -26,7 +26,7 @@ each invocation. Wait for keyboard focus before typing.
 
 Use `pad` or `inbox` in place of `capture` to request another view.
 In the window use Ctrl+1, Ctrl+2 and Ctrl+3 for Quick Capture,
-Scratchpad and Inbox respectively.
+Scratchpad and Notes respectively. Notes starts in Inbox.
 
 The first invocation owns the window. Later invocations use
 [profile locks](../desktop/launcher.blood) to request a view. Keep

@@ -15,7 +15,7 @@ test "tray exposes only Inbox count and unfinished capture across submit and fil
         std.sys.Env.Test.clear_args()
         for arg in ["--profile", "/private-trial","badge"] { std.sys.Env.Test.push_arg(arg) }
         std.sys.Stdio.Capture.clear_stdout()
-        let idle = "{\"text\":\"/// 0\",\"tooltip\":\"Left click   Quick Capture\\nRight click   Inbox\",\"class\":\"idle\"}\n"
+        let idle = "{\"text\":\"/// 0\",\"tooltip\":\"Left click   Quick Capture\\nRight click   Notes\",\"class\":\"idle\"}\n"
         assert main()? == 0
         assert std.sys.Stdio.Capture.stdout_text()? == idle
         let .Some(capture) = marrow.open_session("/private-trial", false) else { assert false; return }
@@ -23,7 +23,7 @@ test "tray exposes only Inbox count and unfinished capture across submit and fil
         assert capture.sync(text, .Flush) == .Current
         std.sys.Stdio.Capture.clear_stdout()
         assert main()? == 0
-        assert std.sys.Stdio.Capture.stdout_text()? == "{\"text\":\"/// 0 ▪\",\"tooltip\":\"Left click   Resume capture\\nRight click   Inbox\",\"class\":\"active\"}\n"
+        assert std.sys.Stdio.Capture.stdout_text()? == "{\"text\":\"/// 0 ▪\",\"tooltip\":\"Left click   Resume capture\\nRight click   Notes\",\"class\":\"active\"}\n"
         assert capture.sync(text, .Submit) is .Saved { id: 1, .. }
         std.sys.Stdio.Capture.clear_stdout()
         assert main()? == 0

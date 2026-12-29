@@ -5,6 +5,36 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Notes and writing spaces · sampled
+
+On the Notes change based on `32d5192`, Blood 0.0.26, the invariant is
+that a view change never submits text or silently chooses a different
+note for an edit. [Editor actions](desktop/editor_action_tests.blood)
+cover three layouts and three surfaces at 400 and 560 × 340, including
+focus loss, composition and opening the saved ID after another arrival.
+[Notes controls](desktop/notes_tests.blood) and [layout tests](desktop/browser_tests.blood)
+exercise filter clearing, a seven-note page boundary, pending actions
+and six links at 800 × 480. [Store tests](marrow/inbox_tests.blood)
+check intersecting filters, refusal to reorder a subset and rejection
+of a changed proposal source without creating the file.
+
+The [workflow](workflow/main.blood) passed 142 uncached headless tests,
+both workspace checks and lints and the optimized desktop build. Six
+isolated Sway checks passed on beefmarchy with the staged executable.
+They covered window switching, shortcut, Waybar, conflict recovery,
+picker handoff and [five Inbox rounds](desktop/inbox_tests.blood).
+In the first round, search selected note 3 and the test verified the
+exact new Markdown after confirmation. An earlier timed dismissal
+failed. A private diagnostic screenshot showed path input still in
+progress. The final check waits for file creation before dismissal.
+These checks do not establish a latency bound.
+
+[Mobile tests](mobile/navigation_tests.blood) use headless touch events,
+including paging and stale selection. The mobile Archive and Trash views
+are previews. Search and filing are desktop features. Neither headless
+tests nor installation establish physical keyboard, touch or screen reader
+behavior. The desktop hold below still applies.
+
 ## One Marrow application · sampled
 
 On the desktop change after `145ed63`, Blood 0.0.26 passed 134 uncached

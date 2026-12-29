@@ -1,8 +1,8 @@
 # Marrow
 
-Marrow is a scratchpad for unfinished text. It saves drafts on your computer,
-moves one to an Inbox when you ask, and keeps earlier versions so you can go
-back. Once built, it needs no account, server or network connection.
+Marrow is a local notebook with two places to write and one library.
+It saves as you type and keeps earlier versions of your notes.
+Once built, it needs no account, server or network connection.
 
 It is an experiment for people comfortable with a command line, and for
 developers studying how a note editor can avoid losing text. It is written in
@@ -10,12 +10,30 @@ developers studying how a note editor can avoid losing text. It is written in
 
 **Use invented notes and disposable folders only.** There is no general
 release. One executable, `marrow`, provides Quick Capture, Scratchpad,
-Inbox and command line operations. Start with the command line.
+Notes and command line operations.
 Earlier desktop trials covered Linux and macOS in isolation. On Linux
 with Wayland, it can fail to notice that a keyboard was disconnected
 ([Blood #11641](https://github.com/anomalyco/blood/issues/11641)).
 See the [Linux trials](CLAIMS.md#linux-release-review--desktop-hold) and
 [Mac offscreen test](CLAIMS.md#mac-offscreen-capture-and-tagging--observed-once).
+
+## Where did my writing go?
+
+| If you want to… | Open | What happens |
+| --- | --- | --- |
+| Catch a thought | **Capture** | Close to keep it here. **Add to Inbox** creates one note and clears Capture. |
+| Keep working on one idea | **Scratchpad** | Reopen the same work in progress. **Move to Inbox** keeps its identity and history. |
+| Find or revise a note | **Notes** | Choose an Inbox note and edit its first line to rename it. **Done** returns to Notes. |
+
+Switching spaces leaves your writing where it was. If you start a list in
+Capture, open Capture again to finish it. To put that list in your library,
+choose **Add to Inbox**. A click or tap gives you **Open note**. The desktop
+Ctrl+Enter shortcut saves to Inbox and closes immediately.
+
+On desktop, [search and filter the Inbox](docs/trials.md#browse-linked-drafts-and-review-a-proposal)
+or follow links between notes. Archive and Trash keep notes available for
+recovery. See the [iPhone guide](docs/mobile.md#writing-and-finding-notes)
+for touch controls and current limits.
 
 ## What stays private
 
@@ -139,7 +157,7 @@ MARROW_ISOLATED=1 ./.marrow-lab/marrow --profile "$profile"
 
 Marrow opens Quick Capture by default. Append `capture`, `pad` or `inbox`
 to choose the starting view. Switch with **Ctrl+1** for Quick Capture,
-**Ctrl+2** for Scratchpad or **Ctrl+3** for Inbox. Use Command on macOS.
+**Ctrl+2** for Scratchpad or **Ctrl+3** for Notes. Use Command on macOS.
 See the [desktop trials](docs/trials.md) for filing, tagging and proposal review.
 
 ## Recover a local save

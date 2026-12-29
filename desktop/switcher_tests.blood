@@ -29,8 +29,8 @@ test "mode buttons select Scratchpad without editing or submitting the capture" 
             assert body.h >= 48.0 && body.y >= area.bottom()
             let x = area.x + area.w / 2.0
             let y = area.y + area.h / 2.0
-            assert editor_mode(mut p, mut scene, .Down { x, y }).is_none()
-            assert editor_mode(mut p, mut scene, .Up { x, y }) == .Some(.Pad)
+            assert editor_action(mut p, mut scene, .Down { x, y }).is_none()
+            assert editor_action(mut p, mut scene, .Up { x, y }) == .Some(.Go(.Pad))
             assert p.doc.text() == "wetland" && p.selection.caret == 7
         }
     }

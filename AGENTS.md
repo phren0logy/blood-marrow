@@ -75,6 +75,11 @@ source, skill files and applicable dependency locks.
 
 ### Everyday verification
 
+At milestones and before release run `bandage --fail-on never` and
+`bandage complexity --fail-on never` in the root and platform workspaces.
+Review findings against real callers, including labs and other repos.
+Keep private profiles out of scans. These checks are advisory.
+
 - Write native Blood tests against independently derived expectations for
   observable behavior. Use invented, disposable data. Cover boundaries,
   invalid input and unchanged state after rejected writes.
