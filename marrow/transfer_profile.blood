@@ -1,0 +1,148 @@
+namespace marrow
+
+priv const BUNDLE_LIMIT: u64 = 4194304
+priv const SELECTION_LIMIT: u64 = 64
+
+@derive(std.Json)
+priv struct Bundle { version: u64, notes: Vec<Selected> }
+
+@derive(std.Json)
+priv struct TransferReview { action: str, file: str, bundle: Bundle }
+
+priv fn valid_bundle(bundle: Bundle, destination: str) -> bool {
+    if bundle.version != 1 || bundle.notes.is_empty() || bundle.notes.len() > SELECTION_LIMIT { return false }
+    let account = bundle.notes[0].account
+    if account == destination || account.len() != 32 || !std.enc.is_lower_hex(account) ||
+        destination.len() != 32 || !std.enc.is_lower_hex(destination) { return false }
+    let seen: Vec<u64> = []
+    for item in bundle.notes {
+        if item.account != account || item.destination != destination || item.id == 0 || seen.contains(item.id) ||
+            empty_submission(item.note.text) || std.json.encode(item.note).len() > NOTE_LIMIT { return false }
+        seen.push(item.id)
+    }
+    true
+}
+
+// The same snapshot gets the same request even in overlapping or reordered
+// bundles. Keep content out of the key so contradictory bytes are refused.
+priv fn snapshot_request(item: Selected) -> u64 {
+    let digest = std.hash.blake3("marrow-transfer-v1/${item.account}/${item.id}/${item.revision}")
+    let reader = std.bytes.Reader.new(digest)
+    reader.u64_le() ?? 0
+}
+
+priv fn prior_import(owner: Owner, item: Selected) -> Option<u64> fails { Rejection } {
+    let request = snapshot_request(item)
+    for receipt in owner.receipts {
+        if receipt.request != request { continue }
+        if receipt.original.note != item.note { fail .ReusedRequest }
+        let .Capture(_) = receipt.original.version else { fail .ReusedRequest }
+        return .Some(receipt.id)
+    }
+    .None
+}
+
+priv fn append_snapshots(mut db: bsqlite.Database, mut owner: Owner, bundle: Bundle) -> Vec<u64>
+    needs { std.sys.Fs } fails { bsqlite.Error, Rejection } {
+    let ids: Vec<u64> = []
+    let stash = owner.stash.clone()
+    for item in bundle.notes {
+        if prior_import(owner, item)? is .Some(id) {
+            ids.push(id)
+            continue
+        }
+        let _ = record(mut db, mut owner, .Edit { base: .Capture(owner.generation), note: item.note.clone() })?
+        let submit = Command.Submit { request: snapshot_request(item), displayed: capture(owner) }
+        let .Saved(id) = record(mut db, mut owner, submit)? else { fail .Stale }
+        ids.push(id)
+    }
+    if owner.stash != stash {
+        let _ = record(mut db, mut owner, .Edit { base: .Capture(owner.generation), note: stash })?
+    }
+    let _ = db.exec("COMMIT")?
+    ids
+}
+
+priv fn transfer_file(file: str) -> bool needs { std.sys.Fs } {
+    if !file.starts_with("/") || !file.ends_with(".json") || file.len() >= 4096 || file.contains("\\") { return false }
+    for c in file.chars() { if c < 32 || c == 127 { return false } }
+    let parts = file[1..].clone().split("/")
+    if parts.len() < 2 || parts[parts.len()-1].starts_with(".") { return false }
+    let parent = ""
+    for i in 0..parts.len()-1 {
+        if parts[i].is_empty() || parts[i] == "." || parts[i] == ".." { return false }
+        parent.push("/${parts[i]}")
+        let info = std.sys.Fs.lstat(parent) ?? { return false }
+        if info.kind != .Dir { return false }
+    }
+    true
+}
+
+priv fn transfer_profile(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio }
+    fails { bsqlite.Error, std.sys.IoError, Rejection } {
+    if args.len() < 4 || args[0] != "--profile" {
+        return report(2, "usage", "Use --profile /absolute/dir COMMAND /absolute/file.json.")
+    }
+    let file = args[3]
+    let exporting = args[2] == "preview-export" || args[2] == "export"
+    let previewing = args[2] == "preview-export" || args[2] == "preview-import"
+    if exporting {
+        if args.len() < 6 || args.len() > 5 + SELECTION_LIMIT {
+            return report(2, "usage", "Give a destination account and 1 to 64 saved IDs.")
+        }
+    } else if args.len() != 4 || (args[2] != "preview-import" && args[2] != "import") {
+        return report(2, "usage", "Choose preview-export, export, preview-import or import.")
+    }
+    let approved = if previewing { "" } else {
+        std.sys.Stdio.read_all_bytes(BUNDLE_LIMIT + 32768)?.to_str() ?? { return report(2, "invalid_review", "Use the exact preview.") }
+    }
+    if !transfer_file(file) { return report(2, "invalid_file", "Select an absolute .json path without symlinks.") }
+    let .Some(path) = profile_path(args[1]) else { return report(3, "missing_profile", "Select an existing profile.") }
+    let db = bsqlite.Database.open_rw(path)?
+    defer bsqlite.Database.close(move db)
+    if !previewing { let _ = db.exec("BEGIN IMMEDIATE")? }
+    let owner = recover(mut db)?
+    let bundle = if exporting {
+        let ids: Vec<u64> = []
+        for i in 5..args.len() {
+            let id = std.num.parse_u64(args[i]) ?? { return report(2, "invalid_id", "Use numeric saved IDs.") }
+            ids.push(id)
+        }
+        let .Some(notes) = selection(owner, args[4], ids) else { return report(3, "missing_draft", "Select saved Inbox drafts.") }
+        Bundle { version: 1, notes }
+    } else {
+        let raw = std.sys.Fs.read_regular_bounded_nofollow(file, BUNDLE_LIMIT)?.to_str() ?? ""
+        let input = std.json.decode<Bundle>(raw) ?? { return report(2, "invalid_bundle", "Use a versioned note export.") }
+        if std.json.encode(input) != raw { return report(2, "invalid_bundle", "Use exact canonical bytes.") }
+        input
+    }
+    let destination = if exporting { args[4].clone() } else { owner.account.clone() }
+    if !valid_bundle(bundle, destination) || std.json.encode(bundle).len() > BUNDLE_LIMIT {
+        return report(3, "refused", "Check version, size, accounts and unique nonempty Inbox notes.")
+    }
+    let action = if exporting { "export" } else { "import" }
+    let review = TransferReview { action, file: file.clone(), bundle: move bundle }
+    let bytes = "${std.json.encode(review)}\n"
+    if previewing {
+        std.sys.Stdio.write_out(bytes)?
+        return 0
+    }
+    if approved != bytes { return report(3, "stale", "Review the selected snapshots and destination again.") }
+    if exporting { return publish_new(file, std.json.encode(review.bundle))? }
+    let ids = append_snapshots(mut db, mut owner, review.bundle)?
+    let after = inspect(path)?
+    if after.account != destination { fail .Stale }
+    for i in 0..ids.len() {
+        let prior = prior_import(after, review.bundle.notes[i]) ?? { fail Rejection.Stale }
+        if prior != .Some(ids[i]) { fail .Stale }
+    }
+    std.sys.Stdio.write_out("{\"ids\":${std.json.encode(ids)}}\n")?
+    0
+}
+
+pub fn transfer_cli(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    transfer_profile(args) catch {
+        Rejection.ReusedRequest => report(3, "conflict", "A snapshot conflicts with a saved receipt. Keep both copies for review."),
+        _ => report(4, "unknown", "Check the file and profile before retrying the identical review."),
+    }
+}

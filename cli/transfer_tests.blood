@@ -1,0 +1,60 @@
+namespace cli.transfer
+
+priv fn invoke(args: Vec<str>, input: str, expected: u8, transfer: bool = true) -> str
+    needs { std.sys.Fs, std.sys.Random } fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        for arg in args { std.sys.Env.Test.push_arg(arg) }
+        std.sys.Stdio.Capture.feed_text(input)
+        let code = if transfer { dispatch(std.os.args())? } else { marrow.run_cli() }
+        assert code == expected
+        let output = std.sys.Stdio.Capture.stdout_text()?
+        let diagnostic = std.sys.Stdio.Capture.stderr_text()?
+        if code == 0 { assert diagnostic == "" } else { assert output == "" && !diagnostic.is_empty() }
+        output
+    }
+}
+
+test "profile transfer CLI binds exact reviews and replays across real store reopen" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-profile-transfer")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let a = dir.join("a")?
+        let b = dir.join("b")?
+        let file = dir.join("snapshots.json")?
+        let _ = invoke(["--profile", a.clone(), "init"], "", 0, false)?
+        let receiver = invoke(["--profile", b.clone(), "init"], "", 0, false)?
+        let token = receiver.split("\"")[3].clone()
+        let note = r#"{"text":"Δ\r\n[local](tree.md)  ","tags":["鳥"],"flagged":true}"#
+        let _ = invoke(["--profile", a.clone(), "apply"], "{\"Edit\":{\"base\":{\"Capture\":{\"generation\":0}},\"note\":$note}}", 0, false)?
+        let _ = invoke(["--profile", a.clone(), "apply"], "{\"Submit\":{\"request\":7,\"displayed\":{\"version\":{\"Capture\":{\"generation\":1}},\"note\":$note}}}", 0, false)?
+        let review = invoke(["--profile", a.clone(), "preview-export", file.clone(), token.clone(), "1"], "", 0)?
+        assert review.contains(note) && !std.sys.Fs.exists(file)?
+        let export: Vec<str> = ["--profile", a.clone(), "export", file.clone(), token.clone(), "1"]
+        let _ = invoke(export, "", 3)?
+        let _ = invoke(["--profile", a.clone(), "export", "$file.json", token.clone(), "1"], review, 3)?
+        assert !std.sys.Fs.exists("$file.json")?
+        assert invoke(export, review, 0)? == "{\"result\":\"created\"}\n"
+        let packet = std.sys.Fs.read_text(file)?
+        assert packet.starts_with("{\"version\":1,\"notes\":[") && packet.contains(note) && !packet.contains(file)
+        let _ = invoke(["--profile", a.clone(), "preview-import", file.clone()], "", 3)?
+        let incoming = invoke(["--profile", b.clone(), "preview-import", file.clone()], "", 0)?
+        let receive: Vec<str> = ["--profile", b.clone(), "import", file.clone()]
+        let _ = invoke(receive, review, 3)?
+        std.sys.write_text(file, packet.replace("tree.md", "reed.md"))?
+        let _ = invoke(receive, incoming, 3)?
+        let _ = invoke(export, review, 3)?
+        assert std.sys.Fs.read_text(file)? == packet.replace("tree.md", "reed.md")
+        assert invoke(["--profile", b.clone(), "status"], "", 0, false)?.contains("\"inbox\":[]")
+        std.sys.write_text(file, packet)?
+        assert invoke(receive, incoming, 0)? == "{\"ids\":[1]}\n"
+        let edit = r#"{"Edit":{"base":{"Inbox":{"id":1,"revision":0}},"note":{"text":"local","tags":[],"flagged":false}}}"#
+        let _ = invoke(["--profile", b.clone(), "apply"], edit, 0, false)?
+        let _ = invoke(["--profile", a.clone(), "apply"], edit.replace("local", "remote"), 0, false)?
+        let _ = invoke(export, review, 3)?
+        assert invoke(receive, incoming, 0)? == "{\"ids\":[1]}\n"
+        let draft = invoke(["--profile", b.clone(), "draft", "1"], "", 0, false)?
+        assert draft.contains("\"text\":\"local\"") && draft.contains("\"history\":[$note]")
+        assert invoke(["--profile", a.clone(), "draft", "1"], "", 0, false)?.contains("\"text\":\"remote\"")
+        assert std.sys.Fs.read_text(file)? == packet
+    }
+}

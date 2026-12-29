@@ -13,8 +13,7 @@ priv struct Selected {
     note: Note,
 }
 
-priv fn reviewed(path: str, destination: str, ids: Vec<u64>) -> Option<str> needs { std.sys.Fs } {
-    let owner = inspect(path) ?? { return .None }
+priv fn selection(owner: Owner, destination: str, ids: Vec<u64>) -> Option<Vec<Selected>> {
     let selected: Vec<Selected> = []
     for id in ids {
         let buffer = saved_buffer(owner, id)?
@@ -23,7 +22,12 @@ priv fn reviewed(path: str, destination: str, ids: Vec<u64>) -> Option<str> need
             destination: destination.clone(), account: owner.account.clone(), id, revision, note: buffer.note.clone(),
         })
     }
-    let bytes = std.json.encode(selected)
+    .Some(move selected)
+}
+
+priv fn reviewed(path: str, destination: str, ids: Vec<u64>) -> Option<str> needs { std.sys.Fs } {
+    let owner = inspect(path) ?? { return .None }
+    let bytes = std.json.encode(selection(owner, destination, ids)?)
     if bytes == APPROVED { .Some(move bytes) } else { .None }
 }
 
