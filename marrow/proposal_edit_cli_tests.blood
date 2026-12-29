@@ -69,10 +69,16 @@ test "the built CLI edits a real proposal, refuses unsafe files and survives rac
         }
         std.sys.Fs.rename(other, dest)?
 
+        let prior = std.sys.Fs.open(dest, .Append)?
+        defer std.sys.Fs.close_quiet(move prior)
         let (updated, out, _) = cli_edit(binary, first, "publish-edit", dest, review)?
-        assert updated == .Code(0) && out == "{\"result\":\"updated\"}\n"
+        assert updated == .Code(0) && out.starts_with("{\"result\":\"updated\",\"previous\":")
+        let previous = std.json.Cursor.new(out).field("previous")?.as_str()?
+        assert std.sys.Fs.read_text(previous)? == DRAFT
+        std.sys.Fs.write_all(prior, "late edit")?
+        assert std.sys.Fs.read_text(previous)? == "${DRAFT}late edit"
         assert std.sys.Fs.read_text(dest)? == EDITED && std.sys.Fs.lstat(dest)?.mode == mode
-        assert std.sys.Fs.list(vault)?.len() == 1
+        assert std.sys.Fs.list(vault)?.len() == 2
         let (again, retry, _) = cli_edit(binary, first, "publish-edit", dest, review)?
         assert again == .Code(0) && retry == "{\"result\":\"matching_bytes\"}\n"
 

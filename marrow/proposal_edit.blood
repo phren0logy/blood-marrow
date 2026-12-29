@@ -12,6 +12,7 @@ priv struct ProposalEdit {
     before: str,
     after: str,
     markdown: str,
+    retain_previous_in_folder: bool,
 }
 
 @derive(Copy, Eq, Show)
@@ -132,6 +133,7 @@ priv fn proposal_edit(path: str, id: u64, destination: str, publish: bool) -> u8
     let review = ProposalEdit {
         account: owner.account.clone(), id, revision, destination: destination.clone(),
         source: source.clone(), before, after: buffer.note.text.clone(), markdown: markdown.clone(),
+        retain_previous_in_folder: true,
     }
     let bytes = "${std.json.encode(review)}\n"
     if !publish {
@@ -207,12 +209,12 @@ priv fn exchange_reviewed(swap: StagedEdit) -> u8 needs { std.sys.Fs, std.sys.St
         return report(3, "stale", "An outside edit arrived and was kept. Review it again.")
     }
     let parent = std.path.parent(destination) ?? { return keep_both(temp, "Parent unavailable.") }
-    std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(parent)) ?? { return keep_both(temp, "Edit visible but directory sync failed.") }
     if !holds(destination, markdown) { return keep_both(temp, "Edit replaced but readback failed.") }
     // Catch an editor that still had the displaced file open.
     if !holds(temp, source) { return keep_both(temp, "The previous file changed after replacement.") }
-    std.sys.Fs.remove(temp) ?? { return report(4, "updated", "Edit visible. Check the staging file before retrying.") }
-    std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(parent)) ?? { return report(4, "updated", "Edit visible. Directory sync failed after cleanup.") }
-    std.sys.Stdio.write_out("{\"result\":\"updated\"}\n")?
+    std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(parent)) ?? { return keep_both(temp, "Edit visible but directory sync failed.") }
+    // An editor may still write through a descriptor opened before the
+    // exchange. Leave the displaced inode reachable even after readback.
+    std.sys.Stdio.write_out("{\"result\":\"updated\",\"previous\":${std.json.encode(temp)}}\n")?
     0
 }

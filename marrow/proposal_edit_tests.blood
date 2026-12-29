@@ -38,11 +38,13 @@ test "a reviewed edit replaces one passage and keeps every other byte, link and 
         assert !review.contains("private draft") && !review.contains("private stash") && !review.contains("willow") && !review.contains("Keep the pond")
         assert std.sys.Fs.read_text(dest)? == DRAFT && std.sys.Fs.list("/vault/Proposals")?.len() == 1
         let (code, out, _) = send_edit(path, "publish-edit", dest, review)?
-        assert code == 0 && out == "{\"result\":\"updated\"}\n"
+        assert code == 0 && out.starts_with("{\"result\":\"updated\",\"previous\":")
+        let previous = std.json.Cursor.new(out).field("previous")?.as_str()?
+        assert std.sys.Fs.read_text(previous)? == DRAFT
         assert std.sys.Fs.read_text(dest)? == EDITED
         let (again, retry, _) = send_edit(path, "publish-edit", dest, review)?
         assert again == 0 && retry == "{\"result\":\"matching_bytes\"}\n"
-        assert std.sys.Fs.list("/vault/Proposals")?.len() == 1
+        assert std.sys.Fs.list("/vault/Proposals")?.len() == 2
         assert std.sys.Fs.read_text("/vault/Decision.md")? == "Keep the pond."
         assert inspect(path)? == before
     }
@@ -252,7 +254,7 @@ priv fn raced(plan: Vec<(str, str)>) -> Raced needs { std.sys.Fs } fails { std.s
 test "an outside save, replacement or deletion before any filesystem step keeps its name and bytes" {
     provide { std.sys.Host } {
         let clean = raced([])?
-        assert clean.code == .Some(0) && clean.dest == .Some(EDITED) && clean.others.is_empty()
+        assert clean.code == .Some(0) && clean.dest == .Some(EDITED) && clean.others == [DRAFT]
         assert clean.steps > 20 && clean.steps < 60
         let restored: u64 = 0
         for action in ["save", "replace", "delete"] {
