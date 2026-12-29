@@ -153,6 +153,31 @@ priv struct HotplugTrace {
     early: bool = false,
 }
 
+// The seat had no keyboards. Require a fresh, empty enter after the
+// idle replacement connected, before any injected key on this seat.
+priv fn focused_replacement(events: str) -> bool {
+    let entered = false
+    for line in std.text.lines(events) {
+        if !line.contains("-> wl_keyboard#") { continue }
+        if line.contains(".key(") || line.contains(".leave(") { return false }
+        if line.contains(".enter(") {
+            if entered || !line.ends_with("array[0])") { return false }
+            entered = true
+        }
+    }
+    entered
+}
+
+test "focused replacement requires a fresh enter without held or forwarded keys" {
+    let enter = " -> wl_keyboard#74.enter(216, wl_surface#3, array[0])\n"
+    assert focused_replacement(enter)
+    assert !focused_replacement("$enter$enter")
+    assert !focused_replacement(" -> wl_keyboard#74.keymap(1, fd 20, 506)\n")
+    assert !focused_replacement(enter.replace("array[0]", "array[4]"))
+    assert !focused_replacement("${enter} -> wl_keyboard#74.leave(217, wl_surface#3)\n")
+    assert !focused_replacement("${enter} -> wl_keyboard#74.key(217, 0, 1, 1)\n")
+}
+
 // In these wtype layouts each distinct key gets the next code from 1.
 // Check the server's outgoing presses, including the depressed Ctrl mask.
 // A key already held at enter is not a delivered key-down.
@@ -192,19 +217,30 @@ priv fn partial_suffix(log: str, expected: str, seen: str) -> bool {
         if line.contains("-> wl_keyboard#") {
             if line.contains(".key(") { return false }
             if line.contains(".enter(") {
-                if sent == 0 { return false }
-                let remaining = expected.trim().split(" ")
-                let suffix = ""
-                let escape: u64 = 1
-                for i in 0..codes.len() {
-                    if i == 0 || codes[i] != codes[i-1] { escape += 1 }
-                    if i >= sent { suffix.push("${remaining[i]} ") }
-                }
-                return seen == "$suffix$escape " || seen == "$suffix$escape leave"
+                return sent > 0 && through_escape(expected, seen, sent)
             }
         }
     }
     false
+}
+
+priv fn through_escape(expected: str, seen: str, sent: u64 = 0) -> bool {
+    let codes = expected.replace("+", "").trim().split(" ")
+    let remaining = expected.trim().split(" ")
+    let suffix = ""
+    let escape: u64 = 1
+    for i in 0..codes.len() {
+        if i == 0 || codes[i] != codes[i-1] { escape += 1 }
+        if i >= sent { suffix.push("${remaining[i]} ") }
+    }
+    seen == "$suffix$escape " || seen == "$suffix$escape leave"
+}
+
+test "negative replacement requires Escape even after repeated Return" {
+    assert !through_escape("+1 2 3 ", "+1 2 3 leave")
+    assert through_escape("+1 2 3 ", "+1 2 3 4 leave")
+    assert through_escape("1 +2 +2 ", "1 +2 +2 3 ")
+    assert !through_escape("1 +2 +2 ", "1 +2 +2 4 ")
 }
 
 // A compositor trace can bound surface commits, never presentation.
@@ -447,8 +483,7 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
     if inputs.stdout.contains("keyboard") { std.sys.Stdio.eprintln(inputs.stdout); return false }
     let start: Vec<str> = ["-M", "ctrl", "k", "-m", "ctrl", target.clone(), "-k", "Down", "-M", "ctrl", "-k", "Return", "-m", "ctrl"]
     let keys: Vec<str> = match loss {
-        // Preserve the unpaced negative control exactly. The shortened
-        // query is a legal tag, so only the apply gesture distinguishes it.
+        // The shortened query is a legal tag. Only the gesture distinguishes it.
         .DroppedC => ["-M", "ctrl", "k", "-m", "ctrl", "afé/Δ", "-k", "Down", "-k", "Return"],
         .ActiveEmpty => ["-M", "ctrl", "k", "-m", "ctrl", "-k", "Down", "-k", "Return"],
         .Suffix | .BlurSuffix => ["afé/Δ", "-k", "Down", "-M", "ctrl", "-k", "Return", "-m", "ctrl"],
@@ -459,14 +494,15 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
         _ => start.clone(),
     }
     if loss != .Silent { keys.push("-k"); keys.push("Escape") }
-    // Keep this replacement attached through retry and focus return.
-    // A separate idle keyboard spawned after cancellation can race R.
-    // The hold follows all the immediate hotplug keys, including Escape.
-    keys.push("-s")
-    keys.push("30000")
+    // The 100 unpaced trials still send the burst on the new keyboard
+    // before the hold. Deliberate controls first restore keyboard focus.
+    let focused = loss != .None && loss != .Silent
+    let initial: Vec<str> = if focused { [] } else { keys.clone() }
+    initial.push("-s")
+    initial.push("30000")
     trace.stage = "replacement keys"
     let offset = std.sys.Fs.stat(protocol)?.len
-    let replacement = launch_child(isolated("/usr/bin/wtype", dir, display, move keys))?
+    let replacement = launch_child(isolated("/usr/bin/wtype", dir, display, move initial))?
     defer std.sys.IoChild.abort(move replacement)
     let deadline = std.sys.Clock.now() + 5000000000
     trace.stage = "replacement delivery"
@@ -481,15 +517,26 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
         .None if i % 2 == 0 => "1 2 3 4 5 6 7 +8 +8 ",
         _ => "+1 2 3 4 5 6 7 8 +9 ",
     }
-    // Observe after launching the unpaced burst. Charge observation and
-    // any recovery to the same initial five-second reply budget.
+    // Observation, focused injection and recovery share the reply budget.
     let missed = loop {
         let events = protocol_since(protocol, offset)?
         let entered = false
         for line in std.text.lines(events) {
             if line.contains("-> wl_keyboard#") && line.contains(".enter(") && line.ends_with(")") { entered = true; break }
         }
-        if entered { break missed_burst(events, expected_keys) }
+        if entered {
+            if focused {
+                if !focused_replacement(events) { return false }
+                trace.stage = "focused key delivery"
+                let inject = isolated("/usr/bin/wtype", dir, display, move keys)
+                let now = std.sys.Clock.now()
+                if now >= deadline { return false }
+                inject.timeout_ns = deadline - now
+                let _ = std.sys.Process.run(inject)?
+                break false
+            }
+            break missed_burst(events, expected_keys)
+        }
         if std.sys.Clock.now() >= deadline { return false }
         std.sys.Clock.sleep(std.time.millis(1))
     }
@@ -509,8 +556,9 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
     let keys_seen = presses(log, false)
     let positive = loss == .Intact || loss == .IntentionalSuffix || (loss == .None && i % 2 == 1)
     trace.early = missed || partial_suffix(log, expected_keys, keys_seen)
+    if focused && trace.early { return false }
     if missed && !keys_seen.starts_with("1 ") { return false }
-    if !trace.early && !keys_seen.starts_with(expected_keys) {
+    if !trace.early && !(if positive { keys_seen.starts_with(expected_keys) } else { through_escape(expected_keys, keys_seen) }) {
         std.sys.Stdio.eprintln("expected $expected_keys got $keys_seen")
         return false
     }

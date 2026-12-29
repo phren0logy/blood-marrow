@@ -237,16 +237,24 @@ For the idle keyboard recovery control and eight focused replacement cases use
 `-k "private replacement loss"`. Set `MARROW_REQUIRE_TRACE=1` with the
 [diagnostic build](https://github.com/phren0logy/blood-fibril/blob/4b38960f9b30fb07d1311f4a8b72442db51b0481/lab/README.md#picker-confirmation-probe)
 to require one matching confirmation per profile. Use invented data only.
-The fixture counts a first press before keyboard focus separately and
-requires cancellation, unchanged membership and a successful tagging
-retry. It repeats that case with a new profile, up to three attempts in
-total. An intact, focused confirmation must attach immediately.
+Each focused case restores the seat with an idle keyboard and waits for
+Sway to send a fresh keyboard enter with no held keys before injecting
+the burst. Each runs once. Intact focused confirmation must attach
+immediately. Negative cases require forwarding through Escape.
+The separate 100-case test sends keys immediately on replacement. A first
+press before focus requires cancellation, unchanged membership and a
+successful tagging retry. It remains inconclusive for focused delivery.
 If every key edge including Escape preceded keyboard focus and Sway
 forwarded none, the test checks the original draft and empty membership
 before sending a fresh Escape. This recovery cannot count as focused
 delivery. Partial delivery never authorizes an extra Escape.
 Use `-k "private editor launches"` for the stale cases alone and
 `-k "private editor checks"` for the 100 unpaced replacements.
+Use `BLOOD_JOBS=1` on a busy host. The replacement tests print the private
+Sway trace path and retain the raw trace on failure. Successful runs keep
+only the partial delivery summaries. Keep traces private.
+The unpaced test reports elapsed time after each complete readback and
+focus return. Its 420-second outer limit covers setup and all 100 cases.
 The same shortened query can mean a dropped letter or an intentional
 choice. Check the displayed target before applying it. Live desktop
 rollout remains on hold.

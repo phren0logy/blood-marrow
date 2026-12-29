@@ -436,6 +436,39 @@ the API get at revision 5. The intended seat assertion failed. Desktop
 tree `0e3c687397e2060de202aed027c13313df8858e2` removes the forced
 failure. No new Strix run or production instrumentation.
 
+## Focus barrier and unpaced coverage · rollout on hold
+
+On Strix, Marrow 2f4b2a8 with Fibril 4b38960 exhausted three attempts
+at the suffix case. All three lost input before focus, leaving five
+cases unreached. The separate 160-second limit expired after 56 statuses
+and 55 complete checks. That pace projects to about 286 seconds for
+100 including setup, without identifying the source of the slowdown.
+No wrong assignment was observed in this incomplete run.
+
+The [focused cases](desktop/tagging_tests.blood) now restore a keyboard,
+observe one fresh empty enter, then inject on a second virtual keyboard.
+All eight must complete once with full forwarding. Negative cases require
+Escape in the forwarded sequence. This checks delivery, not which event
+caused the picker to close. The [unpaced trial](desktop/seat_tests.blood)
+still sends the first keys on the replacement itself. One 420-second
+outer limit covers the build, startup and all 100 cases on one seat.
+Keeping the seat preserves the original global coverage checks. Each
+initial reply still has five seconds. Time is logged only after readback
+and focus return. A missing diagnostic row forced the intended failure
+on the ordinary build and left a 442,053-byte Sway trace in a private
+directory after test teardown. Forced outer timeout cleanup is untested.
+
+Desktop tree `5f6aee4ca3d97ab0303f45d90ac55782f4148816`, Blood 0.0.26,
+Fibril 4b38960 on Linux x86-64, one test job and isolated Sway.
+Ordinary and diagnostic builds each passed all eight focused cases
+once and the idle recovery control. All nine required probe rows matched.
+The ordinary unpaced trial used 23.060 seconds for setup and 51.704
+seconds for 100 complete checks. It observed 49 immediate attachments
+and 42 inactive cancellations. Nine partial deliveries cancelled safely
+and retried on the original draft. Those nine are inconclusive for
+complete delivery. No wrong write was observed. The Strix cost split
+and the revised fixture on that host remain unverified.
+
 ## Partial input and queued confirmation · observed locally
 
 Desktop test tree `a9bb02f8eab4a35f8f064234c529473999645b5c`, Linux

@@ -53,7 +53,9 @@ test "100 private Wayland launches and scratchpad reveals retain Unicode and ret
 
 @target(os: "linux")
 @tag("desktop")
-@timeout(ms: 160000)
+// Strix completed 56 statuses in 160s. Keep a single seat and both
+// coverage counters for all 100. Individual deadlines do not change.
+@timeout(ms: 420000)
 test "private editor checks 100 unpaced keyboard replacements" {
     provide { std.sys.Host } { assert exercise_seat(.Replacements)? }
 }
@@ -135,11 +137,23 @@ priv fn resident_trial(dir: str, display: str, ipc: str, binary: str, cli: str) 
     app.wait_within(5000000000)? == .Some(.Code(0))
 }
 
+priv fn retain_trace(dir: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let failure = std.r#test.TempDir.new_in("/tmp", "marrow-failed-seat")?
+    let path = std.r#test.TempDir.keep(move failure)
+    std.sys.Fs.rename("$dir/protocol.log", "$path/protocol.log")?
+    std.sys.Stdio.eprintln("failed private seat trace $path/protocol.log")
+}
+
 // Unwind every owned process before an assertion can terminate the test.
 priv fn exercise_seat(trial: Trial) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock, std.sys.Stdio, std.sys.Net, std.sys.Unix, std.sys.Random }
     fails { std.sys.IoError, std.sys.Nonzero } {
-        let temp = std.r#test.TempDir.with_prefix("marrow-seat")?
+        let started = std.sys.Clock.now()
+        // Keep timed replacement traces outside the runner's scratch root
+        // so even an outer watchdog kill leaves the named path available.
+        let replacement = trial is .Replacements || trial is .Loss
+        let temp = if replacement { std.r#test.TempDir.new_in("/tmp", "marrow-seat")? }
+            else { std.r#test.TempDir.with_prefix("marrow-seat")? }
         defer std.r#test.TempDir.close_quiet(move temp)
         let dir = temp.path().clone()
         let binary = temp.join("probe")?
@@ -154,7 +168,12 @@ priv fn exercise_seat(trial: Trial) -> bool
         let config = temp.join("config")?
         std.sys.write_text(config, "xwayland disable\nfocus_follows_mouse no\nfor_window [app_id=\"io.github.phren0logy.marrowlab\"] floating enable\n")?
         let composition = trial is .Burst || trial is .PickerComposition
-        let trace = composition || trial is .Replacements || trial is .Loss
+        let trace = composition || replacement
+        let keep = replacement
+        if keep { std.sys.Stdio.eprintln("private seat trace during run $dir/protocol.log") }
+        defer {
+            if keep { retain_trace(dir) ?? { std.sys.Stdio.eprintln("could not retain private seat trace") } }
+        }
         let options = std.sys.SpawnOptions.piped()
         options.stderr = if trace { std.sys.Stream.File { path: "$dir/protocol.log" } } else { std.sys.Stream.Inherit }
         let sway = std.sys.spawn_io(isolated("/usr/bin/sway", dir, "", ["-c", config], trace), options)?
@@ -169,18 +188,18 @@ priv fn exercise_seat(trial: Trial) -> bool
             if hotplug_check(dir, display, ipc, binary, cli, 24, .Silent) != .Some(false) { return false }
             let cases = [Loss.DroppedC, Loss.ActiveEmpty, Loss.Suffix, Loss.Empty, Loss.Blur, Loss.BlurSuffix, Loss.Intact, Loss.IntentionalSuffix]
             for i in 0..cases.len() {
-                for attempt in 0..3 {
-                    let .Some(delivered) = hotplug_check(dir, display, ipc, binary, cli, i + attempt * cases.len(), cases[i]) else { return false }
-                    if delivered { break }
-                    if attempt == 2 { return false }
-                }
+                if hotplug_check(dir, display, ipc, binary, cli, i, cases[i]) != .Some(true) { return false }
             }
+            keep = false
             return true
         }
         if trial is .Replacements {
             let intact: u64 = 0
             let inactive: u64 = 0
+            let ready = std.sys.Clock.now()
+            std.sys.Stdio.eprintln("replacement setup ms ${(ready - started) / 1000000}")
             for i in 0..100 {
+                let begin = std.sys.Clock.now()
                 let .Some(delivered) = hotplug_check(dir, display, ipc, binary, cli, i) else {
                     std.sys.Stdio.eprintln("hotplug failure $i")
                     return false
@@ -188,9 +207,14 @@ priv fn exercise_seat(trial: Trial) -> bool
                 if delivered {
                     if i % 2 == 1 { intact += 1 } else { inactive += 1 }
                 }
+                let end = std.sys.Clock.now()
+                std.sys.Stdio.eprintln("verified replacement $i ms ${(end - begin) / 1000000}, elapsed ms ${(end - ready) / 1000000}")
+                if (i + 1) % 25 == 0 { std.sys.Stdio.eprintln("verified ${i + 1}/100, focused $intact, inactive $inactive, before focus ${i + 1 - intact - inactive}") }
             }
             std.sys.Stdio.eprintln("focused attachments $intact, inactive cancellations $inactive, before focus ${100 - intact - inactive}")
-            return intact > 0 && inactive > 0
+            if intact == 0 || inactive == 0 { return false }
+            keep = false
+            return true
         }
         // A headless seat initially lacks a keyboard. Attach one before
         // opening either window, without sending any priming keystroke.
