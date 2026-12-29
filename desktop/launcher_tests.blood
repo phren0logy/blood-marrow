@@ -14,6 +14,7 @@ priv fn switch_trial(dir: str, display: str, ipc: str, binary: str) -> bool
     let app = launch_child(isolated(binary, dir, display, ["--profile", path.clone()]))?
     defer std.sys.IoChild.abort(move app)
     if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { std.sys.Stdio.eprintln("initial map failed"); return false }
+    if !mapped(dir, display, ipc, "\"name\": \"Marrow\"")? { return false }
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["pond"]))?
     for mode in ["pad", "inbox", "capture"] {
         let result = std.sys.Process.run_status(isolated(binary, dir, display, ["--profile", path.clone(), mode.clone()]))?

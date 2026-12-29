@@ -61,9 +61,10 @@ priv fn desk(b: Browser, mut v: ui.View<u8>) {
             switcher(l, mut v, .Browse)
             h -= 30.0
         }
+        let links: Vec<u64> = if l.mode == .Sonar { b.list.neighbors(b.cursor) } else { [] }
         if l.mode == .Sonar {
             let w = v.width()-2.0
-            chart(b, mut v, w, h)
+            chart(b, mut v, w, h, links)
         } else {
             v.row("panels", ui.Box { h: .Fill }) { mut v =>
                 if l.mode == .Relay { index_panel(b, mut v, name, h) }
@@ -80,11 +81,19 @@ priv fn desk(b: Browser, mut v: ui.View<u8>) {
             else if b.pending is .Some(a) && b.list.row(b.cursor) is .Some((id,_)) {
                 "Move #$id to ${destination(a)}?    Y  Confirm    Esc  Cancel"
             } else if folder != .Inbox { "↑ ↓  Select    U  Restore    Tab  Folder    Esc  Close" }
-            else if l.mode == .Sonar { "1–6  Link   ←  Back   ↑ ↓  Select   Enter  Edit   Tab  Folder   Esc  Close" }
-            else { "↑ ↓  Select    Enter  Edit    A  Archive    D  Trash    Tab  Folder    Esc  Close" }
+            else { inbox_help(links.len(), l.mode == .Sonar && !b.trail.is_empty()) }
             v.text("help", help, v.style(mono(l.ink)))
         }
     }
+}
+
+priv fn inbox_help(count: u64, can_go_back: bool) -> str {
+    if count == 0 && !can_go_back {
+        return "↑ ↓  Select    Enter  Edit    A  Archive    D  Trash    Tab  Folder    Esc  Close"
+    }
+    let links = if count == 0 { "" } else if count == 1 { "1  Link   " } else { "1–$count  Links   " }
+    let back = if can_go_back { "←  Back   " } else { "" }
+    "$links${back}↑ ↓  Select   Enter  Edit   Tab  Folder   Esc  Close"
 }
 
 priv fn index_panel(b: Browser, mut v: ui.View<u8>, name: str, h: f32) {
@@ -214,9 +223,8 @@ priv fn proof_panel(b: Browser, mut v: ui.View<u8>) {
     }
 }
 
-priv fn chart(b: Browser, mut v: ui.View<u8>, w: f32, h: f32) {
+priv fn chart(b: Browser, mut v: ui.View<u8>, w: f32, h: f32, links: Vec<u64>) {
     let l = b.look
-    let links = b.list.neighbors(b.cursor)
     let rule = ui.canvas.StrokeStyle { ink: ui.Color.mix_srgb(l.bg,l.ink,0.16), width: 1.0 }
     let wave = ui.canvas.StrokeStyle { ink: ui.Color.mix_srgb(l.bg,l.accent,0.37), width: 1.0 }
     v.stack("panels", ui.Box { h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { mut v =>

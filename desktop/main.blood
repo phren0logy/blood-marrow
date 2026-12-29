@@ -179,6 +179,8 @@ priv fn show(mut anchor: marrow.Session, task: Task, picker: Option<Picker>, sea
         "io.github.phren0logy.MarrowLab", .Dark, .Standard {})
     defer sh.close()
     if !sh.is_open() { return 3 }
+    // The host derives the Wayland app ID from the opening title.
+    let _ = sh.set_title("Marrow")
     if !sh.font(ui.FACE_MONO, "JetBrainsMono Nerd Font", 4) {
         let _ = sh.font(ui.FACE_MONO, "JetBrains Mono", 4)
     }

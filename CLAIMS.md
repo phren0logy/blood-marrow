@@ -7,6 +7,16 @@ for tested bounds. Desktop rollout remains on hold.
 
 ## One Marrow application · sampled
 
+On the desktop change after `145ed63`, Blood 0.0.26 passed 134 uncached
+headless tests and both lint checks. Private Sway screenshots of Relay
+Capture and Sonar Inbox with one invented note showed the internal app
+ID in both title bars before the change and Marrow afterwards. The
+[owner trial](desktop/launcher_tests.blood) checked the title alongside
+the unchanged application ID. It and the [Inbox edit trial](desktop/inbox_tests.blood)
+passed on the final optimized Linux build. The [shortcut tests](desktop/browser_tests.blood)
+cover zero, one and two links and returning after following a link.
+The screenshot comparison covers one palette and one window size per view.
+
 At `2def323` with Blood 0.0.26, the [workflow](workflow/main.blood)
 passed 133 uncached headless tests and both workspace lint checks.
 Six isolated Sway checks passed on beefmarchy against the installed

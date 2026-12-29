@@ -1,5 +1,12 @@
 namespace desktop
 
+test "Sonar offers only available link shortcuts before the first jump" {
+    let none = inbox_help(0, false)
+    assert !none.contains("Link") && !none.contains("Back") && none.contains("Archive")
+    let one = inbox_help(1, false)
+    assert one.starts_with("1  Link   ") && !one.contains("Back")
+}
+
 test "Inbox pages cap the final row without overflowing the count" {
     assert page_bounds(0,0) == (0,0)
     assert page_bounds(5,7) == (0,6)
@@ -147,8 +154,15 @@ test "wide Inbox follows only explicit local links and returns by ID after reord
         let panes = ui.snapshot_rects(scene, [node, islands.child("center").child("detail")])
         assert panes[1].rect.w > 300.0 && panes[1].rect.x > panes[0].rect.right()
         assert scene.a11y.speak(node.child("id")).contains("#2")
+        let help = ui.key("inbox").child("foot").child("help")
+        let first_help = scene.a11y.speak(help)
+        assert first_help.contains("2  Links") && !first_help.contains("Back")
         press_list(mut b, .Char('2'))
         assert b.list.row(b.cursor) == .Some((1, "wing 0"))
+        scene.invalidate()
+        let _ = scene.step_host_with(b, mut sh, draw_inbox)
+        let next_help = scene.a11y.speak(help)
+        assert !next_help.contains("Link") && next_help.contains("Back")
         assert b.list.change(0, .Down)
         refresh(mut b, true)
         press_list(mut b, .Left)
