@@ -18,6 +18,20 @@ Pier back to Route and edited Route, leaving Pier and Beacon unchanged.
 The scan reads current snapshot text when the panel is visible. Large
 Inbox latency and physical device behavior remain unmeasured.
 
+Private desktop installs of `cef5011` replaced `7842be6` with backups
+on all three hosts. Each used Blood 0.0.26 with `--opt 1` and passed
+installed CLI help and a disposable note readback. SHA-256 prefixes
+identify the executables checked on each host.
+
+| Host | SHA-256 prefix | Additional observations |
+| --- | --- | --- |
+| beefmarchy | `bd2e1616c8df` | Matched the private Sway binary above. Note 1 retained its tag and flag. Launcher and Fibril hashes matched. |
+| Strix | `8ad833995993` | Inbox contained only ID 1. Libraries resolved. Single launcher, symlink, Fibril and configuration were unchanged. |
+| Mac build 10 | `5c4fd02b0ce0` | Signature, single app registration, CLI symlink, UTF-8 bytes, badge and a second empty profile checked. The headless Linked from test passed. |
+
+The installation checks opened no live GUI or existing note library.
+They did not exercise the phone or establish general release readiness.
+
 ## Local save confirmation · sampled
 
 On beefmarchy, Blood 0.0.26 built the change based on `6571442` with
