@@ -157,8 +157,8 @@ Document usage and refusal codes separately in command help.
 
 * A Marrow skill would link here, state scope and approval steps, and
   call the CLI or tool without granting access. Recheck its examples
-  against the pinned build after CLI changes, including a refusal and
-  recovery. Leave the vendored compiler skill untouched.
+  after CLI changes using the newest official Blood release, including
+  prereleases. Test refusal and recovery. Leave the vendored compiler skill untouched.
 * For a real MCP client, evaluate and pin Blood's `mcp` and `mcp.stdio`
   first. Enforce user-selected roots on the server. Separate read,
   propose and apply. Return relative paths, revisions, lifecycle and

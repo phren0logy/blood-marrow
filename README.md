@@ -26,8 +26,8 @@ See the [Linux trials](CLAIMS.md#linux-release-review--desktop-hold) and
 
 ## Try a disposable profile
 
-You need Blood 0.0.26 and the Clang C compiler, version 16 or later. Install
-Blood from its [releases](https://github.com/anomalyco/blood/releases). The
+Use the newest official [Blood release](https://github.com/anomalyco/blood/releases),
+including prereleases, as your installed default. You also need Clang 16 or later. The
 finished program does not need Clang.
 
 Run these from the root of this repository. The first command downloads the

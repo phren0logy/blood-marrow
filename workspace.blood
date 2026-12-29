@@ -1,4 +1,3 @@
 Workspace {
     members: ["marrow", "cli", "workflow", "desktop", "mobile"]
-    toolchain: "0.0.26"
 }

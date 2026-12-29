@@ -3,25 +3,33 @@ Run `blood guide` for syntax/laws, `blood guide std` for typed stdlib signatures
 
 ## Blood workflow
 
-Read the [pinned Blood skill](.agents/skills/blood/SKILL.md) before editing
-Blood code. Follow the pinned compiler's guide when upstream guidance differs.
+Read the [Blood skill](.agents/skills/blood/SKILL.md) before editing
+Blood code. Follow the installed release's guide when guidance differs.
 Use only Blood for implementation, dependencies, fixtures, tests, benchmarks,
 process drills and automation. Check the standard library and first-party
 packages first. Keep effects explicit and capability grants minimal.
 
 For each change and delegated task, first establish working behavior with
 real callers, failure cases and integration checks. Then simplify using
-the pinned Blood guidance, existing types, packages and ownership. Verify
+the current Blood guidance, existing types, packages and ownership. Verify
 the behavior again. Optimize only measured costs using matched before and
 after workloads with unchanged coverage. Keep the simpler implementation
 when gains do not justify added complexity.
 
-Start projects and packages with `blood new`. Pin the workspace toolchain.
-Include its complete `share/skill` under `.agents/skills/blood/` with the
+Start projects and packages with `blood new`. Before work and at release,
+check [official releases](https://github.com/anomalyco/blood/releases)
+including prereleases and run `blood update --check`. Rollout checks alone
+can miss a published build. Install the newest official release immediately
+and make it the default. Use no branch snapshots, workspace toolchain
+pins or compiler overrides, including in nested workspaces and CI.
+Check `blood --version --json` in each workspace. Document any exceptional
+hold with its reason and removal condition.
+Include the release's complete `share/skill` under `.agents/skills/blood/` with the
 upstream license and extend the generated AGENTS.md with these conventions.
-For upgrades follow `blood guide upgrading`, use Blood's update, toolchain,
-package and rewrite commands as indicated, refresh the skill and license,
-review the diff and verify again. Track dependency locks when generated.
+For upgrades follow `blood guide upgrading` except for pinning. Use
+`blood pkg update` and review rewrites with an explicit starting version.
+Refresh the complete skill and license from the release without local
+edits. Review the diff, keep dependency locks and verify again.
 
 ## Safety and verification
 
@@ -51,8 +59,8 @@ source, skill files and applicable dependency locks.
 
 ### Implementation and dependencies
 
-- Load the pinned Blood skill before planning, reviewing or editing. Prefer
-  the pinned guide when upstream instructions differ. Check `blood guide std`,
+- Load the release Blood skill before planning, reviewing or editing. Prefer
+  the installed guide when upstream instructions differ. Check `blood guide std`,
   `blood guide packages`, `blood guide style` and `blood guide testing` first.
   Follow `blood guide upgrading` and refresh the skill and license on upgrades.
 - Use idiomatic Blood for implementation, dependencies, fixtures, generators,
@@ -87,7 +95,9 @@ source, skill files and applicable dependency locks.
   workflow. Require `assert_proved()` and finite exhaustion for bounded proofs.
   Assert known state and edge counts and review changes. Leave missing proofs,
   cutoffs and sampled runs open as proof gaps.
-- Use Blood Oath 0.7.4 (Blood 0.0.26, BIR 32) for supported pure contracts.
+- Use Blood Oath for supported pure contracts. Compare `blood-oath --version --json`
+  with the effective compiler and BIR before proof work. Record differences
+  and gaps. Never hold Blood back for Oath or claim equivalence across images.
   See [the Inbox proof](CLAIMS.md#inbox-page-length--proved) for commands.
   Replay certificates against the same source. Include a failing negative
   control. For mutation tests, require the intended assertion to fail.
@@ -145,7 +155,7 @@ Only the user promotes a proposal in the source editor. Fibril keeps drafts,
 A link, tag or search result confers neither approval nor access.
 Marrow publishes new files and replaces one reviewed passage in a draft.
 See [tested bounds](CLAIMS.md) before claiming editor or recovery support.
-Use the pinned Blood workflow above. Keep shared decisions in typed Blood
+Use the current Blood workflow above. Keep shared decisions in typed Blood
 operations and test refusal, unchanged state and disclosure boundaries
 through real callers. Keep protocol output separate from diagnostics.
 These are Marrow conventions. Leave the vendored compiler skill intact.

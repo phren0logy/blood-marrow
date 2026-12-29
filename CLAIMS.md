@@ -5,6 +5,18 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Unpinned workspaces · observed
+
+On 2026-12-29 the root and platform workspaces both selected the
+installed default Blood 0.0.26 (`9278c48e`) on Linux without an override.
+The release skill and license matched. Frozen fetch verified all 13
+root dependencies with no lock change. The platform entry has no package
+dependencies or lock, so frozen fetch there reports a missing lock.
+Both workspaces passed checks and lint, 122 uncached headless tests
+passed and the CLI built. Oath replayed the page certificate with its
+own BIR 32 compiler. The installed compiler version report does not
+expose BIR, so its BIR version was not independently confirmed.
+
 ## Inbox page length · proved
 
 On Linux x86-64 (beefmarchy, Codex), Blood Oath 0.7.4 with embedded

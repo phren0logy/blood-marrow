@@ -12,7 +12,8 @@ exports a library. The [simulator entry](../platform/iosapp/app.blood)
 creates one window and loads the controller supplied by Blood. A separate
 [workspace](../platform/workspace.blood) keeps UIKit out of desktop builds.
 
-Build in a disposable checkout with Blood 0.0.26. On Linux use a shared
+Build in a disposable checkout with the newest official Blood release,
+including prereleases, as the installed default. On Linux use a shared
 library because the UI package supplies desktop linker flags.
 
 ```sh
@@ -50,8 +51,8 @@ check Blood's trap indicator after each call.
 ## Stock UIKit controller
 
 The [Blood controller adapter](../mobile/ios.blood) exports the four
-`blood_ios_*` functions used by Blood 0.0.26's BloodViewController.
-Generate its header as `BloodApp.h`. The pinned controller provides
+`blood_ios_*` functions used by Blood's BloodViewController.
+Generate its header as `BloodApp.h`. The dependency-locked controller provides
 `blood_ui_measure_text`, `blood_ui_font_metrics`, `blood_ui_present_frame`
 and `blood_ui_a11y_update`. It also requires the package's Metal renderer.
 Use a disposable app container with `MARROW_ISOLATED=1`. The adapter
