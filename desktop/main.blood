@@ -2,11 +2,6 @@ namespace desktop
 
 priv fn ignore(mut _p: Page, move _msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> { cmds }
 
-priv fn enable_input(mut sh: ui.Window) needs { ui.WindowHost } {
-    // Use the field origin until the renderer exposes the caret rectangle.
-    let _ = sh.set_ime_cursor(ui.ImeCursor.at(ui.Rect.new(16.0, 48.0, 1.0, 18.0), 0, 0))
-}
-
 priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface, picker: Option<Picker>, resident: bool) -> u8
     needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Random, std.sys.Process } fails { std.sys.IoError } {
     let scene = ui.Scene.new<u8>(560.0, 340.0)
@@ -15,7 +10,7 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
     let launch = false
     let events = Vec.filled(128, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
     loop {
-        let kind = scene.step_host_with(p, mut sh, paint)
+        let kind = editor_frame(mut p, mut scene, mut sh)
         let active = scene.wants_frame()
         if !(kind is .Idle) || sh.has_pending_submit() { let _ = sh.present(mut scene, kind, active) }
         if launch && picker is .Some(config) && binding is .Some(target) {
@@ -33,14 +28,10 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
         let quit = false
         for i in 0..n {
             let event = events[i]
-            if event.kind == ui.engine.EV_FOCUS && p.tagging.is_none() {
-                enable_input(mut sh)
-                if resident { std.sys.Stdio.write_out("focused\n")? }
-            }
-            if event.kind == ui.engine.EV_BLUR {
-                p.preedit = ""
-                let _ = sh.set_ime_cursor(ui.ImeCursor.inactive())
-                scene.invalidate()
+            if event.kind == ui.engine.EV_FOCUS || event.kind == ui.engine.EV_BLUR {
+                editor_focus(mut p, mut scene, event.kind == ui.engine.EV_FOCUS)
+                if p.focused && resident { std.sys.Stdio.write_out("focused\n")? }
+                continue
             }
             if event.kind == ui.engine.EV_QUIT {
                 quit = true
@@ -117,6 +108,7 @@ priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface,
                 p.status = if p.failed { "Inbox saved   ·   Later text not saved" } else { "Inbox saved   ·   Later text kept in Quick Capture" }
             },
         }
+        if p.failed { p.preedit = "" }
         scene.invalidate()
     }
 }

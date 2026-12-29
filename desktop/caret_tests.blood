@@ -1,0 +1,163 @@
+namespace desktop
+
+priv fn redraw(mut p: Page, mut scene: ui.Scene<u8>, mut sh: ui.Window) -> ui.ImeCursor needs { ui.WindowHost } {
+    scene.invalidate()
+    let _ = editor_frame(mut p, mut scene, mut sh)
+    sh.core.ime_cursor
+}
+
+test "caret and IME follow the moving end and report the committed UTF-16 range" {
+    provide { ui.WindowHost } {
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(560.0, 340.0)
+        let p = page("", .Capture)
+        assert redraw(mut p, mut scene, mut sh) == ui.ImeCursor.inactive()
+        editor_focus(mut p, mut scene, true)
+        let start = redraw(mut p, mut scene, mut sh)
+        let field = scene.rect_of(ui.key("capture").child("body")) ?? { fail NotFound {} }
+        assert start.active == 1 && start.x == field.x + 8.0 && start.y == field.y + 9.0
+        assert start.h == 16.0 && start.sel_start == 0 && start.sel_end == 0
+        insert(mut p, "🍐\r\náb")
+        let end = redraw(mut p, mut scene, mut sh)
+        assert end.y == start.y + 16.0 && end.x > start.x
+        assert end.sel_start == 7 && end.sel_end == 7
+        motion(mut p, .Left, true)
+        motion(mut p, .Left, true)
+        let back = redraw(mut p, mut scene, mut sh)
+        assert back.x == start.x && back.y == end.y
+        assert back.sel_start == 4 && back.sel_end == 7
+        assert scene.slab.shown.field_paints.len() == 2
+        let selection = scene.slab.shown.field_paints[0]
+        assert !selection.caret_ink && selection.mark.at.x == 8.0 && selection.mark.at.y == 25.0
+        assert std.f32.abs(selection.mark.at.w - (end.x - back.x)) < 0.01
+        let _ = handle(mut p, sh, .Preedit { text: "かな", cursor_start: 6, cursor_end: 6 })
+        assert redraw(mut p, mut scene, mut sh) == back
+        assert p.doc.text() == "🍐\r\náb" && span(p) == "áb"
+        let _ = handle(mut p, sh, .Commit { text: "星", composed: true })
+        let committed = redraw(mut p, mut scene, mut sh)
+        assert committed.x > start.x && committed.y == end.y && committed.sel_end == 5
+        assert scene.slab.shown.field_paints.len() == 1
+        let mark = scene.slab.shown.field_paints[0]
+        assert mark.caret_ink && mark.mark.at.offset(field.x, field.y) ==
+            ui.Rect.new(committed.x, committed.y, committed.w, committed.h)
+        editor_focus(mut p, mut scene, false)
+        assert redraw(mut p, mut scene, mut sh) == ui.ImeCursor.inactive()
+        assert scene.slab.shown.field_paints.is_empty()
+    }
+}
+
+test "clipboard refusal preserves the selected Markdown and caret" {
+    provide { ui.WindowHost } {
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let p = page("a  \r\n雪", .Pad)
+        motion(mut p, .Home, true, true)
+        let rev = p.doc.rev()
+        for key in [ui.KeyIn.Char('c'), .Char('x'), .Char('v')] {
+            assert handle(mut p, sh, .Key { key, mods: ui.Mods { cmd: true } }).is_none()
+            assert span(p) == "a  \r\n雪" && p.selection.caret == 0
+            assert p.doc.rev() == rev && p.doc.text() == "a  \r\n雪"
+        }
+    }
+}
+
+test "blur and focus in one batch cancel composition even at an unchanged caret" {
+    provide { ui.WindowHost } {
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(560.0, 340.0)
+        let p = page("pear", .Capture)
+        editor_focus(mut p, mut scene, true)
+        let start = redraw(mut p, mut scene, mut sh)
+        let _ = handle(mut p, sh, .Preedit { text: "かな", cursor_start: 6, cursor_end: 6 })
+        editor_focus(mut p, mut scene, false)
+        editor_focus(mut p, mut scene, true)
+        let _ = editor_frame(mut p, mut scene, mut sh)
+        assert sh.core.cancel_ime && sh.core.ime_cursor == start
+        assert p.preedit.is_empty() && p.doc.text() == "pear"
+    }
+}
+
+test "caret follows a wrapped word even before its first letter and reflows on resize" {
+    provide { ui.WindowHost } {
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        // 80 pt of text width at 7.8 pt per ASCII letter in the headless host.
+        let scene = ui.Scene.new<u8>(128.0, 480.0)
+        let p = page("apples pears", .Saved(2))
+        motion(mut p, .Home, false)
+        let origin = redraw(mut p, mut scene, mut sh)
+        assert origin.active == 1
+        for _ in 0..7 { motion(mut p, .Right, false) }
+        let wrapped = redraw(mut p, mut scene, mut sh)
+        assert wrapped.x == origin.x && wrapped.y == origin.y + 16.0
+        motion(mut p, .Right, false)
+        let next = redraw(mut p, mut scene, mut sh)
+        assert next.y == wrapped.y && std.f32.abs(next.x - wrapped.x - 7.8) < 0.01
+        scene.input_with(mut p, .Resize { width: 560.0, height: 340.0 }, paint, ignore)
+        let wide = redraw(mut p, mut scene, mut sh)
+        let field = scene.rect_of(ui.key("capture").child("body")) ?? { fail NotFound {} }
+        assert wide.y == field.y + 9.0 && std.f32.abs(wide.x - field.x - 8.0 - 62.4) < 0.01
+        assert p.selection.caret == 8 && p.doc.text() == "apples pears"
+    }
+}
+
+test "caret reveals trailing empty lines and returns to the top without changing the draft" {
+    provide { ui.WindowHost } {
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(560.0, 240.0)
+        let text = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\n\n"
+        let p = page(text, .Pad)
+        p.focused = true
+        let bottom = redraw(mut p, mut scene, mut sh)
+        let field = scene.rect_of(ui.key("capture").child("body")) ?? { fail NotFound {} }
+        assert bottom.active == 1 && bottom.x == field.x + 8.0
+        assert bottom.y + bottom.h == field.bottom() - 9.0 && field.bottom() < 240.0
+        assert scene.slab.shown.field_slides.len() == 1
+        assert scene.slab.shown.field_slides[0].dy == bottom.y - field.y - 9.0 - 176.0
+        let shifted = false
+        for run in sh.core.fb.runs {
+            if run.byte_len.to_u64() == text.len() {
+                shifted = std.simd.f32x2.to_array(run.shift)[1] == bottom.y - field.y - 9.0 - 176.0
+            }
+        }
+        assert shifted
+        motion(mut p, .Home, false, true)
+        let top = redraw(mut p, mut scene, mut sh)
+        assert top.x == bottom.x && top.y == field.y + 9.0
+        assert scene.slab.shown.field_slides.is_empty() && p.doc.text() == text
+        p.failed = true
+        assert redraw(mut p, mut scene, mut sh) == ui.ImeCursor.inactive()
+        assert scene.slab.shown.field_paints.len() == 1
+        p.failed = false
+        p.tagging = .Some(.Pending)
+        assert redraw(mut p, mut scene, mut sh) == ui.ImeCursor.inactive()
+        assert scene.slab.shown.field_paints.is_empty()
+    }
+}
+
+test "caret tracks an undo and a hard break without treating trailing spaces as a hint" {
+    provide { ui.WindowHost } {
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(560.0, 340.0)
+        let p = page("fir\r", .Pad)
+        p.focused = true
+        let empty = redraw(mut p, mut scene, mut sh)
+        assert empty.x == 24.0 && empty.sel_end == 4
+        insert(mut p, "  ")
+        let spaces = redraw(mut p, mut scene, mut sh)
+        assert spaces.sel_end == 6 && std.f32.abs(spaces.x - empty.x - 15.6) < 0.01
+        let _ = handle(mut p, sh, .Key { key: .Char('z'), mods: ui.Mods { cmd: true } })
+        assert redraw(mut p, mut scene, mut sh) == empty
+        p.failed = true
+        let _ = handle(mut p, sh, .Preedit { text: "かな", cursor_start: 6, cursor_end: 6 })
+        assert p.preedit.is_empty() && p.doc.text() == "fir\r"
+        scene.input_with(mut p, .Resize { width: 40.0, height: 40.0 }, paint, ignore)
+        p.failed = false
+        assert redraw(mut p, mut scene, mut sh) == ui.ImeCursor.inactive()
+        assert scene.slab.shown.field_paints.is_empty()
+    }
+}
