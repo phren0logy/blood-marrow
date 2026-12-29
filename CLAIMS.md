@@ -436,6 +436,26 @@ the API get at revision 5. The intended seat assertion failed. Desktop
 tree `0e3c687397e2060de202aed027c13313df8858e2` removes the forced
 failure. No new Strix run or production instrumentation.
 
+## Strix first run · delivery missed, two outer timeouts inconclusive
+
+Marrow `d6c1309`, Fibril `9701c9f`, Linux, Blood 0.0.26. The Strix
+operator checked the preserved first-run log, `marrow-first.log` lines
+177–459. On ActiveEmpty iteration 1 the virtual keyboard sent Ctrl+K,
+Down, Return and Escape at 01:58:42.699165–.716074 UTC. The replacement
+keyboard entered at .849977. No outgoing keyboard key event was recorded
+for the burst. The [initial reply read](desktop/tagging_tests.blood)
+reached its five-second limit with no reply. One unchanged coffee draft
+and empty tag membership at revision 4 establish no observed write.
+The trace establishes neither cancellation nor a picker hang. Without
+a reply, the fixture must fail even if focus later returns.
+
+Separately, the [outer test limits](desktop/seat_tests.blood) expired
+at 120 seconds for paced composition after six pre-reselection records
+and at 160 seconds for unrestricted replacement with last status 26.
+Neither timeout identifies the blocked operation. High host load was
+observed, with no causal attribution. Burst composition passed 20 cases
+and missing-tool recovery passed. No timing changes or Strix rerun.
+
 ## Focused delivery and distinct IME targets · sampled, rollout blocked
 
 Marrow desktop tree `9697ed9657ebc74cadcea0f7b3821daa64d031ce`,
