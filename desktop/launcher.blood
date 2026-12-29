@@ -1,0 +1,89 @@
+namespace desktop.launcher
+
+// Requests carry no data. The kernel drops both the request and its
+// acknowledgement on process exit, so neither replays on the next launch.
+priv fn held(path: str, probe_mode: std.sys.Fs.Lock.Kind) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    let .Some(probe) = std.sys.Fs.try_lock_path(path, probe_mode)? else { return true }
+    std.sys.Fs.Lock.release(move probe)
+    false
+}
+
+priv fn request(profile: str) -> u8 needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let signal = std.sys.Fs.lock_path_within("$profile/reveal", std.time.millis(500), .Shared)?
+    defer std.sys.Fs.Lock.release(move signal)
+    for _ in 0..500 {
+        if held("$profile/accepted", .Shared)? { return 0 }
+        std.sys.Clock.sleep(std.time.millis(2))
+    }
+    4
+}
+
+// Retire the acknowledgement before admitting another batch of callers.
+priv fn acknowledge(profile: str) needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let .Some(ack) = std.sys.Fs.try_lock_path("$profile/accepted")? else { return }
+    errdefer std.sys.Fs.Lock.release(move ack)
+    let drained = std.sys.Fs.lock_path_within("$profile/reveal", std.time.millis(500))?
+    std.sys.Fs.Lock.release(move ack)
+    std.sys.Fs.Lock.release(move drained)
+}
+
+priv fn control(profile: str, mut app: std.sys.IoChild) -> u8
+    needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let hidden = false
+    let pending = ""
+    let bytes = std.bytes.Bytes.new()
+    loop {
+        bytes.clear()
+        let n = app.read_stdout_within(mut bytes, 10000000) catch {
+            std.sys.IoError { kind: .TimedOut, .. } => {
+                // A lock failure must leave a visible, unsaved buffer usable.
+                // The waiting caller reports uncertainty without an ack.
+                if held("$profile/reveal", .Exclusive) ?? false {
+                    if hidden {
+                        app.write_all(std.bytes.of_str("s"))?
+                        hidden = false
+                    }
+                    acknowledge(profile) ?? ()
+                }
+                continue
+            },
+            _ => ?,
+        }
+        if n == 0 {
+            return if app.wait_within(5000000000)? == .Some(.Code(0)) { 0u8 } else { 4u8 }
+        }
+        pending.push(bytes.to_str() ?? { return 4 })
+        let lines = pending.split("\n")
+        for i in 0..lines.len() - 1 {
+            if lines[i] == "hidden" { hidden = true }
+        }
+        pending = lines[lines.len() - 1].clone()
+        if pending.len() > 4096 { return 4 }
+    }
+}
+
+priv fn launch(profile: str, binary: str) -> u8
+    needs { std.sys.Fs, std.sys.Clock, std.sys.Process } fails { std.sys.IoError } {
+    if std.sys.Fs.resolve(profile)? != profile || std.sys.Fs.lstat("$profile/marrow-lab.db")?.kind != .File { return 2 }
+    let .Some(owner) = std.sys.Fs.try_lock_path("$profile/resident")? else { return request(profile)? }
+    defer std.sys.Fs.Lock.release(move owner)
+    let cmd = std.sys.command(binary)
+    cmd.args = ["--profile", profile.clone(), "--resident"]
+    let streams = std.sys.SpawnOptions.piped()
+    streams.stderr = .Null
+    let app = std.sys.spawn_io(cmd, streams)?
+    defer std.sys.IoChild.abort(move app)
+    control(profile, mut app)?
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Stdio } {
+    let args = std.os.args()
+    if std.sys.Env.var("MARROW_ISOLATED") != .Some("1") || args.len() != 4 || args[0] != "--profile" ||
+        args[2] != "--editor" || !args[1].starts_with("/") || args[1] == "/" || !args[3].starts_with("/") {
+        std.sys.Stdio.eprintln("In a private seat use MARROW_ISOLATED=1 and --profile /absolute/lab-dir --editor /absolute/editor")
+        return 2
+    }
+    let status = launch(args[1], args[3]) ?? 4
+    if status != 0 { std.sys.Stdio.eprintln("Marrow Lab could not confirm the resident request.") }
+    status
+}

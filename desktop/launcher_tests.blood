@@ -1,0 +1,66 @@
+namespace desktop.launcher
+
+priv fn observed(path: str, expected: str) -> bool needs { std.sys.Fs, std.sys.Clock } {
+    for _ in 0..500 {
+        if (std.sys.Fs.read_text(path) ?? "") == expected { return true }
+        std.sys.Clock.sleep(std.time.millis(5))
+    }
+    false
+}
+
+@target(os: "linux")
+@timeout(ms: 180000)
+test "launcher coalesces visible calls and reveals the same resident twice" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-launch")?
+        defer std.r#test.TempDir.close(move dir) ?? ()
+        for name in ["launcher", "fake_resident"] {
+            let build = std.sys.command("blood")
+            build.args = ["--db", dir.join("store")?, "build", "--dev", "desktop.$name.main", "-o", dir.join(name)?]
+            build.stderr = .Inherit
+            build.timeout_ns = 80000000000
+            let _ = std.sys.Process.run(build)?
+        }
+        let profile = dir.join("private lab")?
+        std.sys.Fs.create_dir_mode(profile, 448)?
+        std.sys.write_text("$profile/marrow-lab.db", "invented")?
+        let cmd = std.sys.command(dir.join("launcher")?)
+        cmd.args = ["--profile", profile.clone(), "--editor", dir.join("fake_resident")?]
+        cmd.timeout_ns = 12000000000
+        cmd.env = .Some(["MARROW_FAKE_PROFILE=$profile"])
+        let refused = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+        assert std.sys.IoChild.close_exit(move refused)? == .Code(2)
+        assert std.sys.Fs.list(profile)?.len() == 1
+        cmd.env = .Some(["MARROW_ISOLATED=1", "MARROW_FAKE_PROFILE=$profile"])
+        cmd.args[3] = "relative"
+        let invalid = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+        assert std.sys.IoChild.close_exit(move invalid)? == .Code(2)
+        assert std.sys.Fs.list(profile)?.len() == 1
+        cmd.args[3] = dir.join("fake_resident")?
+        let app = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+        defer std.sys.IoChild.abort(move app)
+        let rival = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+        defer std.sys.IoChild.abort(move rival)
+        let log = "$profile/events"
+        assert observed(log, "open\n")
+        let visible = std.sys.Process.run(cmd)?
+        assert visible.stdout.is_empty() && visible.stderr.is_empty()
+        if app.wait_within(100000000)?.is_none() {
+            assert rival.wait_within(2000000000)? == .Some(.Code(0))
+        }
+        assert app.try_wait()?.is_some() != rival.try_wait()?.is_some()
+        std.sys.write_text("$profile/escape", "")?
+        assert observed(log, "open\nhide\n")
+        let _ = std.sys.Process.run(cmd)?
+        assert observed(log, "open\nhide\nshow\nhide\n")
+        let _ = std.sys.Process.run(cmd)?
+        assert app.wait_within(5000000000)? == .Some(.Code(0))
+        assert rival.wait_within(5000000000)? == .Some(.Code(0))
+        cmd.args[3] = dir.join("missing-editor")?
+        let missing = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+        assert std.sys.IoChild.close_exit(move missing)? == .Code(4)
+        assert !held("$profile/resident", .Exclusive)?
+        assert std.sys.Fs.read_text(log)? == "open\nhide\nshow\nhide\nshow\n"
+        assert std.sys.Fs.read_text("$profile/marrow-lab.db")? == "invented"
+    }
+}

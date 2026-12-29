@@ -1,0 +1,28 @@
+namespace desktop.fake_resident
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    let args = std.os.args()
+    if args.len() != 3 || args[0] != "--profile" || args[2] != "--resident" ||
+        std.sys.Env.var("MARROW_FAKE_PROFILE") != .Some(args[1].clone()) { return 2 }
+    let profile = args[1]
+    let log = std.sys.Fs.open("$profile/events", .Append)?
+    defer std.sys.Fs.close_quiet(move log)
+    std.sys.Fs.write_all(log, "open\n")?
+    std.sys.Stdio.write_out("focused\ncomposing\nready\nunresolved\n")?
+    for _ in 0..1000 {
+        if std.sys.Fs.exists("$profile/escape")? { break }
+        std.sys.Clock.sleep(std.time.millis(5))
+    }
+    for _ in 0..2 {
+        std.sys.Stdio.write_out("hid")?
+        std.sys.Clock.sleep(std.time.millis(20))
+        std.sys.Stdio.write_out("den\n")?
+        std.sys.Fs.write_all(log, "hide\n")?
+        let input = std.bytes.Bytes.new()
+        if std.sys.Stdio.read_in(mut input)? != 1 || (input.to_str() ?? "") != "s" { return 4 }
+        std.sys.Fs.write_all(log, "show\n")?
+        std.sys.Stdio.write_out("focused\n")?
+    }
+    std.sys.Stdio.write_out("{\"account\":\"invented\",\"id\":1}\n")?
+    0
+}
