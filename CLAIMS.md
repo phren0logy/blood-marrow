@@ -393,6 +393,27 @@ Blood 0.0.26, Fibril 90baa57. The focused local run passed 100 replacements
 and both stale retries. All 32 uncached headless tests, lint and CLI build
 passed. The failing Strix path has not yet been recaptured on this tree.
 
+### Assignment diagnostics · observed locally
+
+The [hotplug fixture](desktop/tagging_tests.blood) expects exactly one
+Inbox draft and only café/Δ on its catalogue object at revision 5. Even
+trials require cancellation at revision 4 before retry. A failure after
+that check can therefore originate on retry. In a fresh seeded store
+already at revision 3 or later, registration at revision zero can recover
+the saved account and draft 1 binding without creating a new one. On
+failure the fixture uses that opaque ID for an API get alongside the
+CLI get and both path lookups. It prints up to 256 recent private Sway
+keyboard, virtual keyboard, app ID, surface commit and text input events.
+These events cannot reveal the picker's final query or selected row.
+
+Desktop tree `03b31fe42897b9208227818b9ce3e9d4b452f0ff`, Linux x86-64,
+Blood 0.0.26, Fibril 90baa574. Forcing a failure after trial zero's
+assignment check produced the expected assertion and recorded both
+responses, the draft and tag IDs, café/Δ at revision 5 and input events.
+With the forced failure removed, 100 replacements and both stale retry
+cases passed locally. Tracing can change scheduling. The Strix mismatch
+remains unexplained and desktop rollout stays on hold.
+
 ## Selected transfer lab · observed locally
 
 Only the exact reviewed Inbox version and destination may be exported.

@@ -11,7 +11,11 @@ priv fn expect_line(mut child: std.sys.IoChild, ending: str) -> bool fails { std
 
 priv fn catalogue(tool: str, dir: str, display: str, store: str, input: str) -> str
     needs { std.sys.Process } fails { std.sys.IoError } {
-    let child = launch_child(isolated(tool, dir, display, ["--store", store.clone()]))?
+    query(isolated(tool, dir, display, ["--store", store.clone()]), input)?
+}
+
+priv fn query(cmd: std.sys.Command, input: str) -> str needs { std.sys.Process } fails { std.sys.IoError } {
+    let child = launch_child(cmd)?
     child.write_all(std.bytes.of_str(input)) catch {
         std.sys.IoError { path, kind } => {
             std.sys.IoChild.abort(move child)
@@ -127,9 +131,38 @@ test "picker status requires matching complete output and exit code" {
 }
 
 priv struct HotplugTrace {
+    account: str = "",
     stage: str = "seed",
     initial: str = "",
     retry: str = "",
+}
+
+// The seed already advanced the catalogue to revision 3 before init.
+// Revision zero can recover an existing tuple but cannot create one.
+priv fn assignment(tool: str, dir: str, display: str, store: str, account: str) -> str
+    needs { std.sys.Process } fails { std.sys.IoError } {
+    if account.is_empty() { return "no initialized profile" }
+    let cmd = isolated(tool, dir, display, ["--api", store.clone()])
+    let lookup = "{\"version\":1,\"op\":\"register\",\"revision\":0,\"app\":\"marrow\",\"account\":${std.json.encode(account)},\"key\":\"1\"}"
+    let raw = query(cmd, lookup)?
+    let reply = std.json.decode<Response>(raw) ?? { return "unresolved tuple $raw" }
+    if reply.code != "ok" || reply.objects.len() != 1 || reply.objects[0].kind != "draft" { return raw }
+    let id = std.json.encode(reply.objects[0].id)
+    query(cmd, "{\"version\":1,\"op\":\"get\",\"id\":$id}")?
+}
+
+priv fn keyboard_events(dir: str) needs { std.sys.Fs, std.sys.Stdio } {
+    let log = std.sys.Fs.read_text("$dir/protocol.log") ?? { return }
+    let events: Vec<str> = []
+    for line in std.text.lines(log) {
+        if line.contains("wl_keyboard") || line.contains("zwp_virtual_keyboard_v1") ||
+            line.contains("zwp_text_input_v3") || line.contains(".set_app_id(") ||
+            (line.contains("wl_surface") && line.contains(".commit(")) {
+            events.push(line.clone())
+        }
+    }
+    let start = if events.len() > 256 { events.len() - 256 } else { 0 }
+    for i in start..events.len() { std.sys.Stdio.eprintln(events[i]) }
 }
 
 priv fn hotplug_line(mut app: std.sys.IoChild, mut line: str) fails { std.sys.IoError } {
@@ -155,6 +188,8 @@ priv fn hotplug_check(dir: str, display: str, ipc: str, binary: str, cli: str, i
     if std.sys.Env.var("MARROW_FIBRIL") is .Some(tool) {
         let report = catalogue(tool, dir, display, "$dir/tags-$i", "get 1\nfind café/Δ\nfind afé/Δ\nquit\n") ?? ""
         std.sys.Stdio.eprintln("catalogue get 1, intended, suffix\n$report")
+        let actual = assignment(tool, dir, display, "$dir/tags-$i", trace.account) ?? "API read failed"
+        std.sys.Stdio.eprintln("saved draft 1 API get $actual")
     }
     for op in ["status", "draft"] {
         let cmd = isolated(cli, dir, display, ["--profile", "$dir/notes-$i", op.clone()])
@@ -162,6 +197,7 @@ priv fn hotplug_check(dir: str, display: str, ipc: str, binary: str, cli: str, i
         let result: Option<std.sys.Output> = try std.sys.Process.run_status(cmd)
         if result is .Some(output) { std.sys.Stdio.eprintln("${output.stdout}${output.stderr}") }
     }
+    keyboard_events(dir)
     false
 }
 
@@ -179,7 +215,9 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
     let seed = catalogue(tool, dir, display, store, "create 0 file fs - seed\ncreate-tag 1 0 afé/Δ\ncreate-tag 2 0 café/Δ\nquit\n")?
     if !seed.ends_with("rev 3\n") { std.sys.Stdio.eprintln(seed); return false }
     trace.stage = "start editor"
-    let _ = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "init"]))?
+    let init = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "init"]))?
+    let field = std.json.Cursor.new(init.stdout).field("account") ?? { return false }
+    trace.account = field.as_str() ?? { return false }
     let prior = launch_child(isolated("/usr/bin/foot", dir, display, ["-d", "error", "-a", "marrowlabprior", binary.clone(), "control"]))?
     defer std.sys.IoChild.abort(move prior)
     if !mapped(dir, display, ipc, "marrowlabprior")? { return false }

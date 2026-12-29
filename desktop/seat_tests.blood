@@ -146,7 +146,8 @@ priv fn exercise_seat(trial: Trial) -> bool
         let _ = std.sys.Process.run(build)?
         let config = temp.join("config")?
         std.sys.write_text(config, "xwayland disable\nfocus_follows_mouse no\nfor_window [app_id=\"io.github.phren0logy.marrowlab\"] floating enable\n")?
-        let trace = trial is .Burst || trial is .PickerComposition
+        let composition = trial is .Burst || trial is .PickerComposition
+        let trace = composition || trial is .Picker
         let options = std.sys.SpawnOptions.piped()
         options.stderr = if trace { std.sys.Stream.File { path: "$dir/protocol.log" } } else { std.sys.Stream.Inherit }
         let sway = std.sys.spawn_io(isolated("/usr/bin/sway", dir, "", ["-c", config], trace), options)?
@@ -180,7 +181,7 @@ priv fn exercise_seat(trial: Trial) -> bool
                 _ => ?
             }
         }
-        if trace {
+        if composition {
             for i in 0..20 {
                 let commit = i % 2 == 1
                 let burst = trial is .Burst
