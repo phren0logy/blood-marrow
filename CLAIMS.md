@@ -1,5 +1,44 @@
 # Capture evidence
 
+See the [local save and replay model](#proved-within-the-model),
+[proposal readback](#local-proposal-readback-and-handoff--observed) and
+[offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
+for tested bounds. Desktop rollout remains on hold.
+
+## Mac offscreen capture and tagging · observed once
+
+Cancelling a selection or submitting it against a stale catalogue must
+leave the draft saved and untagged. A fresh selection must attach only
+the displayed tag ID to the same draft.
+
+On 2026-12-29, disposable builds of Marrow `a507205` and Fibril
+`0d8de63` ran on arm64 macOS 27.4 (26D5036l), Blood 0.0.26. The
+[editor](desktop/main.blood) and picker used `.Headless {}` surfaces
+and posted synthetic events to their own queues. The poll loops,
+drawing, [process handoff](desktop/tagging.blood) and catalogue writes
+ran normally. The sandbox blocked window server access, live input,
+application activation, network access and the installed data directory.
+An earlier, more restrictive sandbox stopped the editor with exit 3
+before capture. The specific service it blocked remains unknown.
+
+| Action after selecting cafe with Down | Picker reply and exit | Catalogue revision | Draft tags |
+| --- | --- | --- | --- |
+| Escape | `cancelled` · 2 | 4 | None |
+| R to retry, select again, another process creates extra, Command+Return | `stale` · 1 | 5 | None |
+| R to retry, select again, Command+Return | `ok` · 0 | 6 | Only cafe |
+
+The editor exited 0. The cafe ID resolved before launch matched the
+sole attached ID `8397297154027210352:2`. All three reads returned
+draft object `8397297154027210352:4`. The Inbox held only draft 1,
+`tile samples`, revision 0 with no history.
+
+The disposable editor source blob was `bdd9060ea9ee617fe1c54c97f0f66e6b9955f208`.
+The picker harness diff had SHA-256
+`02fe42afea1ac6813aeadb8a2d3e3b477307dc6e24f19eb0d5b1ce9d1ecaa8be`.
+Both diffs and run logs remain private. This leaves installed desktop
+binaries, visible windows, AppKit focus, physical keys, input methods
+and Wayland keyboard loss unverified by this run.
+
 ## Linux release review · desktop hold
 
 Marrow `abb512dd27fdafd0e56b03b230c183a6fdba849f`, Fibril
@@ -66,11 +105,16 @@ if trial is .Inbox {
 inactive cancellations and three partial deliveries on beefmarchy.
 All 51 retries succeeded. This is neither 100 immediate attachments
 nor evidence for the current pair. No new batch was run.
-The observed last-keyboard removal delivered leave. In contrast,
+The observed last-keyboard removal delivered leave.
+[Blood #11641](https://github.com/anomalyco/blood/issues/11641) reports
+a separate synthetic Wayland host test. Removing keyboard capability
+without leave suppressed blur and the next focus event on re-entry.
+That test measured host events. In a separate picker experiment,
 [Fibril's simulated missing signal](https://github.com/phren0logy/blood-fibril/blob/ff7bfbe39fa0592167c31c60509f2cc434340392/docs/wayland-keyboard-loss.md)
-allowed the suffix afé/Δ, Down and Ctrl+Enter to attach the shorter
-ID at revision 5. The application cannot distinguish that sequence
-from intentional input without a loss signal.
+at `ff7bfbe` allowed the suffix afé/Δ, Down and Ctrl+Enter to attach the
+shorter ID at revision 5 in MemFs. The [case at 0d8de63](https://github.com/phren0logy/blood-fibril/blob/0d8de63fd2d0fcbcaa41994810af4426c14b024e/desktop/focus_tests.blood)
+checks the shorter selection and stops before attachment. The application
+cannot distinguish that sequence from intentional input without a loss signal.
 
 Before recommending release, require one blur before replacement
 input on focused capability loss, no duplicate after ordinary leave,
@@ -1279,6 +1323,21 @@ On the Strix to beefmarchy run `selected-two-01`, Circulation 79f2896
 delivered the 296-byte pair. Marrow f01d4bd ran receive once on the
 original recovered hub output. Byte comparison with the sender fixture
 passed before and after receive. Replay and stale refusal passed locally.
+
+### Interrupted delivery · observed once
+
+On 2026-12-29,
+`cut-strix-1229-01` used Blood 0.0.26, Marrow `a507205`, Circulation
+`444a66e` and Fibril `0d8de63`. The [export and receive trial](cli/transfer.blood)
+used invented Inbox drafts 1 and 3 on one existing Tailscale route from
+beefmarchy to Strix. The publisher was killed after creating the hard
+link. A wrong receiver was refused with exit 3. After separate explicit
+acceptance, both consumers read the same 296 bytes once each and exited
+0. The [Marrow replay](marrow/transfer.blood) preserved both independent
+edits to draft 1 and reported that it needed review. It discarded the
+temporary journals. This checks process interruption on one route.
+Power loss, independent networks and import into a persistent profile
+remain untested by this trial.
 
 ## Multiline editing and blank submission · observed
 

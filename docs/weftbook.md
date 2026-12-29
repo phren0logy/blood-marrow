@@ -5,9 +5,9 @@ release. See [design](../DESIGN.md#after-the-capture-trial) for ownership,
 [commands](../README.md#try-a-disposable-profile) for worked examples and
 [evidence](../CLAIMS.md) for the limits of the checks.
 
-Reviewed on 2026-12-28 using the working copy of
+Reviewed on 2026-12-29 against
 `blood-language-experiments/docs/weftbook.md` on `experiment/next`.
-The coordinator confirmed Weftbook main at
+Weftbook main matched the reviewed revision
 [`b0c6064c14b4818dc93c0b4a5410d8f5e20a59bb`](https://github.com/phren0logy/weftbook/tree/b0c6064c14b4818dc93c0b4a5410d8f5e20a59bb).
 
 ## Choose the material
@@ -22,7 +22,10 @@ metadata as data. Keep credentials, device IDs and private context
 out of shared notes, logs and error reports.
 
 * `init` creates a local identity. `fork` copies the whole journal, including
-  unfinished work and receipts. Use it only for an authorized full copy.
+  unfinished work and receipts. For an authorized full copy, use
+  `./blood-marrow --profile "$lab/branch" fork "$profile"` with a fresh
+  destination. The new account inherits no shared tag bindings. Never
+  use a raw database copy as a second writable profile.
 * `status` exposes the account, stash, active pad and Inbox IDs. `draft ID`
   includes prior versions. Keep both outputs private. Neither is a
   selected-note export. The desktop Inbox also shows other drafts.
@@ -42,21 +45,38 @@ If a proposal requires `sources[].resource`, keep the local draft for
 a capable editor. Marrow adds only `status: draft`. Frontmatter pasted
 into the body cannot create that source record.
 
-Keep `preview` JSON private. Check the complete text and destination,
-including any sensitive material in the body. A preview alone authorizes
-no write. On approval, `publish` compares the account, ID, full saved
-revision, destination and bytes again. Leave both versions intact on
-conflict. Seek a fresh review even if the visible text was restored.
-Never bypass refusal with redirection to the Markdown file.
+Continue in the [disposable profile](../README.md#try-a-disposable-profile).
+Use a stable directory without symlink components on a filesystem with
+hard links. Keep the review outside shared folders. It contains the account
+token, draft ID, revision, absolute destination and complete Markdown.
 
-Authorize a listing of the destination directory for the ASCII case
-check. A differing or unverifiable existing file blocks publication.
+```sh
+mkdir "${lab:?}/Proposals"
+dest="$lab/Proposals/Swifts.md"
+(set -C && ./blood-marrow --profile "$profile" preview 1 "$dest" > "$lab/review.json") &&
+cat "$lab/review.json"
+```
+
+Stop on error. Check the destination, sensitive text and relative links.
+Only the draft marker and saved text go into the file. The preview grants
+no authority. Obtain explicit approval for the destination, those bytes
+and listing the directory for the ASCII case check. Assign one naming
+owner per folder across profiles and devices. That owner must serialize
+all publication from the directory scan through readback.
+
+```sh
+./blood-marrow --profile "$profile" publish 1 "$dest" < "$lab/review.json"
+```
+
+`publish` compares every byte of the review with a fresh preview. On
+conflict, keep the draft and outside file. Review again even if the text
+was restored at a new revision. Never redirect output to the destination.
+
+A differing or unverifiable existing file blocks publication.
 After linking, Marrow syncs the directory and checks the entire regular
 file without following a final symlink. On a failed check, inspect the
 destination before trying again. The name scan cannot serialize another
-writer creating a different spelling. Use one naming owner across devices.
-Serialize all publications in the destination folder from the name scan
-through readback, even across separate profiles. Check Unicode aliases
+writer creating a different spelling. Check Unicode aliases
 separately. If [both spellings exist](../CLAIMS.md#concurrent-proposal-names--observed-outside-the-supported-writer-model),
 preserve both files for comparison. A different name requires fresh approval.
 
@@ -83,9 +103,10 @@ check the destination or receipt before retrying. Hold uncertain work
 when retry could duplicate it. Recheck the base and scope on return.
 A returned edit remains a proposal. Use one replication owner per folder.
 
-The transfer lab exports only a fixed invented pair. Its receive check
-discards local stores. Circulation owns release and acceptance. The editor,
-power and seat workflows use disposable data. Keep traces local. No
+The [transfer lab](trials.md#selected-note-transfer-lab) exports only a
+fixed invented pair. Its receive check discards local stores. Circulation
+owns release and acceptance. The editor, power and seat workflows use
+disposable data. Keep traces local. No
 workflow authorizes installation, transfer or a live profile.
 
 ## CLI outcomes
@@ -97,16 +118,18 @@ before reporting success.
 
 | Exit | Action |
 | --- | --- |
-| 0 | For `publish`, `created` confirms local sync and exact readback. `matching_bytes` confirms only the current bytes. Neither confirms delivery. |
+| 0 | For `publish`, `created` confirms local sync and exact readback. `matching_bytes` confirms only the current bytes, without establishing authorship or durability. Neither confirms delivery. |
 | 2 | Correct the arguments or input. Obtain a fresh review for damaged approval data. |
 | 3 | Respect the refusal. For `stale`, compare and review again. For `occupied`, preserve both the existing file and the draft. |
-| 4 or lost reply | Report the uncertainty. Check the profile and any selected destination before retrying. Preserve a corrupt profile for recovery. |
+| 4 or lost reply | Report uncertainty. Reopen with `status`, check the selected draft and inspect any destination before retrying. Preserve a corrupt profile for recovery. |
 
 [Publication](../marrow/proposal.blood) can return exit 4 with `published`
-after linking if staging cleanup or directory sync fails. A staging
-name may refer to the same file. Do not edit it. `unverified` means
-the link succeeded but readback failed. Inspect the directory privately.
-Retry only the identical reviewed request if still appropriate.
+after linking if staging cleanup or directory sync fails. `unverified`
+means the link succeeded but readback failed. Inspect the directory
+privately. An interrupted write can leave part or all of the draft in
+a staging file. It can share the destination's inode. Never edit either
+name or assume a retry cleans up earlier files. Retry only the identical
+reviewed request if still appropriate.
 See the [refusal and retry tests](../marrow/proposal_tests.blood).
 
 ## Blood integration

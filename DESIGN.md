@@ -118,9 +118,9 @@ automation in Blood. Use compiler commands and first-party packages. The
 existing editor is a comparison target only. No separate scripting runtime
 is needed for verification.
 
-Run `blood run workflow.main -- verify` for the headless gate. Add real
-Wayland trials under the `desktop` tag and run `blood test --tag desktop`
-in the isolated session once those tests exist. Headless success leaves
+Run `blood run workflow.main -- verify` for the headless gate. Run the
+[isolated Wayland trials](docs/trials.md#isolated-linux-input-trials)
+separately under the `desktop` tag. Headless success leaves
 focus, clipboard and compositor behavior unverified.
 
 Use named examples with independent expected states. Explore short sequences
@@ -163,22 +163,18 @@ shortcuts and production cutover are outside this experiment.
 
 ## Optional tag picker agreement
 
-Marrow owns the save, shows “Saved locally” and freezes the opaque profile
-token, decimal saved ID and invoking control before opening Fibril. A recovery
+Marrow commits the local save and freezes the opaque profile token and
+decimal saved ID before opening Fibril. A recovery
 attempt must never take its target from the currently focused draft. A
 writable clone or rollback can reuse numeric IDs for different notes. Give it
 a fresh profile token before registering new references. Replication writer
 identity is a separate concern.
 
-Ctrl+K focuses Fibril’s query. Arrow keys move the selection. Ctrl+Enter
-applies the selected canonical tag. Queued input can confirm a selection
-before the next repaint. Plain Return never applies a tag.
-Escape cancels without a tag edit. Restore the invoking
-control only if the user has stayed in the flow. While waiting, show
-“Saved to Inbox. Shared tag pending.” Show “Saved locally · Tagging
-cancelled” or “Saved locally · Tagging failed” as appropriate. Offer retry
-for tagging alone. Resolve uncertain registration by replaying the same
-tuple and revision. Read back uncertain membership before any new edit.
+Fibril owns [selection and confirmation](docs/trials.md#confirm-a-shared-tag).
+Marrow reports the local save separately from the
+[tagging result](desktop/tagging.blood). Retry tagging alone. Resolve
+uncertain registration by replaying the same tuple and revision. Read
+back uncertain membership before any new edit.
 The private seat exercises cancellation, stale selection and successful
 attachment. Switching to an unrelated application mid-picker remains open.
 
@@ -298,7 +294,9 @@ in place. The disposable consumer reconstructs the invented sender
 locally to compare the two revision-one heads with their common base.
 Each side refuses the other edit against revision zero. The conflict
 remains for review. Only Circulation binds acceptance to the endpoints,
-run and digest before releasing bytes. The requests
+run and digest before releasing bytes. Follow the
+[interrupted handoff procedure](docs/trials.md#selected-note-transfer-lab)
+before consuming the released file. The requests
 only work for this approved pair in disposable stores. No
 general peer identity, import mapping or automatic conflict merge exists.
 
@@ -381,6 +379,6 @@ on the compositor and the picker must close before Marrow can process input.
 
 Fibril owns IME composition and tag selection. Starting composition
 disarms the previously selected row. After cancellation or commit the
-user must select the intended canonical tag again before Ctrl+Enter can attach
-it. Marrow tests that behavior through the chooser and catalogue, without
+user must select the intended canonical tag again before confirming it.
+Marrow tests that behavior through the chooser and catalogue, without
 adding picker state to the local save path or changing the reply protocol.

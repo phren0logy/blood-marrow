@@ -1,0 +1,195 @@
+# Optional Marrow trials
+
+Start with the [headless workflow](../README.md#try-a-disposable-profile).
+Use only invented data in private disposable directories. Each trial is
+independent. Keep command output, profiles and traces private.
+
+## Fibril editor recovery
+
+Build `cli.main` as `blood-fibril` in a sibling Fibril checkout. From Marrow
+run the [two-CLI trial](../workflow/editor.blood).
+
+```sh
+blood run workflow.main -- editor "$PWD/blood-marrow" "$PWD/../blood-fibril/blood-fibril"
+```
+
+The trial discards registration and tag replies, switches drafts and checks
+both stores. Each draft is saved once. A fork registers the same local ID
+under a new account with no inherited shared tags. An idle catalogue
+session stays open during removal, lookup and reassignment of an unused tag.
+See the [editor contract](https://github.com/phren0logy/blood-fibril/blob/0d8de63fd2d0fcbcaa41994810af4426c14b024e/docs/editor-api.md).
+
+## Confirm a shared tag
+
+In Quick Capture, Ctrl+Enter on Linux or Command+Return on macOS saves
+the draft to the Inbox. With tagging enabled, the
+[Marrow saved view](../desktop/main.blood) then passes Fibril a
+stable reference after the local save. The draft body, native tags and
+search permissions stay out of registration.
+
+| Fibril attachment picker | Linux | macOS |
+| --- | --- | --- |
+| Start or resume the query | Ctrl+K | Command+K |
+| Select a suggestion | Down | Down |
+| Attach the selected tag | Ctrl+Enter | Command+Return |
+
+Wait for the search field before typing. Select again after a query edit,
+focus change or IME commit or cancellation. Wait for the displayed
+canonical name and verify it before confirming. Queued keys can confirm
+before repaint. Plain Return never attaches a tag. Escape cancels.
+These are [picker bindings](https://github.com/phren0logy/blood-fibril/blob/0d8de63fd2d0fcbcaa41994810af4426c14b024e/desktop/main.blood),
+separate from submitting a Marrow capture.
+
+The [picker reply](../desktop/tagging.blood) pairs stdout with the process
+exit code. Marrow recognizes `ok` with 0, `stale` with 1 and `cancelled`
+with 2. Exit 3 with empty stdout means the picker was unavailable.
+Other combinations leave the outcome uncertain. The
+[Mac trial](../CLAIMS.md#mac-offscreen-capture-and-tagging--observed-once)
+used injected events and offscreen test builds. It did not test AppKit focus.
+
+In the saved view, Escape closes. After cancellation or failure, R retries
+tagging on the original draft. After a missing reply, Marrow checks
+membership first. If the outcome stays unknown, R retries that check.
+Review current tags before launching the picker again. A stale choice
+needs fresh review. Never resubmit the local draft to repair a tag.
+
+After a confirmed attachment the [optional lookup](../desktop/tagging.blood)
+has 500 ms. **Current tags unavailable** leaves the attachment confirmed.
+**No shared tags** means the snapshot was empty. Long lists or names with
+ambiguous formatting can show only a count. Similar names can still look
+alike. See [display limits](../CLAIMS.md#hidden-controls-in-membership-names--observed-desktop-hold).
+
+## Selected-note transfer lab
+
+This [fixed fixture](../marrow/transfer.blood) exports invented Inbox IDs
+1 and 3 as one ordered JSON array with no trailing newline. Draft 2, the
+active pad and capture stash stay private. The [consumer](../cli/transfer.blood)
+takes a payload path only and discards its temporary stores. To check
+the fixture locally without sending anything, use a fresh directory.
+
+```sh
+umask 077
+mkdir -p .marrow-lab
+pair=$(mktemp -d "$PWD/.marrow-lab/pair.XXXXXXXX")
+blood build cli.transfer.main -o "${pair:?}/marrow-transfer"
+"$pair/marrow-transfer" export "$pair/selected.json"
+"$pair/marrow-transfer" receive "$pair/selected.json"
+```
+
+Stop on failure. Export refuses an existing file. Receive maps the pair
+to IDs 1 and 2, edits both copies of draft 1 independently, reopens the
+journals and replays the pair. Expect **Draft 1 needs review**. Both edits
+survive replay until disposal. Neither later edit travels with the pair.
+This local check cannot establish delivery or acceptance.
+
+For an authorized [offline handoff](https://github.com/phren0logy/blood-circulation/blob/444a66e0b72fe9e258153f76b6613b10dd7567e9/docs/paired-link.md#offline-handoff),
+Circulation owns release. After interruption, stop writers and
+[inspect the private directory](https://github.com/phren0logy/blood-circulation/blob/444a66e0b72fe9e258153f76b6613b10dd7567e9/docs/paired-link.md#inspect-an-interrupted-release).
+A temporary name may share the destination's inode. Never edit either
+name or import the temporary file. Preserve differences for review.
+Even if the bytes match, the receiver must explicitly repeat `accept`
+with the original staged envelope and independently approved run, sender,
+receiver and digest. Only after exit 0 pass the released output to
+`receive`. See [observed recovery and limits](../CLAIMS.md#interrupted-delivery--observed-once).
+
+## Virtual power cuts
+
+On x86-64 Linux with KVM, QEMU, mkfs.ext4 and glibc under `/usr/lib`,
+use a trusted kernel with built-in virtio PCI, virtio block, ext4, devtmpfs
+and serial console support.
+
+```sh
+blood run workflow.main -- power /absolute/path/to/vmlinuz
+```
+
+The [drill](../workflow/power.blood) boots eight temporary disk images
+twice each without networking. It cuts QEMU around pad and paired import
+commits and at four proposal write stages. Each reboot checks recovery
+before retry. The [guest results](../CLAIMS.md#paired-import-and-proposal-cut-points--observed)
+leave physical power loss untested.
+
+## Isolated Linux input trials
+
+General rollout remains on hold. [Blood #11641](https://github.com/anomalyco/blood/issues/11641)
+describes a Wayland keyboard removal without leave that suppresses blur
+and subsequent focus. A shortened query can select another valid tag.
+The [private Sway observation](../CLAIMS.md#active-query-during-last-keyboard-removal--observed-once)
+received leave. Isolated installs and headless checks cannot settle this case.
+
+The [fixture](../desktop/seat_tests.blood) sets `MARROW_ISOLATED=1`, starts
+a private compositor and creates fresh profiles. The flag alone provides
+no isolation. Use Sway, swaymsg, Foot, wtype, Blood UI development
+libraries, wgpu-native v29 and a Vulkan driver for headless Wayland.
+
+```sh
+BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "100 private" --show-output
+BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "keyboard attached" --show-output
+BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "private Inbox" --show-output
+```
+
+In the isolated session `--profile /absolute/disposable/profile --inbox`
+shows six rows per page, newest first. Up and Down move one row. Enter
+opens the highlighted draft. Edits autosave. Escape or Ctrl+Enter closes
+the editor. Reopen the Inbox to refresh a stale list.
+
+For the full suite, build Fibril's `cli.main` as `blood-fibril` and
+`desktop.main` as `fibril-picker` in the sibling checkout. To reproduce
+the [earlier candidate](../CLAIMS.md#fibril-b6873cf-candidate--sampled-desktop-hold),
+use Fibril `b6873cf5b4dbdc74e0ab3828f0a7ed88f38e13da`. Use the
+[input method SDK](#optional-input-method-sdk) for both desktop builds.
+Record revisions and hashes of the four programs. The harness builds
+disposable development binaries by default. To test optimized Marrow
+builds, set `MARROW_RELEASE_DIR` to a trusted absolute directory containing
+`desktop.main` built as `probe` and `cli.main` built as `blood-marrow`.
+
+```sh
+MARROW_FIBRIL="$PWD/../blood-fibril/blood-fibril" \
+MARROW_PICKER="$PWD/../blood-fibril/fibril-picker" \
+BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop --show-output
+```
+
+Append a filter to isolate a [picker trial](../desktop/tagging_tests.blood).
+
+| Filter | What to check |
+| --- | --- |
+| `-k "private editor launches"` | Cancellation and stale selection leave one saved draft. Retry tagging alone. |
+| `-k "resuming a picker"` | Confirm the exact cafe ID after navigating to cafeteria. |
+| `-k "delayed membership readback"` | Stall the optional lookup and verify the attachment through Fibril. |
+| `-k "active picker keyboard removal"` | Remove the keyboard during an active query without switching windows. |
+| `-k "private replacement loss"` | One idle recovery and eight focused cases wait for keyboard enter with no held keys. |
+| `-k "private editor checks"` | Send 100 unpaced replacement sequences within the 420-second limit. |
+
+Set `MARROW_REQUIRE_TRACE=1` with the [diagnostic picker](https://github.com/phren0logy/blood-fibril/blob/0d8de63fd2d0fcbcaa41994810af4426c14b024e/lab/README.md#picker-confirmation-probe)
+to require matching confirmation traces. Keep traces private. On timeout
+inspect the printed path. Use `BLOOD_JOBS=1` on a busy host.
+
+Intact focused input must attach immediately. Negative focused cases
+require forwarding through Escape. Count pre-focus cancellation and
+successful retry separately from focused delivery. Only if **every**
+edge including Escape preceded focus and Sway forwarded none may the
+test send a fresh Escape after checking the original draft and empty
+membership. Partial delivery never authorizes an extra Escape.
+
+### Optional input method SDK
+
+The pinned UI backend detects the system protocol files at compile time.
+The [composition test](../desktop/ime_tests.blood) needs the standard
+`wayland-scanner` client header and private protocol metadata for the
+installed `text-input-unstable-v3.xml`. In a private build environment
+expose them on the include path as
+`third_party/text-input-unstable-v3-client-protocol.h` and
+`third_party/text-input-unstable-v3-protocol.c`. Keep these SDK files
+outside the checkout. Without them the composition trial reports an
+inactive input method. Dead keys and the headless tests work independently.
+
+The picker tests run both a single typing burst and a paced query.
+After testing a disarmed confirmation, they append x and select a
+different target so a delayed write of the earlier choice fails readback.
+Separate cancellation cases press Down immediately, then Ctrl+Enter,
+and require the original suggested tag on the one saved draft.
+They check the private Sway server trace for delivery of marked text
+before testing Ctrl+Enter. This requires Wayland server debug logging in
+the standard text format. Successful runs delete the temporary trace.
+For serial verification set `BLOOD_JOBS=1` and add
+`-k "picker burst" -k "picker composition"` to the full desktop command.
+Repeat the full command with `BLOOD_JOBS=8` for concurrent coverage.
