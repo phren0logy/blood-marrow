@@ -7,16 +7,18 @@ priv fn run(move args: Vec<str>, cwd: str = ".") needs { std.sys.Process, std.sy
     cmd.args = move args
     cmd.stdout = .Inherit
     cmd.stderr = .Inherit
-    cmd.env = .Some(build_env())
+    cmd.env = .Some(build_env(cwd))
     let _ = std.sys.Process.run(cmd)?
 }
 
-priv fn build_env(sdk: str = "") -> Vec<str> needs { std.sys.Env } {
+priv fn build_env(cwd: str, sdk: str = "") -> Vec<str> needs { std.sys.Env } {
     let env: Vec<str> = ["BLOOD_NO_VERDICT_CACHE=1"]
     if !sdk.is_empty() { env.push("BLOOD_IOS_SIMULATOR_SDK=$sdk") }
     for entry in std.sys.Env.vars_bytes() {
         let key = entry.key.to_str() ?? { continue }
         if key == "BLOOD_NO_VERDICT_CACHE" { continue }
+        // The root workspace store cannot also own the nested iOS entry.
+        if cwd == "platform" && key == "BLOOD_DB" { continue }
         if !sdk.is_empty() && key == "BLOOD_IOS_SIMULATOR_SDK" { continue }
         let value = entry.value.to_str() ?? { continue }
         env.push("$key=$value")

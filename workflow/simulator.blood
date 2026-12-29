@@ -20,7 +20,7 @@ priv fn simulator_steps(out: str, sdk: str, ui_path: str) -> Vec<std.sys.Command
             cmd.args.push("--rt-prefix")
             cmd.args.push("marrowapp")
         }
-        cmd.env = .Some(build_env(sdk))
+        cmd.env = .Some(build_env(cmd.cwd, sdk))
         steps.push(move cmd)
     }
     let clang = tool("/usr/bin/xcrun", ["--sdk", "iphonesimulator", "clang", "-target", "arm64-apple-ios17.4-simulator", "-isysroot", sdk.clone()])

@@ -12,7 +12,10 @@ Blood 0.0.26 `5e39bf1`, BIR 32, proved and replayed
 [page_rows](desktop/page_index.blood) blob `1d3f75c`. For every unsigned
 64-bit count of remaining rows, the result is at most six, at most the
 remaining count and equal to one of those bounds. All 2^64 inputs were
-admitted. [Compact Inbox and editor context](desktop/inbox.blood) and
+admitted. This is a source contract checked with Oath's embedded
+compiler image `ab760444`. The installed Blood 0.0.26 compiler reports
+`9278c48e`. No equivalence or native binary proof is claimed.
+[Compact Inbox and editor context](desktop/inbox.blood) and
 [wide Relay](desktop/map.blood) share this cap before adding the start
 offset. The certificate covers only the cap. The two-input reverse index
 exceeded the verifier's 64 input bits. [Tests](desktop/browser_tests.blood)
@@ -151,6 +154,35 @@ read badge state. Peak process RSS was 9.9, 9.8 and 9.9 MiB respectively.
 These figures exclude disk, process startup and bar rendering. Allocation
 and retained data were not measured. Clang 23.1.5 warned about loop
 vectorization at the benchmark's O3 setting.
+
+## Private iPhone simulator · observed
+
+Claude Opus on the linked MacBook Pro tested a fresh `33a32d8` clone
+with Blood 0.0.26 `26b18274`, Xcode 27.3 (27C47), iPhone 17 and iOS
+27.3 (24C64) in a private simulator set. The workflow packaged and
+verified the ad hoc signature. Without isolation the shipped executable
+(`e02ad3f6…`) exited 78 under direct execution, creating no profile and
+leaving an existing journal unchanged. With isolation it launched.
+The workspace passed 115 uncached tests with five Linux-only skips.
+
+A scratch Blood entry (`564e0222…`) drove the controller touch handler
+and UITextField with the original mobile archive. Earlier-line editing,
+line insertion and marked text yielded four lines checked by CLI.
+The shipped app reopened that note with an unchanged journal digest.
+This did not exercise Keep, Send, physical input, real IME, landscape,
+Sonar, Press or the later profile replacement guard.
+
+In instrumented normal-speed recordings the keyboard scaled the surface.
+One trial of UIViewContentModeTopLeft avoided stretching but temporarily
+covered controls during dismissal. Layer gravity alone moved the header.
+Neither experiment changed the pinned controller. The tester used Perl
+for scratch driver edits and ffmpeg for frame extraction outside the
+Blood-only workflow. Treat these observations as exploratory.
+
+Passing one `BLOOD_DB` to both workspaces failed on the Mac. Leaving it
+unset worked. The [Linux regression](workflow/simulator_tests.blood)
+checks that only the nested build drops the root override. The revised
+workflow has not been rerun on the Mac.
 
 ## iOS simulator startup · observed
 

@@ -15,12 +15,15 @@ test "simulator CLI refuses missing relative and root output paths" {
 test "simulator uses two separate archives and one SDK across paths with spaces and commas" {
     provide { std.sys.Env.Test } {
         std.sys.Env.Test.set("BLOOD_IOS_SIMULATOR_SDK", "/old")
+        std.sys.Env.Test.set("BLOOD_DB", "/root-store")
         let steps = simulator_steps("/my, private", "/x code/sdk", "/ui cache")
         assert steps.len() == 8
         for i in 0..2 {
             assert steps[i].program == "blood"
             assert steps[i].args.contains("ios-sim-arm64")
-            assert steps[i].env == .Some(["BLOOD_NO_VERDICT_CACHE=1", "BLOOD_IOS_SIMULATOR_SDK=/x code/sdk"])
+            let expected: Vec<str> = ["BLOOD_NO_VERDICT_CACHE=1", "BLOOD_IOS_SIMULATOR_SDK=/x code/sdk"]
+            if i == 0 { expected.push("BLOOD_DB=/root-store") }
+            assert steps[i].env == .Some(expected.clone())
         }
         assert steps[0].args.contains("/my, private/BloodApp.h") && !steps[0].args.contains("--rt-prefix")
         assert steps[1].cwd == "platform" && steps[1].args.contains("marrowapp")

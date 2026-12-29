@@ -87,10 +87,16 @@ The [Blood workflow](../workflow/simulator.blood) stages two Blood archives
 and the [scene manifest](../platform/iosapp/Info.plist) in a fresh directory.
 It uses Xcode's Clang for the pinned UI package's UIKit and Metal host files
 and for linking. It prints the bundle path after ad hoc signature verification.
-This packaging command has only been tested with simulated tools on Linux.
+The [Mac trial](../CLAIMS.md#private-iphone-simulator--observed) exercised
+packaging on Apple Silicon. The nested platform workspace uses its own
+default store even if you set `BLOOD_DB` for the root workspace.
 
 Use a fresh private simulator set and an explicit disposable device ID.
 After installation in that simulator, launch with
 `SIMCTL_CHILD_MARROW_ISOLATED=1 xcrun simctl --set "$set" launch "$id" lab.marrow.capture`.
 Opening the icon without the flag exits before UIKit starts. Keep all
 profiles disposable. Device signing and physical keyboard input remain open.
+To see the refusal directly, run the installed executable with
+`xcrun simctl --set "$set" spawn "$id" "$installed/MarrowLab"` without
+the isolation flag. Check for exit 78. The launch command alone may report
+success before the app exits.
