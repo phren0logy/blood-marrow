@@ -436,6 +436,25 @@ the API get at revision 5. The intended seat assertion failed. Desktop
 tree `0e3c687397e2060de202aed027c13313df8858e2` removes the forced
 failure. No new Strix run or production instrumentation.
 
+## Revised picker integration · sampled locally, rollout on hold
+
+Marrow `2f4b2a8`, Fibril `4b38960f9b30fb07d1311f4a8b72442db51b0481`,
+Blood 0.0.26 on Linux x86-64, private Sway and lavapipe. The
+[joint run](desktop/seat_tests.blood) used six concurrent tests and the
+unchanged delivery criteria below. Of 100 replacements, 49 focused
+confirmations attached immediately and 42 inactive attempts cancelled.
+Nine partial deliveries cancelled safely and remain inconclusive for
+delivery. No wrong assignment was observed. All eight focused cases
+passed after one additional partial delivery. Idle recovery, both stale
+traces, missing-tool recovery and 20 paced plus 20 burst IME cases passed.
+The separate disposable probe matched all nine confirmation records
+including idle recovery against the saved draft and expected tag IDs.
+
+This checks the Marrow caller. Held-arrow routing belongs to
+[Fibril’s tests](https://github.com/phren0logy/blood-fibril/blob/4b38960f9b30fb07d1311f4a8b72442db51b0481/desktop/focus_tests.blood).
+These observations do not establish a repaint before confirmation,
+physical device behavior, or results on other hosts.
+
 ## Keyboard delivery and recovery · sampled locally, rollout on hold
 
 Desktop tree `e178fb772699536a6c807bb437478efee139a958`, Fibril

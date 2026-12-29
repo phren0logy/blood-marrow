@@ -93,7 +93,7 @@ desktop experiment, recovery tests and integration boundaries. The
 
 ## Optional editor integration trial
 
-Build both CLIs first. The [Fibril contract](https://github.com/phren0logy/blood-fibril/blob/67946b2bb3f8029300e82a5eb095cef5a09c15a0/docs/editor-api.md)
+Build both CLIs first. The [Fibril contract](https://github.com/phren0logy/blood-fibril/blob/4b38960f9b30fb07d1311f4a8b72442db51b0481/docs/editor-api.md)
 is exercised separately from normal capture. With sibling checkouts, run
 
 ```sh
@@ -210,7 +210,7 @@ This mode needs no Fibril binaries.
 
 To include the [picker trial](desktop/tagging_tests.blood), build
 `cli.main` as `blood-fibril` and `desktop.main` as `fibril-picker` in
-the sibling Fibril checkout at `67946b2bb3f8029300e82a5eb095cef5a09c15a0`.
+the sibling Fibril checkout at `4b38960f9b30fb07d1311f4a8b72442db51b0481`.
 For the full suite, build the picker and run Marrow's tests with the
 optional Wayland text-input-v3 SDK described below.
 
@@ -222,8 +222,9 @@ BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop --show-output
 
 The picker trial saves locally, cancels tagging, rejects a stale selection
 and attaches a tag after fresh review. Press Ctrl+K in the chooser, wait
-for the search field, type and select with Down. Check the canonical name
-beside **Ctrl+Enter** before pressing that chord to attach. Plain Return
+for the search field, type and select with Down. Wait for the selection
+to update and check the canonical name beside **Ctrl+Enter** before
+pressing that chord. Queued keys can confirm before repaint. Plain Return
 cannot attach a tag. After cancelling or committing an IME composition,
 check the name and select it again. R reopens tagging and Escape closes the saved
 view. Normal capture works without either Fibril binary.
@@ -231,7 +232,7 @@ view. Normal capture works without either Fibril binary.
 After window or query field focus loss, resume with Ctrl+K and select again.
 For the idle keyboard recovery control and eight focused replacement cases use
 `-k "private replacement loss"`. Set `MARROW_REQUIRE_TRACE=1` with the
-[diagnostic build](https://github.com/phren0logy/blood-fibril/blob/67946b2bb3f8029300e82a5eb095cef5a09c15a0/lab/README.md#picker-confirmation-probe)
+[diagnostic build](https://github.com/phren0logy/blood-fibril/blob/4b38960f9b30fb07d1311f4a8b72442db51b0481/lab/README.md#picker-confirmation-probe)
 to require one matching confirmation per profile. Use invented data only.
 The fixture counts a first press before keyboard focus separately and
 requires cancellation, unchanged membership and a successful tagging
