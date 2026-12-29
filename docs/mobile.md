@@ -107,8 +107,10 @@ default store even if you set `BLOOD_DB` for the root workspace.
 Use a fresh private simulator set and an explicit disposable device ID.
 After installation in that simulator, launch with
 `SIMCTL_CHILD_MARROW_ISOLATED=1 xcrun simctl --set "$set" launch "$id" lab.marrow.capture`.
-Opening the icon without the flag exits before UIKit starts. Keep all
-profiles disposable. Device signing and physical keyboard input remain open.
+Opening the simulator icon without the flag exits before UIKit starts.
+Keep all profiles disposable. The [physical iPhone trial](../CLAIMS.md#test-installations--observed)
+verified signing and background launch only. Touch and keyboard input
+remain untested on the device.
 To see the refusal directly, run the installed executable with
 `xcrun simctl --set "$set" spawn "$id" "$installed/MarrowLab"` without
 the isolation flag. Check for exit 78. The launch command alone may report

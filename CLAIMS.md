@@ -5,6 +5,23 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Test installations · observed
+
+At `99f05f6`, Blood 0.0.26, both Linux hosts passed 128 uncached
+headless tests. Each installed build passed five private [Inbox
+rounds](desktop/inbox_tests.blood) and the [Waybar trial](desktop/bar_tests.blood).
+The editor, launcher and badge all needed the private renderer library.
+The Mac passed 122 applicable tests and skipped six Linux-only tests.
+Its installed command line programs exchanged an invented draft in
+a disposable profile. The Mac desktop window was not exercised.
+
+On one physical iPhone, the [device build](workflow/simulator.blood)
+passed signature and entitlement checks. The installed bundle used
+`io.github.phren0logy.MarrowLab.isolated`. A background launch through
+devicectl left the same process present after 77 seconds. This checks
+startup only. No foreground activation, touch, typing or save was
+tested on the phone.
+
 ## Installation candidate · sampled
 
 On beefmarchy, Linux x86-64, Blood 0.0.26 `9278c48e`, base `43ed8cd`:
