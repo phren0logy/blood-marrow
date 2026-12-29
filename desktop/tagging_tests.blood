@@ -27,7 +27,7 @@ priv fn catalogue(tool: str, dir: str, display: str, store: str, input: str) -> 
 @derive(Copy)
 priv enum PickerTrace { Single, Repeated, Compose(bool) }
 
-priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, trace: PickerTrace) -> bool
+priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, trace: PickerTrace, trial: u64 = 0) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.sys.Unix, std.sys.Net }
     fails { std.sys.IoError, std.sys.Nonzero } {
     let .Some(tool) = std.sys.Env.var("MARROW_FIBRIL") else {
@@ -36,7 +36,7 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
     }
     let .Some(picker) = std.sys.Env.var("MARROW_PICKER") else { return false }
     let repeated = trace is .Repeated
-    let suffix = match trace { .Single => "single", .Repeated => "repeated", .Compose(commit) => "ime-$commit" }
+    let suffix = match trace { .Single => "single", .Repeated => "repeated", .Compose(_) => "ime-$trial" }
     let store = "$dir/catalogue-$suffix"
     std.sys.Fs.make_dir_all(store)?
     let _ = std.sys.Process.run(isolated(tool, dir, display, ["--init", store.clone()]))?

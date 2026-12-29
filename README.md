@@ -7,7 +7,8 @@ and [our fork](https://github.com/phren0logy/dashtext).
 
 **Current scope** · A local CLI journals Quick Capture and Scratchpad edits,
 promotes drafts to Inbox and resolves repeated submissions after restart.
-An isolated Wayland editor exercises the same store with multiline input.
+An isolated Wayland editor supports multiline capture and reopening saved
+drafts from a keyboard-driven Inbox.
 Use invented notes only. See the [evidence and limits](CLAIMS.md).
 
 See [How the phren0logy Blood projects fit together](docs/blood-ecosystem.md)
@@ -124,11 +125,21 @@ Run separately after the headless workflow.
 ```sh
 BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "100 private" --show-output
 BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "keyboard attached" --show-output
+BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "private Inbox" --show-output
 ```
 
 The keyboard-only trial checks multiline recovery after Escape, undo,
 Ctrl+Enter and Inbox readback. See [claims](CLAIMS.md) for the lost first
 character on initial keyboard attachment and the tested bounds.
+
+In the private compositor, the desktop entry accepts
+`--profile /absolute/disposable/profile --inbox`. The list shows six
+rows per page, newest submission first. Use ↑ and ↓ to move one row
+at a time. Enter opens the
+highlighted draft in the same window. Escape closes the list. In the
+editor, Escape and Ctrl+Enter both finish editing that draft and close
+the window. Edits autosave. Reopen the Inbox to refresh a stale list.
+This mode needs no Fibril binaries.
 
 To include the [picker trial](desktop/tagging_tests.blood), build
 `cli.main` as `blood-fibril` and `desktop.main` as `fibril-picker` in

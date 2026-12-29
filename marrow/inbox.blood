@@ -1,0 +1,57 @@
+namespace marrow
+
+// An index refers only to this snapshot, never to a refreshed list.
+pub struct Inbox {
+    priv path: str,
+    priv account: str,
+    priv rows: Vec<Row>,
+}
+
+priv struct Row { id: u64, revision: u64, label: str }
+
+priv fn preview(text: str) -> str {
+    let s = text.trim()
+    if s.is_empty() { return "(empty)" }
+    let end: u64 = 0
+    for _ in 0..36 {
+        if end == s.len() || s[end..].starts_with("\n") || s[end..].starts_with("\r") { break }
+        end = std.text.next_grapheme(s, end)
+    }
+    if end == s.len() { s.clone() } else { "${s[0..end]}…" }
+}
+
+pub fn inbox(dir: str) -> Option<Inbox> needs { std.sys.Fs } {
+    let path = profile_path(dir)?
+    let owner = inspect(path) ?? { return .None }
+    let rows: Vec<Row> = []
+    for i in 0..owner.inbox.len() {
+        let id = owner.inbox[owner.inbox.len() - 1 - i]
+        let draft = owner.drafts[id - 1]
+        rows.push(Row { id, revision: draft.history.len(), label: preview(draft.note.text) })
+    }
+    .Some(Inbox { path, account: owner.account.clone(), rows })
+}
+
+pub fn Inbox.len(list: Inbox) -> u64 { list.rows.len() }
+
+pub fn Inbox.row(list: Inbox, index: u64) -> Option<(u64, str)> {
+    if index >= list.len() { return .None }
+    let row = list.rows[index]
+    .Some((row.id, row.label.clone()))
+}
+
+priv fn saved_buffer(owner: Owner, id: u64) -> Option<Buffer> {
+    if !owner.inbox.contains(id) { return .None }
+    let draft = owner.drafts[id - 1]
+    .Some(Buffer { version: .Inbox { id, revision: draft.history.len() }, note: draft.note.clone() })
+}
+
+pub fn Inbox.open(list: Inbox, index: u64) -> Option<Session> needs { std.sys.Fs } {
+    if index >= list.len() { return .None }
+    let row = list.rows[index]
+    let owner = inspect(list.path) ?? { return .None }
+    if owner.account != list.account { return .None }
+    let buffer = saved_buffer(owner, row.id)?
+    if buffer.version != (.Inbox { id: row.id, revision: row.revision }) { return .None }
+    .Some(Session { path: list.path.clone(), account: list.account.clone(), state: editor(buffer), empty_stash: .None })
+}

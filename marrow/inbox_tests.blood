@@ -1,0 +1,64 @@
+namespace marrow
+
+test "Inbox opens by displayed identity across a newer submission and preserves pad and stash" {
+    provide { std.sys.MemFs, std.sys.Random.Fixed } {
+        let path = "/profile/marrow-lab.db"
+        fixture_profile(path)?
+        let .Some(empty) = inbox("/profile") else { assert false; return }
+        assert empty.len() == 0 && empty.open(0).is_none()
+        let _ = transact(path, .Edit { base: .Capture(0), note: fixture() })?
+        let first = Command.Submit { request: 7, displayed: Buffer { version: .Capture(1), note: fixture() } }
+        assert transact(path, first)? == .Saved(1)
+        let .Some(list) = inbox("/profile") else { assert false; return }
+        assert list.row(0) == .Some((1, "Δ…"))
+        assert list.open(1).is_none()
+        let _ = transact(path, .Edit { base: .Capture(2), note: plain("new") })?
+        let _ = transact(path, .Submit { request: 8, displayed: Buffer { version: .Capture(3), note: plain("new") } })?
+        let _ = transact(path, .OpenPad)?
+        let _ = transact(path, .Edit { base: .Capture(4), note: plain("stash") })?
+        let .Some(s) = list.open(0) else { assert false; return }
+        assert s.text() == fixture().text
+        assert s.sync("edited", .Submit) == .Hidden
+        assert list.open(0).is_none()
+        assert transact(path, first)? == .Saved(1)
+        let o = inspect(path)?
+        assert o.inbox == [1, 2] && o.active == .Some(3) && o.stash == plain("stash")
+        assert o.receipts.len() == 2
+        assert o.drafts[0].note == Note { text: "edited", ..fixture() }
+        assert o.drafts[0].history == [fixture()]
+        let .Some(now) = inbox("/profile") else { assert false; return }
+        assert now.len() == 2 && now.row(0) == .Some((2, "new")) && now.row(1) == .Some((1, "edited"))
+    }
+}
+
+test "Inbox rejects concurrent updates and profile replacement without losing visible edits" {
+    provide { std.sys.MemFs, std.sys.Random.Fixed } {
+        let path = "/profile/marrow-lab.db"
+        fixture_profile(path)?
+        let .Some(capture) = open_session("/profile", false) else { assert false; return }
+        assert capture.sync("one", .Submit) is .Saved { id: 1, .. }
+        let .Some(list) = inbox("/profile") else { assert false; return }
+        let .Some(a) = list.open(0) else { assert false; return }
+        let .Some(b) = list.open(0) else { assert false; return }
+        assert a.sync("winner", .Escape) == .Hidden
+        assert b.sync("later", .Flush) == .Failed
+        assert b.sync("later", .Retry) == .Failed && b.text() == "later"
+        let .Some(now) = inbox("/profile") else { assert false; return }
+        {
+            let db = bsqlite.Database.open_rw(path)?
+            defer bsqlite.Database.close(move db)
+            let _ = db.exec("UPDATE profile SET token = '00000000000000000000000000000002'")?
+        }
+        assert now.open(0).is_none()
+        let o = inspect(path)?
+        assert o.drafts[0].note == plain("winner") && o.drafts[0].history == [plain("one")]
+    }
+}
+
+test "Inbox previews stop at a line or 36 whole graphemes" {
+    assert preview("  \n ") == "(empty)"
+    assert preview(" title\r\nbody") == "title…"
+    let title = "12345678901234567890123456789012345e\u{301}"
+    assert preview(title) == title
+    assert preview("${title}z") == "${title}…"
+}

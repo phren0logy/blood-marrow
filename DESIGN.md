@@ -276,6 +276,21 @@ the client. Composition stays separate from the draft and blocks editor
 shortcuts until cancellation or commit. The candidate anchor is the
 field origin. Caret tracking and candidate-window placement remain open.
 
+## Reopening saved drafts
+
+The isolated `--inbox` mode opens a single snapshot in reverse submission
+order. Rows carry the original ID, displayed revision and a short preview.
+Moving between rows never writes to the store. Enter rereads the account,
+membership and revision before opening an editor. New arrivals cannot
+shift the selected ID. A stale selection stays in the list with a message.
+
+The list polls one event at a time so keys after Enter stay queued for
+the editor. Both surfaces use one window. The editor reuses the same
+revision checks, history and failure handling as capture. Reading a saved
+buffer has one implementation shared by CLI readback, retry and reopening.
+Closing a saved draft never submits it again or opens a tag picker.
+The list has no live refresh, deletion, reordering or conflict resolution.
+
 ## Saved view and picker
 
 The optional Quick Capture invocation adds `--tag API PICKER STORE` after

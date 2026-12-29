@@ -78,7 +78,7 @@ test "picker composition disarms the highlighted tag until explicit reselection"
 }
 
 @derive(Copy)
-priv enum Trial { Cold, Picker, Resident, Composition, PickerComposition }
+priv enum Trial { Cold, Picker, Resident, Composition, PickerComposition, Inbox }
 
 priv fn resident_trial(dir: str, display: str, ipc: str, binary: str, cli: str) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio }
@@ -114,7 +114,7 @@ priv fn resident_trial(dir: str, display: str, ipc: str, binary: str, cli: str) 
 
 // Unwind every owned process before an assertion can terminate the test.
 priv fn exercise_seat(trial: Trial) -> bool
-    needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock, std.sys.Stdio, std.sys.Net, std.sys.Unix }
+    needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock, std.sys.Stdio, std.sys.Net, std.sys.Unix, std.sys.Random }
     fails { std.sys.IoError, std.sys.Nonzero } {
         let temp = std.r#test.TempDir.with_prefix("marrow-seat")?
         defer std.r#test.TempDir.close_quiet(move temp)
@@ -148,6 +148,7 @@ priv fn exercise_seat(trial: Trial) -> bool
         // opening either window, without sending any priming keystroke.
         let seat = launch_child(isolated("/usr/bin/wtype", dir, display, ["-s", "240000"]))?
         defer std.sys.IoChild.abort(move seat)
+        if trial is .Inbox { return inbox_trial(dir, display, ipc, binary, cli)? }
         if trial is .Composition {
             return composition_trial(dir, display, ipc, binary, cli) catch {
                 std.sys.IoError { path, kind } => { std.sys.Stdio.eprintln("IME $path ${std.text.show(kind)}"); false },
@@ -155,9 +156,10 @@ priv fn exercise_seat(trial: Trial) -> bool
             }
         }
         if trial is .PickerComposition {
-            for commit in [false, true] {
-                if !test_picker(dir, display, ipc, binary, cli, .Compose(commit))? {
-                    std.sys.Stdio.eprintln("picker composition failed, commit=$commit")
+            for i in 0..20 {
+                let commit = i % 2 == 1
+                if !test_picker(dir, display, ipc, binary, cli, .Compose(commit), i)? {
+                    std.sys.Stdio.eprintln("picker composition failed at $i, commit=$commit")
                     return false
                 }
             }

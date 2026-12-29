@@ -149,9 +149,14 @@ priv fn compose_picker(dir: str, display: str, tool: str, store: str, commit: bo
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-M", "ctrl", "k", "-m", "ctrl"]))?
     let serial = ime_wait(fd, .Active)?
     if serial == 0 { std.sys.Stdio.eprintln("picker IME inactive"); return false }
-    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["cafe", "-k", "Down"]))?
-    serial = ime_wait(fd, .Cursor, serial)?
-    if serial == 0 { std.sys.Stdio.eprintln("missing query update"); return false }
+    // A single wtype burst can span multiple frames. Wait for each
+    // changed cursor so a delayed letter cannot acknowledge preedit.
+    for letter in ["c", "a", "f", "e"] {
+        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [letter.clone()]))?
+        serial = ime_wait(fd, .Cursor, serial)?
+        if serial == 0 { std.sys.Stdio.eprintln("missing cursor after $letter"); return false }
+    }
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Down"]))?
     serial = ime_wait(fd, .Sync(7), serial)?
     if serial == 0 { return false }
     compose(fd, serial, "かな", false)?

@@ -83,11 +83,7 @@ priv fn retry(mut e: Editor, recovered: Owner) -> Action {
         let actual = match base {
             .Capture(_) => capture(recovered),
             .Pad { .. } => active_pad(recovered) ?? { return .Stay },
-            .Inbox { id, .. } => {
-                if !recovered.inbox.contains(id) { return .Stay }
-                let draft = recovered.drafts[id - 1]
-                Buffer { version: .Inbox { id, revision: draft.history.len() }, note: draft.note.clone() }
-            },
+            .Inbox { id, .. } => saved_buffer(recovered, id) ?? { return .Stay },
         }
         if actual != e.acknowledged {
             let next = successor(base)

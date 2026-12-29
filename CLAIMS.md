@@ -327,3 +327,48 @@ A second run passed 100 replacements under normal scheduling. Both runs
 also exercised the single and repeated stale-tag retries. The uncached
 workflow passed 29 headless tests, lint and CLI build. Other desktop
 trials were outside this fixture-only recheck.
+
+## Reopening Inbox drafts · observed
+
+Only the displayed ID in the same profile at the same revision may open.
+Saving an edit must preserve metadata, history and the original receipt
+without submitting again, replacing a stash or promoting an active pad.
+Assume serialized local transactions and a stable profile account token.
+
+Linux x86-64, Blood 0.0.26 (#9278c48e), marrow tree
+`cab961474f50d2dfc0e4b805d629f1502222cfe9`, desktop tree
+`847d00bf40ed0fa99f201f153642c44b847cc8df`. All 32 headless tests ran
+uncached. Lint, CLI build and the two-CLI recovery trial passed with
+Fibril 90baa574. Clang 23.1.5 warned about loop vectorization.
+
+[MemFs cases](marrow/inbox_tests.blood) cover an empty list, invalid
+index, a newer arrival, edits racing after opening, replacement of the
+profile token, receipt replay and preservation of the stash, active pad,
+tags, flag and history. A preview boundary case includes a combining mark
+on grapheme 36. These are examples. The six-state submission proof does
+not cover Inbox navigation or arbitrary concurrent writers.
+
+The [private Inbox trial](desktop/inbox_tests.blood) seeded seven drafts
+and a separate stash. Six Down presses crossed the first page. Enter,
+Δ and Ctrl+Enter in one command updated only draft 1. CLI readback
+showed revision 1 with the original text in history. The other six
+previews and stash were unchanged. No pixel, resize, pointer, live
+refresh or large-library performance claim.
+
+### Picker timing during concurrent verification
+
+On the first full run with Fibril 90baa57, the cancellation trace
+unexpectedly showed cafe at revision 5. The original fixture sent
+four letters in a burst and waited for one cursor update. A later
+letter could satisfy the preedit wait. The exact ordering of that
+failure is unknown. The [revised fixture](desktop/ime_tests.blood)
+waits for a cursor update per letter and another after preedit. It
+still failed the intended no-attachment check against b41b078 at
+revision 5. No picker behavior or status protocol changed in Marrow.
+
+The final concurrent suite passed all six private desktop tests. All ten
+cancellations and ten commits with 90baa57 reported serial 6 and an
+untagged draft at revision 4 before deliberate reselection. The same
+run passed 100 cold profiles, 100 resident reveals, 100 keyboard
+replacements and the editor composition trial. The earlier burst
+schedule remains inconclusive.

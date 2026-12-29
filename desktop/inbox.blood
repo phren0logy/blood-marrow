@@ -1,0 +1,62 @@
+namespace desktop
+
+priv struct Browser {
+    list: marrow.Inbox,
+    cursor: u64 = 0,
+    stale: bool = false,
+}
+
+priv fn draw_inbox(b: Browser, mut v: ui.View<u8>) {
+    v.col("inbox", ui.Box { h: .Fill, gap: 12.0 }.with_pad_all(16.0)) { mut v =>
+        let count = b.list.len()
+        v.text("heading", "Marrow   /   Inbox   ·   $count", ui.StyleId.none())
+        if count == 0 { v.text("empty", "No saved drafts", ui.StyleId.none()) }
+        let start = b.cursor / 6 * 6
+        for i in start..start+6 {
+            let .Some((id, label)) = b.list.row(i) else { break }
+            let marker = if b.cursor == i { "▶" } else { "   " }
+            v.text("row$i", "$marker   #$id   $label", ui.StyleId.none())
+        }
+        let help = if b.stale { "Draft changed or unavailable. Reopen Inbox to refresh." }
+            else if count == 0 { "Esc   Close" }
+            else { "↑ ↓   Select      Enter   Edit draft      Esc   Close" }
+        v.text("help", help, ui.StyleId.none())
+    }
+}
+
+priv fn ignore_list(mut _b: Browser, move _msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> { cmds }
+
+priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox) -> u8
+    needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Random, std.sys.Process } fails { std.sys.IoError } {
+    let b = Browser { list: move list }
+    let scene = ui.Scene.new<u8>(560.0, 340.0)
+    // Leave input following Enter in the host queue for the editor.
+    let events: [ui.engine.HostEvent; 1] = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }]
+    loop {
+        let kind = scene.step_host_with(b, mut sh, draw_inbox)
+        let active = scene.wants_frame()
+        if !(kind is .Idle) || sh.has_pending_submit() { let _ = sh.present(mut scene, kind, active) }
+        if sh.poll_window(16, mut events, mut scene, ui.OutlineText {}) == 0 { continue }
+        let event = events[0]
+        if event.kind == ui.engine.EV_QUIT { return 0 }
+        let .Some(input) = sh.event_input(event, 0.0, 0.0) else { continue }
+        if input is .Resize { .. } {
+            scene.input_with(mut b, input, draw_inbox, ignore_list)
+        } else if input is .Key { key, .. } {
+            match key {
+                .Escape => { return 0 },
+                .Up if b.cursor > 0 => { b.cursor -= 1; b.stale = false },
+                .Down if b.cursor + 1 < b.list.len() => { b.cursor += 1; b.stale = false },
+                .Enter if b.list.len() > 0 => {
+                    if b.list.open(b.cursor) is .Some(session) && b.list.row(b.cursor) is .Some((id, _)) {
+                        enable_input(mut sh)
+                        return window(mut sh, mut session, .Saved(id), .None, false)?
+                    }
+                    b.stale = true
+                },
+                _ => (),
+            }
+        }
+        scene.invalidate()
+    }
+}

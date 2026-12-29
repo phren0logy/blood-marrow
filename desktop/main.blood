@@ -2,13 +2,15 @@ namespace desktop
 
 priv fn ignore(mut _p: Page, move _msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> { cmds }
 
-priv fn window(mut session: marrow.Session, pad: bool, picker: Option<Picker>, resident: bool) -> u8
+priv fn enable_input(mut sh: ui.Window) needs { ui.WindowHost } {
+    // Use the field origin until the renderer exposes the caret rectangle.
+    let _ = sh.set_ime_cursor(ui.ImeCursor.at(ui.Rect.new(16.0, 48.0, 1.0, 18.0), 0, 0))
+}
+
+priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface, picker: Option<Picker>, resident: bool) -> u8
     needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Random, std.sys.Process } fails { std.sys.IoError } {
-    let sh = ui.Window.open(560.0, 340.0, "io.github.phren0logy.MarrowLab", .Dark, .Standard {})
-    defer sh.close()
-    if !sh.is_open() { return 3 }
     let scene = ui.Scene.new<u8>(560.0, 340.0)
-    let p = page(session.text(), pad)
+    let p = page(session.text(), surface)
     let binding: Option<Binding> = .None
     let launch = false
     let events = Vec.filled(128, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
@@ -38,9 +40,7 @@ priv fn window(mut session: marrow.Session, pad: bool, picker: Option<Picker>, r
         for i in 0..n {
             let event = events[i]
             if event.kind == ui.engine.EV_FOCUS && p.tagging.is_none() {
-                // Anchor candidates at the field origin until the multiline
-                // renderer exposes the caret rectangle.
-                let _ = sh.set_ime_cursor(ui.ImeCursor.at(ui.Rect.new(16.0, 48.0, 1.0, 18.0), 0, 0))
+                enable_input(mut sh)
                 if resident { std.sys.Stdio.write_out("focused\n")? }
             }
             if event.kind == ui.engine.EV_BLUR {
@@ -94,7 +94,7 @@ priv fn window(mut session: marrow.Session, pad: bool, picker: Option<Picker>, r
                 if std.sys.Stdio.read_in(mut command)? == 0 { return 0 }
                 if (command.to_str() ?? "") != "s" { return 2 }
                 if !session.reopen() { return 4 }
-                p = page(session.text(), false)
+                p = page(session.text(), .Capture)
                 sh.set_visible(true)
             },
             .Saved { account, id } => {
@@ -108,7 +108,7 @@ priv fn window(mut session: marrow.Session, pad: bool, picker: Option<Picker>, r
                     scene.invalidate()
                     continue
                 }
-                p.pad = false
+                p.surface = .Capture
                 let next = session.keep_later(p.doc.to_str())
                 p.failed = next != .Current
                 p.status = if p.failed { "Inbox saved   ·   Copy later text with Ctrl+A then Ctrl+C" } else { "Inbox saved   ·   Later text kept in Quick Capture" }
@@ -117,6 +117,8 @@ priv fn window(mut session: marrow.Session, pad: bool, picker: Option<Picker>, r
         scene.invalidate()
     }
 }
+
+priv enum Start { Browse(marrow.Inbox), Edit(marrow.Session) }
 
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Random, std.sys.Process } fails { std.sys.IoError } {
     if std.sys.Env.var("MARROW_ISOLATED") != .Some("1") { return 2 }
@@ -128,12 +130,25 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Rand
     }
     let pad = args.len() == 3 && args[2] == "--pad"
     let resident = args.len() == 3 && args[2] == "--resident"
+    let browse = args.len() == 3 && args[2] == "--inbox"
     let picker: Option<Picker> = .None
     if args.len() == 6 && args[2] == "--tag" {
         for i in 3..6 { if !args[i].starts_with("/") { return 2 } }
         picker = .Some(Picker { api: args[3].clone(), binary: args[4].clone(), store: args[5].clone() })
     }
-    if (args.len() != 2 && !pad && !resident && picker.is_none()) || args[0] != "--profile" { return 2 }
-    let .Some(session) = marrow.open_session(args[1], pad) else { return 4 }
-    provide { ui.WindowHost } { window(mut session, pad, picker, resident)? }
+    if (args.len() != 2 && !pad && !resident && !browse && picker.is_none()) || args[0] != "--profile" { return 2 }
+    let start = if browse {
+        Start.Browse(marrow.inbox(args[1]) ?? { return 4 })
+    } else {
+        Start.Edit(marrow.open_session(args[1], pad) ?? { return 4 })
+    }
+    provide { ui.WindowHost } {
+        let sh = ui.Window.open(560.0, 340.0, "io.github.phren0logy.MarrowLab", .Dark, .Standard {})
+        defer sh.close()
+        if !sh.is_open() { return 3 }
+        match move start {
+            .Browse(list) => browse_inbox(mut sh, move list)?,
+            .Edit(session) => window(mut sh, mut session, if pad { Surface.Pad } else { Surface.Capture }, picker, resident)?,
+        }
+    }
 }

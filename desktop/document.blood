@@ -1,8 +1,11 @@
 namespace desktop
 
+@derive(Copy)
+priv enum Surface { Capture, Pad, Saved(u64) }
+
 priv struct Page {
     doc: ui.doc.Document,
-    pad: bool,
+    surface: Surface,
     selection: ui.doc.Selection,
     status: str = "Saved locally",
     preedit: str = "",
@@ -11,9 +14,9 @@ priv struct Page {
     review: str = "",
 }
 
-priv fn page(text: str, pad: bool) -> Page {
+priv fn page(text: str, surface: Surface) -> Page {
     Page {
-        pad,
+        surface,
         doc: ui.doc.Document.new(text.clone(), ui.doc.HistoryLimit {}),
         selection: ui.doc.Selection { anchor: text.len(), caret: text.len() },
     }
@@ -21,13 +24,19 @@ priv fn page(text: str, pad: bool) -> Page {
 
 priv fn paint(p: Page, mut v: ui.View<u8>) {
     v.col("capture", ui.Box { h: .Fill, gap: 12.0 }.with_pad_all(16.0)) { mut v =>
-        v.text("heading", if p.pad { "Marrow   /   Scratchpad" } else { "Marrow   /   Quick Capture" }, ui.StyleId.none())
+        let heading = match p.surface {
+            .Capture => "Quick Capture",
+            .Pad => "Scratchpad",
+            .Saved(id) => "Inbox   /   Draft #$id",
+        }
+        v.text("heading", "Marrow   /   $heading", ui.StyleId.none())
         v.platform_field_with_hint("body", "Draft text", "Write a note…", p.doc.text(), p.selection,
             p.doc.rev(), true, ui.FieldSpec { h: .Fill, follow_caret: true })
         v.text("status", p.status, ui.StyleId.none())
         if !p.preedit.is_empty() { v.text("composition", p.preedit, ui.StyleId.none()) }
         if !p.review.is_empty() { v.text("membership", p.review, ui.StyleId.none()) }
         let help = match p.tagging {
+            .None if p.surface is .Saved(_) => "Esc or Ctrl+Enter   Save and close",
             .None => "Ctrl+Enter   Send to Inbox      Esc   Keep for later",
             .Some(.Attached) => "Esc   Close",
             .Some(.Unknown) => "R   Check tags      Esc   Close",
@@ -75,6 +84,7 @@ priv fn handle(mut p: Page, sh: ui.Window, input: ui.Input) -> Option<marrow.Ges
                     .Char('z') if !p.failed => {
                         if mods.shift { edit(mut p, .Redo) } else { edit(mut p, .Undo) }
                     },
+                    .Enter if !p.failed && p.surface is .Saved(_) => { return .Some(.Escape) },
                     .Enter if !p.failed => { return .Some(.Submit) },
                     _ => (),
                 }
@@ -113,7 +123,7 @@ test "preedit leaves selection and history intact until one committed replacemen
     provide { ui.WindowHost } {
         let sh = ui.Window.headless(.Dark)
         defer sh.close()
-        let p = page("a lake", false)
+        let p = page("a lake", .Capture)
         p.selection = ui.doc.Selection { anchor: 2, caret: 6 }
         let pending = ui.Input.Preedit { text: "かな", cursor_start: 6, cursor_end: 6 }
         let clear = ui.Input.Preedit { text: "", cursor_start: 0, cursor_end: 0 }

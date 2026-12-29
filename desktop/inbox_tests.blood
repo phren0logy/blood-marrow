@@ -1,0 +1,50 @@
+namespace desktop
+
+@target(os: "linux")
+@tag("desktop")
+@timeout(ms: 120000)
+test "private Inbox crosses a page and edits only the selected saved draft" {
+    provide { std.sys.Host } { assert exercise_seat(.Inbox)? }
+}
+
+priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str) -> bool
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Random, std.sys.Stdio }
+    fails { std.sys.IoError, std.sys.Nonzero } {
+    let profile = "$dir/inbox"
+    let _ = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "init"]))?
+    for i in 1..8 {
+        let .Some(s) = marrow.open_session(profile, false) else { return false }
+        if !(s.sync("note $i", .Submit) is .Saved { .. }) { return false }
+    }
+    let .Some(stash) = marrow.open_session(profile, false) else { return false }
+    if stash.sync("later", .Escape) != .Hidden { return false }
+    let app = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "--inbox"]))?
+    defer std.sys.IoChild.abort(move app)
+    if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
+    let keys: Vec<str> = []
+    for _ in 0..6 { keys.push("-k"); keys.push("Down") }
+    keys.push("-k")
+    keys.push("Return")
+    keys.push("Δ")
+    keys.push("-M")
+    keys.push("ctrl")
+    keys.push("-k")
+    keys.push("Return")
+    keys.push("-m")
+    keys.push("ctrl")
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, move keys))?
+    if app.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+    let first = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "draft", "1"]))?
+    if first.stdout.trim() != r#"{"version":{"Inbox":{"id":1,"revision":1}},"note":{"text":"note 1Δ","tags":[],"flagged":false},"history":[{"text":"note 1","tags":[],"flagged":false}]}"# {
+        std.sys.Stdio.eprintln(first.stdout)
+        return false
+    }
+    let .Some(list) = marrow.inbox(profile) else { return false }
+    if list.len() != 7 { return false }
+    for i in 0..6 {
+        let id = 7 - i
+        if list.row(i) != .Some((id, "note $id")) { return false }
+    }
+    let .Some(restored) = marrow.open_session(profile, false) else { return false }
+    restored.text() == "later"
+}
