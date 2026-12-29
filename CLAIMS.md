@@ -1,5 +1,64 @@
 # Capture evidence
 
+## Linux desktop candidate · sampled
+
+Marrow `5c0a3b99c7efb2f3720589769ad998d83c6d7fd9` and Fibril
+`21a638096c6734ac19ae53819b29321905f5a3dc`, Blood 0.0.26. With one
+private Sway seat, intact activated input must attach the exact resolved
+ID immediately. Inactive or incomplete delivery must leave the saved
+draft untagged. R retries only tagging. Each case checks one original
+draft and keyboard return to Foot. The [five-second deadline](desktop/tagging_tests.blood)
+covers observation through the initial reply. The subsequent catalogue
+and API checks verify name and ID separately.
+
+On beefmarchy the first uncached serial run passed all five tests.
+The [seat harness](desktop/seat_tests.blood) built Marrow with `--dev`
+and used optimized Fibril CLI and picker builds. Clang 23.1.5 warned
+about loop vectorization. The idle control and eight focused controls
+passed, including intentional afé/Δ and intact café/Δ. Both stale
+selection cases passed. Of 100 unpaced replacements, 49 attached
+immediately, 48 cancelled while inactive and three lost the first
+key (16, 74, 95). All 51 cancellations retried successfully. The
+three partial deliveries remain inconclusive for complete input.
+All 48 [composition cases](desktop/ime_tests.blood) passed, including
+eight direct Down selections after cancellation. The fixture resent
+six undelivered preedits. The private log SHA-256 is
+`1e4bdfa15afa0bab1660ad7f6ecf158df3375acf7cd9d0b9fbb511d04c9ff040`.
+
+The coordinator reported an earlier Strix run on Marrow `c12880a`
+and Fibril `4b38960` with focused controls passing and 37 immediate
+attachments, 12 inactive cancellations and 51 partial deliveries.
+Those partial cases cancelled safely and retried correctly. This is
+historical evidence for a different pair.
+
+### Active query during last keyboard removal · observed once
+
+The [focused regression](desktop/tagging_tests.blood) used optimized
+Blood builds of the same four programs on beefmarchy, desktop test tree
+`b05de099977a513c090c5b526099c60376ace1fd`. Ctrl+K reached the picker
+and text input enabled and committed before removal. No scratchpad
+action occurred. Sway sent wl_keyboard.leave at serial 51, released
+the keyboard, then sent a new enter at 63 with no held keys. It
+forwarded the first two suffix presses before text input disabled,
+then the remaining presses including Down, Ctrl+Enter and Escape.
+Cancellation preserved an untagged binding at revision 4. R attached
+the resolved café/Δ ID at revision 5 with one unchanged Inbox draft
+and focus returned to Foot. These are Wayland events. Internal host
+events and removal without a leave remain unverified.
+
+SHA-256 values for this single run follow.
+
+| Artifact | Digest |
+| --- | --- |
+| Marrow editor | `f1ac31073565951040b86beb7e3d94d162b9d1f1f19a80d5152d8adf91a7483e` |
+| Marrow CLI | `ba699b9924fc9f87e3921db57d2354d5025b447e56f6ed62b08a035b06947d8d` |
+| Fibril picker | `4a77d48b8d27d7cdeac8a14396271cad7e3eb19c8d06ef456a75106187c2870a` |
+| Fibril CLI | `2b89dcc1f6acfd5945b3e68bc5193997f390f2a6605ec099d7ac3408030571d7` |
+| Private log | `70c073639f6fcdf2bbe6385852d6e7561685bb6f493496ba65288fd7f7e0d32a` |
+
+Keep rollout on hold. The separate Mac standalone search failure
+reported after preedit cancellation is outside this attachment trial.
+
 ## Local proposal readback and handoff · observed
 
 Linux x86-64, Blood 0.0.26, marrow tree

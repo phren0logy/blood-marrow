@@ -146,8 +146,15 @@ test "private replacement loss cancels before retry and binds the reviewed tag I
     provide { std.sys.Host } { assert exercise_seat(.Loss)? }
 }
 
+@target(os: "linux")
+@tag("desktop")
+@timeout(ms: 120000)
+test "active picker keyboard removal disarms suffix confirmation without window blur" {
+    provide { std.sys.Host } { assert exercise_seat(.ActiveDetach)? }
+}
+
 @derive(Copy, Eq, Show)
-priv enum Loss { None, DroppedC, ActiveEmpty, Suffix, Empty, Blur, BlurSuffix, Intact, IntentionalSuffix, Silent }
+priv enum Loss { None, DroppedC, ActiveEmpty, Suffix, Empty, Blur, BlurSuffix, ActiveSuffix, Intact, IntentionalSuffix, Silent }
 
 priv struct HotplugTrace {
     account: str = "",
@@ -408,7 +415,7 @@ priv fn hotplug_check(dir: str, display: str, ipc: str, binary: str, cli: str, i
         std.sys.Nonzero { output } => { std.sys.Stdio.eprintln("child error ${output.stderr} ${output.stdout}"); false },
     }
     if ok { return .Some(!trace.early) }
-    let activated = loss == .DroppedC || loss == .ActiveEmpty || loss == .IntentionalSuffix ||
+    let activated = loss == .ActiveSuffix || loss == .DroppedC || loss == .ActiveEmpty || loss == .IntentionalSuffix ||
         loss == .Intact || (loss == .None && i % 2 == 1)
     std.sys.Stdio.eprintln("hotplug $i case=${std.text.show(loss)} stage=${trace.stage} ctrlK=$activated initial=${std.json.encode(trace.initial)} retry=${std.json.encode(trace.retry)}")
     // Only Fibril's disposable diagnostic build writes confirmation rows.
@@ -468,6 +475,25 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
     if !expect_line(mut app, "\"id\":1}\n")? { return false }
     let protocol = "$dir/protocol.log"
     let setup = std.sys.Fs.stat(protocol)?.len
+    if loss == .ActiveSuffix {
+        trace.stage = "query focus before removal"
+        let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-M", "ctrl", "k", "-m", "ctrl"]))?
+        let until = std.sys.Clock.now() + 5000000000
+        loop {
+            let events = protocol_since(protocol, setup)?
+            let enabled = false
+            let ready = false
+            for line in std.text.lines(events) {
+                if !line.contains("zwp_text_input_v3") { continue }
+                if line.contains(".enable()") { enabled = true }
+                if line.contains(".disable()") { enabled = false; ready = false }
+                if enabled && line.contains(".commit()") { ready = true }
+            }
+            if ready && presses(events, true) == "+1 " { break }
+            if std.sys.Clock.now() >= until { return false }
+            std.sys.Clock.sleep(std.time.millis(1))
+        }
+    }
     if loss == .Blur || loss == .BlurSuffix {
         trace.stage = "suspend selected suffix"
         let before: Vec<str> = if loss == .Blur { ["-M", "ctrl", "k", "-m", "ctrl", "afé/Δ", "-k", "Down"] }
@@ -490,7 +516,7 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
         // The shortened query is a legal tag. Only the gesture distinguishes it.
         .DroppedC => ["-M", "ctrl", "k", "-m", "ctrl", "afé/Δ", "-k", "Down", "-k", "Return"],
         .ActiveEmpty => ["-M", "ctrl", "k", "-m", "ctrl", "-k", "Down", "-k", "Return"],
-        .Suffix | .BlurSuffix => ["afé/Δ", "-k", "Down", "-M", "ctrl", "-k", "Return", "-m", "ctrl"],
+        .Suffix | .BlurSuffix | .ActiveSuffix => ["afé/Δ", "-k", "Down", "-M", "ctrl", "-k", "Return", "-m", "ctrl"],
         .Empty => ["-k", "Down", "-M", "ctrl", "-k", "Return", "-m", "ctrl"],
         .Blur => ["-M", "ctrl", "-k", "Return", "-m", "ctrl"],
         .Silent => [],
@@ -513,7 +539,7 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
     let expected_keys = match loss {
         .DroppedC => "+1 2 3 4 5 6 7 8 ",
         .ActiveEmpty => "+1 2 3 ",
-        .Suffix | .BlurSuffix => "1 2 3 4 5 6 +7 ",
+        .Suffix | .BlurSuffix | .ActiveSuffix => "1 2 3 4 5 6 +7 ",
         .Empty => "1 +2 ",
         .Blur => "+1 ",
         .Silent => "",

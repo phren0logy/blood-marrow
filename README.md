@@ -266,6 +266,12 @@ before sending a fresh Escape. This recovery cannot count as focused
 delivery. Partial delivery never authorizes an extra Escape.
 Use `-k "private editor launches"` for the stale cases alone and
 `-k "private editor checks"` for the 100 unpaced replacements.
+Use `-k "active picker keyboard removal"` for the already active query
+without a prior window switch. This requires the text-input SDK below.
+By default the harness builds disposable development binaries. To check
+existing optimized builds, set `MARROW_RELEASE_DIR` to a trusted absolute
+directory containing `desktop.main` built as `probe` and `cli.main` built
+as `blood-marrow`. Record the revisions and hashes of all four programs.
 Use `BLOOD_JOBS=1` on a busy host. The replacement tests print the private
 Sway trace path and retain the raw trace on failure. Successful runs keep
 only the partial delivery summaries. Keep traces private.

@@ -103,7 +103,7 @@ test "picker burst keeps the draft untagged until explicit IME reselection" {
 }
 
 @derive(Copy)
-priv enum Trial { Cold, Picker, Replacements, Resident, Composition, PickerComposition, Inbox, Unavailable, Burst, Conflict, Loss }
+priv enum Trial { Cold, Picker, Replacements, Resident, Composition, PickerComposition, Inbox, Unavailable, Burst, Conflict, Loss, ActiveDetach }
 
 priv fn resident_trial(dir: str, display: str, ipc: str, binary: str, cli: str) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio }
@@ -151,20 +151,26 @@ priv fn exercise_seat(trial: Trial) -> bool
         let started = std.sys.Clock.now()
         // Keep timed replacement traces outside the runner's scratch root
         // so even an outer watchdog kill leaves the named path available.
-        let replacement = trial is .Replacements || trial is .Loss
+        let replacement = trial is .Replacements || trial is .Loss || trial is .ActiveDetach
         let temp = if replacement { std.r#test.TempDir.new_in("/tmp", "marrow-seat")? }
             else { std.r#test.TempDir.with_prefix("marrow-seat")? }
         defer std.r#test.TempDir.close_quiet(move temp)
         let dir = temp.path().clone()
         let binary = temp.join("probe")?
-        let build = std.sys.command("blood")
-        build.args = ["--db", temp.join("build-store")?, "build", "--dev", "desktop.main", "-o", binary.clone()]
-        build.timeout_ns = 90000000000
-        build.stderr = .Inherit
-        let _ = std.sys.Process.run(build)?
         let cli = temp.join("blood-marrow")?
-        build.args = ["--db", temp.join("build-store")?, "build", "--dev", "cli.main", "-o", cli.clone()]
-        let _ = std.sys.Process.run(build)?
+        if std.sys.Env.var("MARROW_RELEASE_DIR") is .Some(root) {
+            if !root.starts_with("/") { return false }
+            binary = std.path.join(root, "probe")
+            cli = std.path.join(root, "blood-marrow")
+        } else {
+            let build = std.sys.command("blood")
+            build.args = ["--db", temp.join("build-store")?, "build", "--dev", "desktop.main", "-o", binary.clone()]
+            build.timeout_ns = 90000000000
+            build.stderr = .Inherit
+            let _ = std.sys.Process.run(build)?
+            build.args = ["--db", temp.join("build-store")?, "build", "--dev", "cli.main", "-o", cli.clone()]
+            let _ = std.sys.Process.run(build)?
+        }
         let config = temp.join("config")?
         std.sys.write_text(config, "xwayland disable\nfocus_follows_mouse no\nfor_window [app_id=\"io.github.phren0logy.marrowlab\"] floating enable\n")?
         let composition = trial is .Burst || trial is .PickerComposition
@@ -182,6 +188,12 @@ priv fn exercise_seat(trial: Trial) -> bool
         let ipc = socket(dir, "sway-ipc.", ".sock")?
         if display.is_empty() || ipc.is_empty() { return false }
         if trial is .Resident { return resident_trial(dir, display, ipc, binary, cli)? }
+        if trial is .ActiveDetach {
+            if hotplug_check(dir, display, ipc, binary, cli, 25, .ActiveSuffix) != .Some(true) { return false }
+            keyboard_events(dir)
+            keep = false
+            return true
+        }
         if trial is .Loss {
             // No keys reach this picker. Exercise the recovery path on a
             // real seat independently from the recorded Strix classification.
