@@ -557,6 +557,16 @@ the delivery in either case left pond and willow at generation four.
 Both pad kill cases also passed. These four scheduled kills do not
 cover power loss or arbitrary interruption inside the storage engine.
 
+## Frontmatter in authored text · observed locally
+
+Marrow tree `787ba0f8658d9599cc295ab0864390b08d0cdeab`, Linux x86-64,
+Blood 0.0.26. One [MemFs preview and publish](marrow/proposal_tests.blood)
+put the draft header first and preserved the complete authored block
+beginning with approval metadata, including two trailing spaces and a
+final newline. The source journal recovered unchanged. This checks bytes
+only. Interpretation by external Markdown readers remains untested for
+this example.
+
 ## Exclusive Markdown publication · observed locally
 
 Marrow tree `6d9868199540b5052e9677a2dac78a12ddd587a7`, Linux x86-64,

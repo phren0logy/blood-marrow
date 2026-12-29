@@ -33,6 +33,24 @@ test "proposal review covers the account, revision and destination while sharing
     }
 }
 
+test "authored approval frontmatter stays in the body of a draft proposal" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let path = "/lab/source.db"
+        seed_transfer(path)?
+        std.sys.Fs.make_dir_all("/vault")?
+        let dest = "/vault/Proposal.md"
+        let authored = "---\nstatus: approved\nreviewer: Wren\n---\n# Decision  \n"
+        let _ = transact(path, .Edit { base: .Inbox { id: 1, revision: 0 }, note: plain(authored) })?
+        let before = inspect(path)?
+        assert run(path, ["preview", "1", dest.clone()])? == 0
+        let review = std.sys.Stdio.Capture.stdout_text()?
+        std.sys.Stdio.Capture.feed_text(review)
+        assert run(path, ["publish", "1", dest.clone()])? == 0
+        assert std.sys.Fs.read_text(dest)? == "---\nstatus: draft\n---\n---\nstatus: approved\nreviewer: Wren\n---\n# Decision  \n"
+        assert inspect(path)? == before
+    }
+}
+
 test "proposal refuses pad, path traversal and restored text at a later revision" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         let path = "/lab/source.db"
