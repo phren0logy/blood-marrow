@@ -5,6 +5,37 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Local library and writing · be51446
+
+Linux x86-64, Blood 0.0.26, invented profiles on stable private paths.
+The workflow passed 93 uncached headless tests, lint and the CLI build.
+Clang 23.1.5 warned about optimization at O2 and O3. A fresh checkout
+verified 13 frozen dependencies. The installed builds below are unchanged.
+
+**Proved within the model.** Filing must preserve content, history and
+submission receipts, and only a matching order and revision can move a row.
+The [ordering model](marrow/order_protocol_tests.blood) exhausted 112
+states and 7,056 edges with two submissions, one possible edit per ID,
+order inputs 2 through 4, both move directions, Archive, Trash, return
+and replay. Conformance checks the journal transitions, excluding SQLite,
+concurrent processes and larger histories.
+
+**Observed.** [Filing and return](marrow/library_tests.blood) covered a
+backup round trip with an active pad and unfinished capture. A [real
+transfer](cli/transfer_tests.blood) refused redelivery while filed and
+kept the local edit through return. [Backup tests](marrow/backup_tests.blood)
+reopened six commands on disk under a new identity and refused damaged
+or impossible journals in memory. The 64 MiB limit is a policy bound.
+No maximum backup, interrupted restore or physical power cut was exercised.
+
+[Search](marrow/search_tests.blood) checked ten filter combinations.
+[Quick Open](marrow/quick_open_tests.blood) and [Markdown](marrow/markdown_tests.blood)
+checked selected output and refusals without a browser. [Passage edits](marrow/passage_tests.blood)
+checked both directions, changed approvals, stale retries, history and the
+encoded note limit. One uncached [private Sway Inbox test](desktop/inbox_tests.blood)
+passed during integration. Sway lacked its background helper. These CLI
+features have no new graphical controls. Keyboard loss remains open.
+
 ## Stock test installations · observed on 2026-12-29
 
 The desktop and its private Marrow CLI must agree on the journal. A
