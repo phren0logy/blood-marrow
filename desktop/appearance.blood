@@ -70,7 +70,36 @@ priv fn palette(text: str, mode: Layout) -> Option<Look> {
         seen = seen | slot
     }
     if seen != 15 || look.bg == look.ink { return .None }
-    .Some(move look)
+    readable_palette(move look)
+}
+
+// Check the same text colors against the page, detail panel and selected
+// row. A palette must work before and after a layout switch.
+priv fn readable_palette(move look: Look) -> Option<Look> {
+    for candidate in [look.ink, ui.Color.from_rgb(0, 1.0), ui.Color.from_rgb(0xffffff, 1.0)] {
+        look.ink = candidate
+        let panel = ui.Color.mix_srgb(look.bg, look.ink, 0.045)
+        let hint = hint_style(look).color ?? look.ink
+        if !readable(look.ink, look.bg) || !readable(look.ink, panel)
+            || !readable(hint, look.bg) || !readable(hint, panel) { continue }
+        // Keep usable accents. Nudge weaker ones toward the text color.
+        for t in [0.0f32, 0.25, 0.5, 0.75, 1.0] {
+            let accent = ui.Color.mix_srgb(look.accent, look.ink, t)
+            if !readable(accent, look.bg) || !readable(accent, panel) { continue }
+            for row in [look.selection, ui.Color.mix_srgb(look.bg, look.ink, 0.12), panel] {
+                if row != look.bg && readable(look.ink, row) && readable(hint, row) && readable(accent, row) {
+                    look.accent = accent
+                    look.selection = row
+                    return .Some(move look)
+                }
+            }
+        }
+    }
+    .None
+}
+
+priv fn readable(fg: ui.Color, bg: ui.Color) -> bool {
+    color.contrast_ratio(color.Rgb.new(fg.r, fg.g, fg.b), color.Rgb.new(bg.r, bg.g, bg.b)) >= 4.5
 }
 
 priv fn layouts(path: str) -> Option<Layouts> needs { std.sys.Fs } {

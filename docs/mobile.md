@@ -1,14 +1,16 @@
 # Mobile capture trial
 
-This page is for developers building a phone app around Marrow, a local
-scratchpad. **There is no app to install.** To try Marrow itself, use the
+This page is for developers testing Marrow, a local scratchpad, in an
+isolated iPhone simulator. **There is no public app to install.** To try Marrow itself, use the
 [command line program](../README.md#try-a-disposable-profile).
 
 The [Blood surface](../mobile/lib.blood) implements Quick Capture with
 Relay, Sonar and Press, 48-point layout controls, Keep for later, Send
 to Inbox and a separate retry after an unresolved save. A presentation
 retains one Marrow session. The [host interface](../mobile/host.blood)
-exports a library. There is no installable phone app in this checkpoint.
+exports a library. The [simulator entry](../platform/iosapp/app.blood)
+creates one window and loads the controller supplied by Blood. A separate
+[workspace](../platform/workspace.blood) keeps UIKit out of desktop builds.
 
 Build in a disposable checkout with Blood 0.0.26. On Linux use a shared
 library because the UI package supplies desktop linker flags.
@@ -61,5 +63,33 @@ replaces only the current line on commit and appends a newline on Return.
 Completed lines are read-only in this view. The stock controller rejects
 multiline paste. A host with a multiline editor can use the full
 `marrow_input` interface above. The [touch and host tests](../mobile/surface_tests.blood)
-run headlessly. App startup, signing, device input and filesystem
-behavior still need platform verification.
+run headlessly. Below 270 points of available height the header collapses.
+On wide screens the layout switch moves beside Keep and Send. Below 170
+points the earlier lines are hidden until more room becomes available.
+
+## Simulator app
+
+Use an Apple Silicon Mac, Xcode and a fresh private build directory.
+Build the mobile archive above. In `platform/`, with the same simulator
+SDK and a private absolute output directory, build the entry separately.
+
+```sh
+blood build iosapp --target ios-sim-arm64 --emit staticlib --rt-prefix marrowapp --emit-header "$out/App.h" -o "$out/libApp.a"
+```
+
+The runtime prefix keeps the two archives' internal symbols separate.
+Compile the pinned UI package's unmodified `ios/BloodViewController.m`
+and `mac/metal_mac.m` with ARC and the generated header. Use the simulator
+SDK and arm64 iOS 17.4 simulator target throughout. Link both objects,
+force-load both archives and select `_marrow_ios_main` as the entry.
+Link Foundation, UIKit, Metal, QuartzCore, CoreVideo, IOSurface, CoreText,
+CoreGraphics, ImageIO and UniformTypeIdentifiers. Place the executable
+in `MarrowLab.app/MarrowLab`. Copy the [scene manifest](../platform/iosapp/Info.plist)
+to the bundle, set its supported platforms to `["iPhoneSimulator"]`,
+then ad hoc sign the bundle.
+
+Use a fresh private simulator set and an explicit disposable device ID.
+After installation in that simulator, launch with
+`SIMCTL_CHILD_MARROW_ISOLATED=1 xcrun simctl --set "$set" launch "$id" lab.marrow.capture`.
+Opening the icon without the flag exits before UIKit starts. Keep all
+profiles disposable. Device signing and physical keyboard input remain open.

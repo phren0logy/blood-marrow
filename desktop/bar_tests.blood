@@ -1,0 +1,117 @@
+namespace desktop
+
+@target(os: "linux")
+@tag("desktop")
+@timeout(ms: 60000)
+test "private Waybar clicks open capture and Inbox and reflect a live theme swap" {
+    provide { std.sys.Host } { assert exercise_seat(.Tray)? }
+}
+
+// Count exact RGB pixels in a compositor crop, ignoring text and borders.
+priv fn painted(dir: str, display: str, area: str, red: u8, green: u8, blue: u8) -> bool
+    needs { std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+    for attempt in 0..40 {
+        let image = std.sys.run_bytes(isolated("/usr/bin/grim", dir, display, ["-t", "ppm", "-g", area.clone(), "-"]), 100000)?
+        if image.status != .Code(0) || image.truncated {
+            std.sys.Stdio.eprintln(std.text.from_utf8(image.stderr) ?? "grim failed")
+            return false
+        }
+        let p = image.stdout
+        if attempt == 39 && p.len() >= 3 { std.sys.Stdio.eprintln("crop ends ${p[p.len()-3]} ${p[p.len()-2]} ${p[p.len()-1]}") }
+        let hits = 0u64
+        for i in 0..(p.len()/3) {
+            let j = p.len() - 3*(i+1)
+            if p[j] == red && p[j+1] == green && p[j+2] == blue { hits += 1 }
+        }
+        if hits >= 100 { return true }
+        std.sys.Clock.sleep(std.time.millis(100))
+    }
+    false
+}
+
+priv fn tray_trial(dir: str, display: str, ipc: str, cli: str) -> bool
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Unix, std.sys.Net }
+    fails { std.sys.IoError, std.sys.Nonzero } {
+    let root = std.sys.Env.var("MARROW_BUNDLE") ?? { return false }
+    let profile = "$dir/profile"
+    let _ = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "init"]))?
+    // Press uses the unmodified paper color in the center of the editor.
+    std.sys.write_text("$profile/layouts.json", std.json.encode(Layouts { capture: .Press }))?
+    let theme = "$dir/.config/omarchy/current/theme"
+    std.sys.Fs.make_dir_all(theme)?
+    let colors = "background = \"#001122\"\nforeground = \"#ffffff\"\naccent = \"#efefef\"\nselection = \"#243446\"\n"
+    std.sys.write_text("$theme/colors.toml", colors)?
+    let config = r#"{"height":32,"modules-left":["custom/marrow"],"custom/marrow":{"return-type":"json","interval":1,"exec":"ROOT/badge --profile PROFILE","on-click":"ROOT/launch --profile PROFILE --editor ROOT/editor >/dev/null 2>&1 &","on-click-right":"ROOT/editor --profile PROFILE --inbox >/dev/null 2>&1 &"}}"#
+    std.sys.write_text("$dir/bar.json", config.replace("ROOT", root).replace("PROFILE", profile))?
+    std.sys.write_text("$dir/bar.css", "#custom-marrow {padding:0 40px;} #custom-marrow.idle {background:#00ff00;} #custom-marrow.active {background:#ff0000;}")?
+    let options = std.sys.SpawnOptions.piped()
+    options.stdout = .Inherit
+    options.stderr = .Inherit
+    // No activation directories. The fixture must not start portals or file managers.
+    std.sys.write_text("$dir/bus.conf", r#"<busconfig><type>session</type><listen>unix:path=DIR/private-bus</listen><policy context="default"><allow user="*"/><allow send_destination="*"/><allow receive_sender="*"/><allow own="*"/></policy></busconfig>"#.replace("DIR", dir))?
+    let bus = launch_child(isolated("/usr/bin/dbus-daemon", dir, display, ["--config-file=$dir/bus.conf", "--nofork"]))?
+    defer std.sys.IoChild.abort(move bus)
+    if socket(dir, "private-bus", "")? != "private-bus" { return false }
+    let cmd = isolated(std.sys.Env.var("MARROW_WAYBAR") ?? "/usr/bin/waybar", dir, display, ["-c", "$dir/bar.json", "-s", "$dir/bar.css"])
+    let env = cmd.env ?? { return false }
+    env.push("DBUS_SESSION_BUS_ADDRESS=unix:path=$dir/private-bus")
+    env.push("NO_AT_BRIDGE=1")
+    env.push("GIO_USE_VFS=local")
+    cmd.env = .Some(move env)
+    let bar = std.sys.spawn_io(cmd, options)?
+    defer std.sys.IoChild.abort(move bar)
+    let phase = "idle"
+    defer { if !phase.is_empty() { std.sys.Stdio.eprintln("Waybar trial failed at $phase") } }
+    let crop = "1,1 20x20"
+    if !painted(dir, display, crop, 0, 255, 0)? { return false }
+    let fd = std.sys.Unix.connect("$dir/$display")?
+    defer std.sys.Net.close_quiet(move fd)
+    if ime_wait(fd, .Pointer)? == 0 { return false }
+    std.sys.Clock.sleep(std.time.millis(250))
+    let motion = std.bytes.Bytes.new()
+    for value in [1u32, 16, 16, 1280, 720] { motion.push_u32_le(value) }
+    request(fd, 6, 1, motion)?
+    request(fd, 6, 4, std.bytes.Bytes.new())?
+    std.sys.Clock.sleep(std.time.millis(100))
+    for button in [272u32, 273] {
+        phase = "pointer button $button"
+        for state in [1u32, 0] {
+            let press = std.bytes.Bytes.new()
+            for value in [button*10-state, button, state] { press.push_u32_le(value) }
+            request(fd, 6, 2, press)?
+            request(fd, 6, 4, std.bytes.Bytes.new())?
+        }
+        if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? {
+            for file in std.sys.Fs.list(profile)? { std.sys.Stdio.eprintln(file.name) }
+            return false
+        }
+        if button == 272 {
+            phase = "initial theme"
+            if !painted(dir, display, "570,320 100x100", 0, 17, 34)? { return false }
+            let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["pond Δ"]))?
+            phase = "pending badge"
+            if !painted(dir, display, crop, 255, 0, 0)? {
+                let badge = std.sys.Process.run(isolated("$root/badge", dir, display, ["--profile", profile.clone()]))?
+                std.sys.Stdio.eprintln(badge.stdout)
+                return false
+            }
+            std.sys.write_text("$theme/colors.toml", colors.replace("#001122", "#330011"))?
+            phase = "theme swap"
+            if !painted(dir, display, "570,320 100x100", 51, 0, 17)? { return false }
+            let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-M", "ctrl", "-k", "Return", "-m", "ctrl"]))?
+            phase = "submitted badge"
+            if !painted(dir, display, crop, 0, 255, 0)? { return false }
+        } else {
+            let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Return", "!", "-M", "ctrl", "-k", "Return", "-m", "ctrl"]))?
+        }
+    }
+    phase = "readback"
+    for _ in 0..50 {
+        if marrow.inbox(profile) is .Some(list) && list.len() == 1 && list.row(0) == .Some((1, "pond Δ!")) {
+            phase = ""
+            return true
+        }
+        std.sys.Clock.sleep(std.time.millis(50))
+    }
+    false
+}

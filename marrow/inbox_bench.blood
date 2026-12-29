@@ -1,0 +1,59 @@
+namespace marrow
+
+// Build once before b.step(). Each capture contributes an edit and submit.
+// A final unfinished line must light the tray without adding an Inbox row.
+priv fn bench_profile_rows() needs { std.sys.Fs } {
+    let rows: Vec<str> = []
+    for i in 0..1000 {
+        let place = if i % 10 == 0 { "café Δ" } else { "lagoon" }
+        let note = plain("Field log $i\nMeet at the $place before sunset. Bring the blue notebook.")
+        rows.push(std.json.encode(Command.Edit { base: .Capture(2*i), note: note.clone() }))
+        let displayed = Buffer { version: .Capture(2*i+1), note }
+        rows.push(std.json.encode(Command.Submit { request: i+1, displayed }))
+    }
+    rows.push(std.json.encode(Command.Edit { base: .Capture(2000), note: plain("Next trip") }))
+    initialize_rows("/bench/marrow-lab.db", "00000000000000000000000000000001", rows) ?? { assert false }
+}
+
+// Includes database open, decoding, replay and materializing the browser rows.
+pub fn bench_inbox_load_1000(mut b: std.perf.Bencher) -> u64 {
+    provide { std.sys.MemFs } {
+        bench_profile_rows()
+        let count: u64 = 0
+        while b.step() {
+            let .Some(list) = inbox("/bench") else { assert false; return 0 }
+            assert list.len() == 1000
+            count += list.len()
+        }
+        count
+    }
+}
+
+// Only the loaded search scan. CLI startup, replay and JSON output are excluded.
+pub fn bench_inbox_search_1000(mut b: std.perf.Bencher) -> u64 {
+    provide { std.sys.MemFs } {
+        bench_profile_rows()
+        let owner = inspect("/bench/marrow-lab.db") ?? { assert false; return 0 }
+        let count: u64 = 0
+        while b.step() {
+            let hits = search(owner, "café Δ", "", false)
+            assert hits.len() == 100 && hits[0].id == 991 && hits[99].id == 1
+            count += hits.len()
+        }
+        count
+    }
+}
+
+// One fresh read per poll. Excludes spawning the badge and rendering the bar.
+pub fn bench_tray_refresh_1000(mut b: std.perf.Bencher) -> u64 {
+    provide { std.sys.MemFs } {
+        bench_profile_rows()
+        let count: u64 = 0
+        while b.step() {
+            let .Some((size, unfinished)) = tray_state("/bench") else { assert false; return 0 }
+            assert size == 1000 && unfinished
+            count += size
+        }
+        count
+    }
+}

@@ -1,0 +1,143 @@
+namespace marrow
+
+// Start after staging one reviewed edit in a trusted folder. A writer
+// can replace the proposal just before exchange or between attempts.
+// A stopped exchange must retain both versions. Retrying the identical
+// review must never overwrite different bytes or discard a sibling.
+@derive(Eq, Hash)
+priv struct ExchangeState {
+    ready: bool = true,
+    destination: str = DRAFT,
+    siblings: Vec<str> = [EDITED],
+    code: Option<u8> = .None,
+}
+
+@derive(Copy, Eq, Show)
+priv enum ExchangeCut { Before, After, Restored, Uninterrupted }
+
+@derive(Copy, Eq, Show)
+priv enum ExchangeEvent { Attempt { outside: bool, cut: ExchangeCut }, Save, Retry }
+
+@derive(Copy)
+priv struct ExchangeModel {}
+
+impl verify.Named<ExchangeEvent> for ExchangeModel {
+    fn action_name(_m: ExchangeModel, event: ExchangeEvent) -> str { std.text.show(event) }
+}
+
+impl verify.Model<ExchangeState, ExchangeEvent> for ExchangeModel {
+    fn init(_m: ExchangeModel, mut out: Vec<ExchangeState>) { out.push(ExchangeState {}) }
+
+    fn actions(_m: ExchangeModel, s: ExchangeState, mut out: Vec<ExchangeEvent>) {
+        if s.ready {
+            for outside in [false, true] {
+                for cut in [ExchangeCut.Before, .After, .Uninterrupted] { out.push(.Attempt { outside, cut }) }
+            }
+            out.push(.Attempt { outside: true, cut: .Restored })
+        } else {
+            out.push(.Save)
+            out.push(.Retry)
+        }
+    }
+
+    fn step(_m: ExchangeModel, s: ExchangeState, event: ExchangeEvent) -> Option<ExchangeState> {
+        let next = s.clone()
+        next.ready = false
+        match event {
+            .Attempt { outside, cut } => {
+                if outside { next.destination = "outside first" }
+                if cut == .Before || cut == .Restored { next.code = .Some(4) }
+                else if cut == .After {
+                    next.siblings = [next.destination.clone()]
+                    next.destination = EDITED
+                    next.code = .Some(4)
+                } else if outside {
+                    next.siblings = []
+                    next.code = .Some(3)
+                } else {
+                    next.destination = EDITED
+                    next.siblings = [DRAFT]
+                    next.code = .Some(0)
+                }
+            },
+            .Save => { next.destination = "outside second"; next.code = .None },
+            .Retry => {
+                if s.destination == DRAFT {
+                    next.siblings.push(DRAFT.clone())
+                    next.siblings.sort()
+                    next.destination = EDITED
+                }
+                next.code = .Some(if next.destination == EDITED { 0 } else { 3 })
+            },
+        }
+        .Some(move next)
+    }
+}
+
+priv fn replay_exchange(s: ExchangeState, event: ExchangeEvent) -> ExchangeState
+    needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let dest = "/vault/Pond.md"
+    std.sys.Fs.make_dir_all("/vault")?
+    std.sys.write_text(dest, s.destination)?
+    for i in 0..s.siblings.len() { std.sys.write_text("/vault/previous-$i", s.siblings[i])? }
+    let code: Option<u8> = match event {
+        .Attempt { outside, cut } => {
+            std.sys.Fs.make_dir_all("/race")?
+            if outside {
+                std.sys.write_text("/race/new", "outside first")?
+                std.sys.Fs.rename("/race/new", dest)?
+            }
+            let stop = match cut {
+                .Before => 0u64,
+                .After => 1,
+                .Restored => {
+                    // One exchange, one bounded read, then one rollback.
+                    // Measure the read on this toolchain before injection.
+                    let bytes = provide { RaceFs } { read_markdown(dest) }
+                    assert bytes == .Some("outside first")
+                    let calls = std.num.parse_u64(std.sys.Fs.read_text("/race/count")?)?
+                    std.sys.write_text("/race/count", "0")?
+                    calls + 2
+                },
+                .Uninterrupted => std.u64.MAX,
+            }
+            std.sys.write_text("/race/cut", "$stop")?
+            let swap = StagedEdit { destination: dest.clone(), temp: "/vault/previous-0", source: DRAFT, markdown: EDITED }
+            provide { RaceFs } { (try exchange_reviewed(swap)).ok() }
+        },
+        .Save => { std.sys.write_text(dest, "outside second")?; .None },
+        .Retry => .Some(replace_reviewed(dest, DRAFT, EDITED)?),
+    }
+    let siblings: Vec<str> = []
+    for entry in std.sys.Fs.list("/vault")? {
+        if entry.name != "Pond.md" { siblings.push(std.sys.Fs.read_text("/vault/${entry.name}")?) }
+    }
+    siblings.sort()
+    ExchangeState { ready: false, destination: std.sys.Fs.read_text(dest)?, siblings, code }
+}
+
+priv struct ExchangeTrial { state: ExchangeState = ExchangeState {} }
+
+impl verify.Sut<ExchangeState, ExchangeEvent> for ExchangeTrial {
+    fn reset(mut t: ExchangeTrial) { t = ExchangeTrial {} }
+
+    fn apply(mut t: ExchangeTrial, event: ExchangeEvent) fails { verify.Refused } {
+        provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+            t.state = replay_exchange(t.state, event) ?? { fail verify.Refused {} }
+        }
+    }
+
+    fn observe(t: ExchangeTrial) -> ExchangeState { t.state.clone() }
+}
+
+test "exhaust proposal exchange cuts outside replacement and identical retry" {
+    let spec = verify.spec<ExchangeModel, ExchangeState, ExchangeEvent>(ExchangeModel {})
+    let found = spec.try_explore(verify.ExploreOptions {})
+    found.verdict.assert_proved()
+    assert found.space.is_exhausted()
+    let trial = ExchangeTrial {}
+    spec.try_conform(found.space, mut trial, verify.ConformOptions {}).assert_proved()
+    // Seven attempts at the root, then save and retry from 19 outcomes.
+    assert found.space.states_len() == 20
+    assert found.space.generated_edges() == 45
+}

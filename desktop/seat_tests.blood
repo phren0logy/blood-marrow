@@ -103,7 +103,7 @@ test "picker burst keeps the draft untagged until explicit IME reselection" {
 }
 
 @derive(Copy)
-priv enum Trial { Cold, Picker, Replacements, Resident, Launcher, Composition, PickerComposition, Inbox, Unavailable, Burst, Conflict, Loss, ActiveDetach, Resume, Delayed }
+priv enum Trial { Cold, Picker, Replacements, Resident, Launcher, Tray, Composition, PickerComposition, Inbox, Unavailable, Burst, Conflict, Loss, ActiveDetach, Resume, Delayed }
 
 @target(os: "linux")
 @tag("desktop")
@@ -198,7 +198,12 @@ priv fn exercise_seat(trial: Trial) -> bool
         if trace { std.sys.Stdio.eprintln("private seat trace during run $dir/protocol.log") }
         let binary = temp.join("probe")?
         let cli = temp.join("blood-marrow")?
-        if std.sys.Env.var("MARROW_RELEASE_DIR") is .Some(root) {
+        if trial is .Tray {
+            let root = std.sys.Env.var("MARROW_BUNDLE") ?? { return false }
+            if !root.starts_with("/") { return false }
+            binary = "$root/editor"
+            cli = "$root/blood-marrow"
+        } else if std.sys.Env.var("MARROW_RELEASE_DIR") is .Some(root) {
             if !root.starts_with("/") { return false }
             binary = std.path.join(root, "probe")
             cli = std.path.join(root, "blood-marrow")
@@ -219,10 +224,12 @@ priv fn exercise_seat(trial: Trial) -> bool
             let _ = std.sys.Process.run(build)?
         }
         let settings = "xwayland disable\nfocus_follows_mouse no\nfor_window [app_id=\"io.github.phren0logy.marrowlab\"] floating enable\n"
-        if trial is .Launcher {
+        if trial is .Launcher || trial is .Tray {
             for c in "$dir$binary".chars() {
                 if c > 127 || !(std.text.is_ascii_alpha(c.to_u8()) || (c >= 48 && c <= 57) || c == 47 || c == 45 || c == 46 || c == 95) { return false }
             }
+        }
+        if trial is .Launcher {
             let build = std.sys.command("blood")
             build.args = ["--db", temp.join("build-store")?, "build", "--dev", "desktop.launcher.main", "-o", temp.join("launch")?]
             build.stderr = .Inherit
@@ -293,6 +300,7 @@ priv fn exercise_seat(trial: Trial) -> bool
             return true
         }
         if trial is .Launcher { return shortcut_trial(dir, display, ipc, cli)? }
+        if trial is .Tray { return tray_trial(dir, display, ipc, cli)? }
         if trial is .Resume || trial is .Delayed {
             let mode: PickerTrace = if trial is .Resume { .Resume } else { .Delayed }
             let ok = test_picker(dir, display, ipc, binary, cli, mode)?

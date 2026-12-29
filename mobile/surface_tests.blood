@@ -4,12 +4,24 @@ priv fn wire(kind: u32, x: f32, y: f32, ns: u64) -> ui.engine.HostEvent {
     ui.engine.HostEvent { kind, a: (x*16.0).to_i32(), b: (y*16.0).to_i32(), t_ns: ns, mods: 0 }
 }
 
-priv fn tap(mut c: Capture, id: ui.Id, ns: u64) needs { std.sys.Fs, std.sys.Random, ui.WindowHost } {
+priv fn tap(mut c: Capture, id: ui.Id, ns: u64, width: f32 = 360.0, height: f32 = 420.0) needs { std.sys.Fs, std.sys.Random, ui.WindowHost } {
     c.frame(0)
     let r = c.surface.window.rect_of(id) ?? { assert false; return }
-    assert r.w >= 44.0 && r.h >= 44.0 && r.bottom() <= 420.0 && r.right() <= 360.0
+    assert r.w >= 44.0 && r.h >= 44.0 && r.x >= 0.0 && r.y >= 0.0 && r.bottom() <= height && r.right() <= width
     let x = r.x + r.w * 0.5
     let y = r.y + r.h * 0.5
+    if id != ui.key("capture").child("line") {
+        // The renderer treats tall runs as wrapped unless cap trim is set.
+        let found = false
+        for run in c.surface.shell.core.fb.runs {
+            let rect = std.simd.f32x4.to_array(run.rect)
+            if !r.contains(rect[0], rect[1]) { continue }
+            assert (run.align & 3u8) == 1u8
+            assert (run.align & ui.engine.RUN_TRIM_CAP) != 0
+            found = true
+        }
+        assert found
+    }
     c.route(wire(ui.engine.EV_DOWN, x, y, ns))
     c.frame(0)
     c.route(wire(ui.engine.EV_UP, x, y, ns+1))
@@ -130,5 +142,65 @@ test "stock iOS controller line snapshots preserve completed rows and never save
         assert list.len() == 1 && list.open(0) is .Some(saved) && saved.text() == "café  \nΔ"
         tap(mut c, root.child("resume"), 60)
         assert !c.done() && c.text().is_empty() && list.len() == 1
+    }
+}
+
+test "landscape keyboard preserves the stock field through rotation and composition" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test, ui.WindowHost } {
+        for arg in ["--profile", "/lab", "init"] { std.sys.Env.Test.push_arg(arg) }
+        assert marrow.run_cli() == 0
+        let .Some(s) = marrow.open_session("/lab", false) else { assert false; return }
+        let c = Capture.new(move s, .Sonar)
+        c.model.line_profile = .Some("/lab")
+        let root = ui.key("capture")
+        let line = root.child("line")
+        let actions = root.child("actions")
+        let send = actions.child("send")
+        c.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 10))
+        tap(mut c, line, 20)
+        line_event(mut c, wire(ui.engine.EV_COMMIT, 0.0, 0.0, 25), std.bytes.of_str("café"))
+        let enter = ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods: 0, a: ui.engine.HOST_KEY_ENTER, b: 0, t_ns: 26 }
+        line_event(mut c, enter, [])
+        c.route(wire(ui.engine.EV_RESIZE, 740.0, 145.0, 30))
+        c.frame(0)
+        assert line_focus(c) && c.text() == "café\n"
+        let field = c.surface.window.rect_of(line) ?? { fail NotFound {} }
+        let mode = c.surface.window.rect_of(actions.child("layout")) ?? { fail NotFound {} }
+        let keep = c.surface.window.rect_of(actions.child("keep")) ?? { fail NotFound {} }
+        let submit = c.surface.window.rect_of(send) ?? { fail NotFound {} }
+        for r in [field, mode, keep, submit] {
+            assert r.x >= 0.0 && r.y >= 0.0 && r.right() <= 740.0 && r.bottom() <= 145.0
+            assert r.w >= 44.0 && r.h >= 44.0
+        }
+        assert field.bottom() <= mode.y && mode.right() <= keep.x && keep.right() <= submit.x
+        line_event(mut c, wire(ui.engine.EV_PREEDIT, 0.0, 0.0, 40), std.bytes.of_str("かな"))
+        c.frame(0)
+        assert c.surface.window.rect_of(send).is_none()
+        c.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 50))
+        c.frame(0)
+        assert line_focus(c) && c.model.composing && c.surface.window.rect_of(send).is_none()
+        assert c.surface.window.rect_of(root.child("page")).is_some()
+        assert marrow.tray_state("/lab") == .Some((0, true))
+        line_event(mut c, wire(ui.engine.EV_COMMIT, 0.0, 0.0, 60), std.bytes.of_str("仮名"))
+        c.route(wire(ui.engine.EV_RESIZE, 740.0, 145.0, 70))
+        c.frame(0)
+        assert line_focus(c) && c.text() == "café\n仮名"
+        // Rotating in the middle of a press must cancel the old target.
+        c.route(wire(ui.engine.EV_DOWN, submit.x + 8.0, submit.y + 8.0, 71))
+        c.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 72))
+        c.frame(0)
+        let portrait = c.surface.window.rect_of(send) ?? { fail NotFound {} }
+        c.route(wire(ui.engine.EV_UP, portrait.x + 8.0, portrait.y + 8.0, 73))
+        c.frame(0)
+        assert !c.done() && marrow.tray_state("/lab") == .Some((0, true))
+        c.route(wire(ui.engine.EV_RESIZE, 740.0, 145.0, 74))
+        tap(mut c, actions.child("layout"), 75, 740.0, 145.0)
+        assert c.layout() == .Press && c.text() == "café\n仮名"
+        tap(mut c, send, 80, 740.0, 145.0)
+        assert c.done() && marrow.tray_state("/lab") == .Some((1, false))
+        let list = marrow.inbox("/lab") ?? { fail NotFound {} }
+        assert list.open(0) is .Some(saved) && saved.text() == "café\n仮名"
+        tap(mut c, root.child("resume"), 90, 740.0, 145.0)
+        assert !c.done() && c.text().is_empty()
     }
 }

@@ -93,6 +93,12 @@ without hostile parent replacement and a single naming owner.
   in place of exchange, skipped the displaced-file check and followed
   symlinks.
 
+The [exchange model](../marrow/exchange_protocol_tests.blood) starts
+with one staged edit. It checks the real replacement code against 20
+states and 45 transitions on an in-memory filesystem, including a stop
+after rollback. It compares the destination, all retained file contents
+and the result of retrying the same review.
+
 Open gaps:
 
 * Close other editors first. An open handle can still write to the retained
@@ -106,5 +112,5 @@ Open gaps:
 * A stopped process can leave hidden staging siblings holding complete or
   partial text. Marrow does not clean them up. Review them before sharing.
 * No power-loss, macOS, network filesystem, Obsidian or Fibril check
-  ran for edits. There is no `verify` model of the exchange protocol.
+  ran for edits. The model does not cover file identity or durability.
 * Reviews are limited to 1 MiB of JSON, which includes both full texts.

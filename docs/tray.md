@@ -27,6 +27,15 @@ is owned by the test user and has mode 0700. Use the same absolute
 directory throughout. The isolation flag alone cannot isolate a desktop.
 
 From the workspace root, build with the renderer available for the editor.
+For a single build of the command line program, editor, launcher and
+badge, run `blood run workflow.main -- desktop /private` in the lab.
+The final line gives the fresh directory containing all four binaries.
+Use that directory in place of `/private/marrow-lab` below and start
+with the profile initialization step. The command uses optimization
+level 1 and leaves installed programs and settings alone. It does not
+bundle shared libraries.
+
+To build the components individually instead, use these commands.
 
 ```sh
 blood build desktop.tray.main -o /private/marrow-lab/badge
@@ -46,8 +55,8 @@ literal paths in command entries. The bar executes them through a shell.
   "type": "command",
   "interval": 5,
   "exec": "MARROW_ISOLATED=1 /private/marrow-lab/badge --profile /private/marrow-lab/profile",
-  "onClick": "MARROW_ISOLATED=1 /private/marrow-lab/launch --profile /private/marrow-lab/profile --editor /private/marrow-lab/editor",
-  "onRightClick": "MARROW_ISOLATED=1 /private/marrow-lab/editor --profile /private/marrow-lab/profile --inbox"
+  "onClick": "MARROW_ISOLATED=1 /private/marrow-lab/launch --profile /private/marrow-lab/profile --editor /private/marrow-lab/editor >/dev/null 2>&1 &",
+  "onRightClick": "MARROW_ISOLATED=1 /private/marrow-lab/editor --profile /private/marrow-lab/profile --inbox >/dev/null 2>&1 &"
 }
 ```
 
@@ -57,6 +66,17 @@ For a disposable Waybar session, use the same command strings under
 Place `custom/marrow-lab` in `modules-right`. The command provides a bar
 widget. It does not register a D-Bus StatusNotifierItem.
 
-Each refresh reads the local journal. The five-second interval is an
-example. No live bar, visual refresh latency or large-profile cost has
-been verified.
+Keep the background operator and output redirection on both clicks.
+In a private Waybar 0.15.0 session the foreground launcher left the badge
+showing idle even after the journal contained unfinished text. With the
+commands above the widget refreshed while the editor stayed open. The
+badge command itself must run in the foreground so the bar can read it.
+
+The [Waybar test](../desktop/bar_tests.blood) uses Sway, a private D-Bus
+session, wtype, grim and one-second polling. Set `MARROW_BUNDLE` to
+the directory printed by the desktop build. Use absolute paths without
+spaces or shell metacharacters. If needed, set `MARROW_WAYBAR` to the
+private Waybar executable. Run `blood test desktop/bar_tests.blood --tag desktop`
+in the isolated Linux test environment. The five-second interval above
+is an example. The Omarchy shell itself and refresh latency on a large
+on-disk profile remain unverified.

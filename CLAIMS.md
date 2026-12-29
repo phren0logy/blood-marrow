@@ -5,6 +5,74 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Private bar and live palette · observed
+
+On Linux x86-64, Blood 0.0.26, base `12437a8`, [appearance](desktop/appearance.blood)
+blob `c49c32a`, the desktop workflow staged four O1 binaries in a new
+private directory. A failed editor build in an earlier attempt removed
+its incomplete directory. The successful build used private mounts for
+wgpu and Mesa. The [Waybar trial](desktop/bar_tests.blood) ran on a
+1280 × 720 headless Sway output with a private session bus and invented
+Omarchy colors. Foreground click commands left stale green pixels even
+when the badge reported active. With redirected background clicks, the
+test observed idle, unfinished and idle colors, two exact paper colors
+in the same Press editor, and a right-click Inbox edit of the single
+Unicode draft after submission. Sway reported missing swaybg and the
+private bus had no desktop portal. This tests Waybar 0.15.0, not the
+Omarchy shell, physical input or a live desktop.
+
+The [contrast checks](desktop/appearance_tests.blood) cover six headless
+Inbox scenes across all layouts and two low-contrast palettes. The
+reader keeps the prior palette when it cannot meet the text threshold.
+Arbitrary themes, all controls and physical monitor contrast remain open.
+
+## Proposal exchange · proved within the model
+
+Starting after staging a reviewed draft in a trusted directory, a stopped
+exchange must retain both versions. An identical retry must preserve an
+outside replacement and all earlier siblings. Blood 0.0.26 on Linux,
+[model and conformance test](marrow/exchange_protocol_tests.blood)
+blob `ad3afe6`, exhausted 20 states and 45 transitions. Seven first
+attempts cover interruption before and after exchange, uninterrupted
+execution with and without an outside writer, and interruption after
+rollback. Each resulting state allows a further outside save or retry.
+The real code on MemFs matched destination bytes, sorted sibling contents
+and exit status. The model excludes staging, filenames, file identity,
+open handles, directory races, metadata and physical durability.
+
+## Inbox cost · sampled
+
+On Linux x86-64 with Blood 0.0.26, base `0c9dd22` and [benchmark](marrow/inbox_bench.blood)
+blob `11a9df7`, run `blood bench marrow/inbox_bench.blood --samples 5 --min-ms 100 --warmup-ms 100`.
+The in-memory journal has 1,000 drafts, 100 Unicode matches and one
+unfinished capture. Median and p95 were 1.796 and 1.830 ms to load,
+10.92 and 13.15 µs to search loaded data, and 1.749 and 1.770 ms to
+read badge state. Peak process RSS was 9.9, 9.8 and 9.9 MiB respectively.
+These figures exclude disk, process startup and bar rendering. Allocation
+and retained data were not measured. Clang 23.1.5 warned about loop
+vectorization at the benchmark's O3 setting.
+
+## iOS simulator startup · observed
+
+The [scene entry](platform/iosapp/app.blood) with SHA-256 starting
+`b06cce3f7338` and the 435fa80 capture archive ran on one disposable
+iPhone 17 simulator, iOS 27.3 (24C64), Blood 0.0.26. With no isolation
+flag the process exited without creating a profile. With the flag the
+first window rendered and the app created a 12,288-byte journal. Both
+a refused launch and a subsequent authorized restart left its digest
+unchanged. This checks an empty journal. The unsigned device executable
+linked but was not run. No physical input, signing for distribution or
+device durability claim follows.
+
+The first screen showed button labels in the upper left. In a fresh
+simulator on the same platform with [capture](mobile/lib.blood) blob
+`41d8f26`, all three portrait layouts showed centered labels and an
+unchanged journal. The trial preloaded Sonar and Press using a one-byte
+snapshot. It did not tap the control or observe snapshot creation.
+[Headless tests](mobile/surface_tests.blood) at 360 × 420 and 740 × 145
+checked focus, marked input, rotation during Send and one Unicode save.
+Simulator keyboard motion, touch and landscape input remain unverified.
+
 ## iOS controller link · observed at 435fa80
 
 The [Blood adapter](mobile/ios.blood) and stock Blood 0.0.26 UIKit

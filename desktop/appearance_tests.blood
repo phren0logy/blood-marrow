@@ -1,5 +1,41 @@
 namespace desktop
 
+test "low contrast theme swaps keep Inbox text readable across all layouts" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test, ui.WindowHost } {
+        for arg in ["--profile", "/lab", "init"] { std.sys.Env.Test.push_arg(arg) }
+        assert marrow.run_cli() == 0
+        let .Some(list) = sample_list(2) else { assert false; return }
+        let b = Browser { list, wide: true }
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(920.0, 520.0)
+        let a = Appearance { path: "/layouts.json", palette: "/colors.toml" }
+        for (bg, fg, paper) in [("#ffffff", "#eeeeee", 0xffffffu32), ("#000000", "#111111", 0u32)] {
+            let source = "background = \"$bg\"\nforeground = \"$fg\"\naccent = \"$bg\"\nselection = \"$fg\"\n"
+            std.sys.write_text(a.palette, source)?
+            for mode in [Layout.Relay, .Sonar, .Press] {
+                std.sys.write_text(a.path, std.json.encode(Layouts { browse: mode }))?
+                assert update_look(mut a, mut b.look, .Browse, a.next)
+                assert b.look.mode == mode && b.look.bg == ui.Color.from_rgb(paper, 1.0)
+                assert b.look.bg != b.look.selection && b.look.bg != b.look.accent
+                scene.invalidate()
+                let _ = scene.step_host_with(b, mut sh, draw_inbox)
+                let findings: Vec<ui.LayoutFinding> = []
+                ui.lint_contrast(scene, ui.ContrastConfig {}, mut findings)
+                assert findings.is_empty()
+            }
+            let prior = b.look.clone()
+            // Neither black nor white leaves enough contrast for muted hints
+            // on middle gray. Retain the last complete palette in both cases.
+            for rejected in [source.replace(fg, bg), source.replace(bg, "#777777")] {
+                std.sys.write_text(a.palette, rejected)?
+                assert !update_look(mut a, mut b.look, .Browse, a.next)
+                assert b.look == prior
+            }
+        }
+    }
+}
+
 test "layout shortcuts persist per task and apply the displayed choice everywhere" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("marrow-look")?

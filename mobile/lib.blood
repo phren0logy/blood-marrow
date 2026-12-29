@@ -78,15 +78,26 @@ priv fn draw(m: Model, mut v: ui.View<Action>) {
     let green = ui.Color.srgb(130, 251, 156, 1.0)
     let ink = ui.Color.srgb(11, 12, 22, 1.0)
     let paper = v.style(ui.Style { bg: .Some(ink) })
-    let active = v.style(ui.Style { bg: .Some(green), color: .Some(ink) })
-    let secondary = v.style(ui.Style { bg: .Some(ui.Color.srgb(31, 37, 58, 1.0)), color: .Some(green) })
-    v.col("capture", ui.Box { h: .Fill, gap: 10.0, style: paper }.with_pad_all(14.0)) { mut v =>
+    let button = ui.Style { text_align: .Some(.Center), text_trim: .Cap }
+    let active = v.style(ui.Style { bg: .Some(green), color: .Some(ink), ..button })
+    let secondary = v.style(ui.Style { bg: .Some(ui.Color.srgb(31, 37, 58, 1.0)), color: .Some(green), ..button })
+    // The stock controller shrinks the surface above the software keyboard.
+    // Keep capture/line mounted at the same key through every size change.
+    let compact = m.line_profile.is_some() && v.height() < 270.0
+    let compact_bar = compact && v.width() >= 480.0
+    let show_page = v.height() >= 170.0
+    let from = if m.line_profile.is_some() { last_line(m.text) } else { 0 }
+    let gap: f32 = if compact { 4.0 } else { 10.0 }
+    let pad: f32 = if compact { 6.0 } else { 14.0 }
+    v.col("capture", ui.Box { h: .Fill, gap, style: paper }.with_pad_all(pad)) { mut v =>
         let title = match m.mode { .Relay => "RELAY", .Sonar => "(( SONAR ))", .Press => "Press" }
-        v.row("head", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
-            v.text("title", "Quick Capture", v.style(ui.Style { font: ui.Font { face: ui.FACE_SEMIBOLD, size_pt: if m.mode == .Press { 21.0 } else { 16.0 } } }))
-            v.button_box("layout", title, .Fixed(116.0), .Fixed(48.0), secondary, .Layout)
+        if !compact {
+            v.row("head", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+                v.text("title", "Quick Capture", v.style(ui.Style { font: ui.Font { face: ui.FACE_SEMIBOLD, size_pt: if m.mode == .Press { 21.0 } else { 16.0 } } }))
+                v.button_box("layout", title, .Fixed(116.0), .Fixed(48.0), secondary, .Layout)
+            }
         }
-        if m.mode == .Sonar {
+        if !compact && m.mode == .Sonar {
             v.row("radar", ui.Box { gap: 3.0 }) { mut v =>
                 let pos = m.selection.caret * 23 / std.num.max(1u64, m.text.len())
                 for i in 0..24 {
@@ -94,14 +105,15 @@ priv fn draw(m: Model, mut v: ui.View<Action>) {
                 }
             }
         }
-        if m.mode == .Press { v.rect("rule", ui.Box { h: .Fixed(2.0), style: active }) }
+        if !compact && m.mode == .Press { v.rect("rule", ui.Box { h: .Fixed(2.0), style: active }) }
         if m.outcome == .Failed || m.outcome is .Saved { .. } || m.outcome == .Hidden {
             v.scroll("review", ui.Box { h: .Fill }) { mut v => v.text("body", m.text, ui.StyleId.none()) }
         } else if m.line_profile.is_some() {
-            let from = last_line(m.text)
             let current = m.text[from..]
-            v.scroll("page", ui.Box { h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
-                v.text("previous", if from == 0 { "Return starts a new line" } else { m.text[..from].clone() }, ui.StyleId.none())
+            if show_page {
+                v.scroll("page", ui.Box { h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+                    v.text("previous", if from == 0 { "Return starts a new line" } else { m.text[..from].clone() }, ui.StyleId.none())
+                }
             }
             let end = ui.doc.Selection { anchor: current.len(), caret: current.len() }
             v.platform_field_with_hint("line", "Current line", "Write a line…", current, end, m.rev, false,
@@ -111,13 +123,17 @@ priv fn draw(m: Model, mut v: ui.View<Action>) {
                 ui.FieldSpec { h: .Fill, follow_caret: true, swipe_dismiss: true, smooth_ime_step: true,
                     font: .Some(ui.Font { size_pt: if m.mode == .Press { 19.0 } else { 16.0 } }) })
         }
-        v.text("status", status(m), ui.StyleId.none())
+        let hidden_lines = compact_bar && !show_page && m.outcome == .Current && from > 0
+        v.text("status", if hidden_lines { "${status(m)} · Earlier lines hidden" } else { status(m) }, ui.StyleId.none())
         if m.outcome == .Failed {
             v.button_box("retry", "Retry save", .Fill, .Fixed(52.0), active, .Retry)
         } else if m.line_profile.is_some() && (m.outcome == .Hidden || m.outcome is .Saved { .. }) {
             v.button_box("resume", "Open Quick Capture", .Fill, .Fixed(52.0), active, .Resume)
         } else if !m.composing && (m.outcome == .Current || m.outcome == .Empty) {
             v.row("actions", ui.Box { gap: 10.0 }) { mut v =>
+                if compact_bar {
+                    v.button_box("layout", title, .Fixed(116.0), .Fixed(48.0), secondary, .Layout)
+                }
                 v.button_box("keep", "Keep for later", .Fill, .Fixed(52.0), secondary, .Keep)
                 v.button_box("send", "Send to Inbox", .Fill, .Fixed(52.0), active, .Send)
             }

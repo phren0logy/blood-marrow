@@ -39,10 +39,10 @@ priv fn receive(fd: std.os.Fd, mut bytes: std.bytes.Bytes, size: u64) -> bool
 }
 
 @derive(Copy)
-priv enum ImeWait { Bind, Active, Cursor, Sync(u32) }
+priv enum ImeWait { Bind, Pointer, Active, Cursor, Sync(u32) }
 
 priv fn ime_wait(fd: std.os.Fd, wait: ImeWait, previous: u32 = 0) -> u32 needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
-    if wait is .Bind {
+    if wait is .Bind || wait is .Pointer {
         word(fd, 1, 1, 2)?
         word(fd, 1, 0, 3)?
     }
@@ -69,7 +69,8 @@ priv fn ime_wait(fd: std.os.Fd, wait: ImeWait, previous: u32 = 0) -> u32 needs {
             let name = std.bytes.Bytes.new()
             name.push_bytes(payload.view_range(8, 7 + len))
             let iface = name.to_str() ?? ""
-            if iface != "wl_seat" && iface != "zwp_input_method_manager_v2" { continue }
+            let wanted = if wait is .Pointer { "zwlr_virtual_pointer_manager_v1" } else { "zwp_input_method_manager_v2" }
+            if iface != "wl_seat" && iface != wanted { continue }
             let bind = std.bytes.Bytes.new()
             bind.push_u32_le(global)
             wire_string(mut bind, iface)
