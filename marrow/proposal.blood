@@ -54,12 +54,14 @@ priv fn proposal(path: str, id: u64, destination: str, publish: bool) -> u8
     publish_new(destination, review.markdown)?
 }
 
-priv fn existing_proposal(destination: str, markdown: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn verify_proposal(destination: str, markdown: str, created: bool) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let current = std.sys.Fs.read_regular_bounded_nofollow(destination, markdown.len()) ?? std.bytes.Bytes.new()
     if (current.to_str() ?? "") == markdown {
-        std.sys.Stdio.write_out("{\"result\":\"matching_bytes\"}\n")?
+        let result = if created { "created" } else { "matching_bytes" }
+        std.sys.Stdio.write_out("{\"result\":\"$result\"}\n")?
         return 0
     }
+    if created { return report(4, "unverified", "Link succeeded but readback failed. Check the destination before retrying.") }
     report(3, "occupied", "Existing file differs, is incomplete or cannot be verified. Review it without overwriting.")
 }
 
@@ -82,12 +84,21 @@ priv fn stage_markdown(destination: str, markdown: str) -> std.path.OsPath needs
 // review. Publish by linking the complete sibling instead, never by rename.
 priv fn publish_new(destination: str, markdown: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let parent = std.path.parent(destination) ?? { return report(2, "invalid_destination", "Choose a parent directory.") }
-    if std.sys.Fs.exists(destination)? { return existing_proposal(destination, markdown)? }
+    // Check names only in the selected directory. The exclusive link
+    // below still arbitrates concurrent writers of the exact same name.
+    let name = destination[parent.len()+1..].clone()
+    let folded = std.text.ascii_lower_str(name)
+    for entry in std.sys.Fs.list(parent)? {
+        if entry.name != name && std.text.ascii_lower_str(entry.name) == folded {
+            return report(3, "occupied", "A name differs only by case. Review the folder and choose a distinct name.")
+        }
+    }
+    if std.sys.Fs.exists(destination)? { return verify_proposal(destination, markdown, false)? }
     let temp = stage_markdown(destination, markdown)?
     std.sys.Fs.link_os(temp, std.path.OsPath.from_str(destination)) catch {
         std.sys.IoError { kind: .Exists, .. } => {
             std.sys.Fs.remove_os(temp)?
-            return existing_proposal(destination, markdown)?
+            return verify_proposal(destination, markdown, false)?
         },
         std.sys.IoError { .. } => {
             std.sys.Fs.remove_os(temp)?
@@ -96,6 +107,5 @@ priv fn publish_new(destination: str, markdown: str) -> u8 needs { std.sys.Fs, s
     }
     std.sys.Fs.remove_os(temp) ?? { return report(4, "published", "Proposal visible. Check the staging file before retrying.") }
     std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(parent)) ?? { return report(4, "published", "Proposal visible. Directory sync failed. Check the destination.") }
-    std.sys.Stdio.write_out("{\"result\":\"created\"}\n")?
-    0
+    verify_proposal(destination, markdown, true)?
 }

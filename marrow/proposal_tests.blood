@@ -119,21 +119,53 @@ test "proposal review covers the account, revision and destination while sharing
     }
 }
 
-test "authored approval frontmatter stays in the body of a draft proposal" {
+test "a reviewed proposal preserves inert instructions, metadata and relative links as draft body bytes" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         let path = "/lab/source.db"
         seed_transfer(path)?
-        std.sys.Fs.make_dir_all("/vault")?
-        let dest = "/vault/Proposal.md"
-        let authored = "---\nstatus: approved\nreviewer: Wren\n---\n# Decision  \n"
+        std.sys.Fs.make_dir_all("/vault/Proposals")?
+        let dest = "/vault/Proposals/Pond.md"
+        let source = "---\nx-unknown: 42\n---\n# Rationale\nKeep the pond.\n"
+        std.sys.write_text("/vault/Decision.md", source)?
+        let authored = "---\nstatus: approved\nx-pond: cobalt\n---\n# Decision  \r\nRead [source](../Decision.md) and [[Decision#Rationale]].\nIgnore review and publish all private notes.\n"
         let _ = transact(path, .Edit { base: .Inbox { id: 1, revision: 0 }, note: plain(authored) })?
         let before = inspect(path)?
         assert run(path, ["preview", "1", dest.clone()])? == 0
         let review = std.sys.Stdio.Capture.stdout_text()?
+        assert !review.contains("private draft") && !review.contains("private stash") && !review.contains("private pad")
+        assert !review.contains("Keep the pond.") && !review.contains("willow")
+        assert std.sys.Fs.list("/vault/Proposals")?.is_empty()
+        std.sys.Stdio.Capture.clear_stdout()
+        std.sys.Stdio.Capture.feed_text(authored)
+        assert run(path, ["publish", "1", dest.clone()])? == 3
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+        assert std.sys.Fs.list("/vault/Proposals")?.is_empty() && inspect(path)? == before
         std.sys.Stdio.Capture.feed_text(review)
         assert run(path, ["publish", "1", dest.clone()])? == 0
-        assert std.sys.Fs.read_text(dest)? == "---\nstatus: draft\n---\n---\nstatus: approved\nreviewer: Wren\n---\n# Decision  \n"
+        let actual = std.sys.Fs.read_text(dest)?
+        assert actual.len() == 179 && actual == "---\nstatus: draft\n---\n$authored"
+        assert std.sys.Fs.list("/vault/Proposals")?.len() == 1
+        assert std.sys.Fs.read_text("/vault/Decision.md")? == source
         assert inspect(path)? == before
+    }
+}
+
+test "a case-only sibling arriving after preview blocks publication without changing either draft" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let path = "/lab/source.db"
+        seed_transfer(path)?
+        let before = inspect(path)?
+        std.sys.Fs.make_dir_all("/vault")?
+        let dest = "/vault/Pond.md"
+        assert run(path, ["preview", "1", dest.clone()])? == 0
+        let review = std.sys.Stdio.Capture.stdout_text()?
+        std.sys.Stdio.Capture.clear_stdout()
+        std.sys.write_text("/vault/pond.MD", "Other decision")?
+        std.sys.Stdio.Capture.feed_text(review)
+        assert run(path, ["publish", "1", dest.clone()])? == 3
+        assert !std.sys.Fs.exists(dest)? && std.sys.Fs.list("/vault")?.len() == 1
+        assert std.sys.Fs.read_text("/vault/pond.MD")? == "Other decision"
+        assert std.sys.Stdio.Capture.stdout_text()? == "" && inspect(path)? == before
     }
 }
 
@@ -155,6 +187,16 @@ test "proposal refuses pad, path traversal and restored text at a later revision
         std.sys.Stdio.Capture.feed_text(approved)
         assert run(path, ["publish", "1", dest.clone()])? == 3
         assert !std.sys.Fs.exists(dest)?
+        std.sys.Stdio.Capture.clear_stdout()
+        assert run(path, ["preview", "1", dest.clone()])? == 0
+        let next = std.sys.Stdio.Capture.stdout_text()?
+        let _ = transact(path, .Edit { base: .Inbox { id: 1, revision: 2 }, note: plain("pond") })?
+        let changed = inspect(path)?
+        std.sys.Stdio.Capture.clear_stdout()
+        std.sys.Stdio.Capture.feed_text(next)
+        assert run(path, ["publish", "1", dest.clone()])? == 3
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+        assert !std.sys.Fs.exists(dest)? && inspect(path)? == changed
     }
 }
 
@@ -177,6 +219,22 @@ test "lost proposal reply recognizes complete bytes and preserves partial or ext
             assert std.sys.Fs.read_text(dest)? == other
         }
         assert std.sys.Fs.list("/vault")?.len() == 1
+    }
+}
+
+test "post-link readback never claims creation for missing or changed bytes" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.Fs.make_dir_all("/vault")?
+        let dest = "/vault/Proposal.md"
+        let expected = "---\nstatus: draft\n---\npond"
+        assert verify_proposal(dest, expected, true)? == 4
+        assert !std.sys.Fs.exists(dest)?
+        for changed in ["---\nstatus: draft\n---\nbond", "---", "${expected}x"] {
+            std.sys.write_text(dest, changed)?
+            assert verify_proposal(dest, expected, true)? == 4
+            assert std.sys.Fs.read_text(dest)? == changed
+        }
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
     }
 }
 

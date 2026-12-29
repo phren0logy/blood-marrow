@@ -1,5 +1,36 @@
 # Capture evidence
 
+## Local proposal readback and handoff · observed
+
+Linux x86-64, Blood 0.0.26, marrow tree
+`435ca89084d21a83e1a62f4acb6b0a67c205832f`. Assume a trusted stable
+parent and authorized directory listing. Never report creation without
+checking all bytes. Never turn instructions or approval claims in the
+body into authority. The [writer tests](marrow/proposal_tests.blood)
+reproduced exit 0 instead of 3 for a sibling differing only in ASCII
+case before the fix. Missing, shorter, longer and same-length altered
+bytes at the readback step now return 4 without success output.
+Metadata-only edits invalidate approval. Rejected writes retain the
+draft, outside file and unrelated source.
+
+The built CLI created the same 179-byte proposal as `d427378`, including
+an unfamiliar property in the body, mixed line endings, two trailing
+spaces, a relative source reference and an inert instruction. Its SHA-256
+was `3e46485b84f0bc603bc1124b455e75042f1eeaf9004b53773fb14f1675ba4cc6`.
+Retry reported `matching_bytes`. A separately reviewed lowercase spelling
+returned `occupied` with exit 3 and left one identical file. The
+[Fibril reader checks](https://github.com/phren0logy/blood-fibril/tree/21a638096c6734ac19ae53819b29321905f5a3dc/fibril)
+on these bytes reported Review inside and outside Proposals, with no
+preview or model request. No link was fetched by Marrow.
+
+All 53 uncached headless tests, lint, CLI build, the b6873cf editor
+trial and eight guest cuts passed. Clang 23.1.5 warned about loop
+vectorization. Only the Markdown command changed since the desktop
+trial below. This does not check Unicode case equivalence, concurrent
+case variants, hostile parent replacement, full Markdown interpretation
+or remote delivery. Desktop deployment and independent release remain
+on hold.
+
 ## Paired import and proposal cut points · observed
 
 Linux x86-64, Blood 0.0.26, marrow tree

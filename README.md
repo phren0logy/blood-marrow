@@ -10,6 +10,8 @@ promotes drafts to Inbox and resolves repeated submissions after restart.
 An isolated Wayland editor supports multiline capture and reopening saved
 drafts from a keyboard-driven Inbox.
 Use invented notes only. See the [evidence and limits](CLAIMS.md).
+Follow the [Weftbook rules](docs/weftbook.md) before choosing a profile,
+sharing command output or handing off a proposal.
 
 See [How the phren0logy Blood projects fit together](docs/blood-ecosystem.md)
 for independent uses and planned integrations.
@@ -48,7 +50,8 @@ blood run cli.main -- --profile "$profile" draft 1
 
 Choose a new disposable directory. Reuse its absolute path even when
 launching elsewhere. Initialization generates a random account token.
-`status` returns the same token on reopen. Each apply reads
+`status` returns the same token on reopen along with unfinished text.
+`draft` includes history. Keep both outputs private. Each apply reads
 one JSON command up to 1 MiB. Include text, tags and flagged in every
 note. Omitting any field rejects the whole command. Send
 `"OpenPad"` to get the active pad or create one. Read `status` for its
@@ -137,8 +140,12 @@ tags, flag, account, IDs, history and private paths stay out of generated
 metadata. Check any links and sensitive content in the text yourself.
 Any change to the preview, profile identity, draft revision or target
 requires fresh review. Use a stable directory on a filesystem supporting
-hard links. Existing files are never replaced. Retry the same reviewed
-command after a lost reply. `created` reports publication and
+hard links. Allow listing that directory to check sibling names. A name
+that differs only in ASCII case blocks publication. Use a single writer
+for naming across devices. Existing files are never replaced. Retry the
+same reviewed command after a lost reply. `created` requires directory
+sync and exact local readback. Exit 4 with `unverified` means the new
+link succeeded but readback failed. Inspect the file before retrying.
 `matching_bytes` reports identical content without asserting authorship
 or durability. A differing, partial or unverifiable file returns
 `occupied`. An interrupted command can leave a private staging file

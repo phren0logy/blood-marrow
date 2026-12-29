@@ -309,8 +309,10 @@ general peer identity, import mapping or automatic conflict merge exists.
   destination. Publishing rereads the owner under the writer lease after
   stdin closes. Comparing the regenerated JSON avoids a second approval
   parser or persisted grant. Flush a private sibling and link it exclusively
-  because atomic replacement could erase an outside edit. A lost reply
-  needs a byte comparison. Only the draft marker and exact body leave
+  because atomic replacement could erase an outside edit. Check sibling
+  names for ASCII case collisions before staging. Verify a fresh link
+  and a lost-reply retry through the same bounded, no-follow readback.
+  Only the draft marker and exact body leave
   Marrow. Fibril owns Review exclusion. Check the exported file there.
 * **Capture and editing.** Keep one Inbox row per submit across restart.
   Existing private-seat tests cover focus, retry, IME and multiline cuts.
