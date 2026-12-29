@@ -8,6 +8,8 @@ priv struct Page {
     surface: Surface,
     selection: ui.doc.Selection,
     column: Option<u64> = .None,
+    focused: bool = false,
+    scroll: f32 = 0.0,
     status: str = "Saved locally",
     preedit: str = "",
     failed: bool = false,
@@ -17,6 +19,8 @@ priv struct Page {
 priv fn page(text: str, surface: Surface) -> Page {
     Page {
         surface,
+        // Enter in the Inbox transfers the already focused window.
+        focused: surface is .Saved(_),
         doc: ui.doc.Document.new(text.clone(), ui.doc.HistoryLimit {}),
         selection: ui.doc.Selection { anchor: text.len(), caret: text.len() },
     }
@@ -33,7 +37,7 @@ priv fn paint(p: Page, mut v: ui.View<u8>) {
         }
         v.text("heading", "Marrow   /   $heading", ui.StyleId.none())
         v.platform_field_with_hint("body", "Draft text", "Write a note…", p.doc.text(), p.selection,
-            p.doc.rev(), true, ui.FieldSpec { h: .Fill, follow_caret: true })
+            p.doc.rev(), true, ui.FieldSpec { h: .Fill })
         v.text("status", p.status, ui.StyleId.none())
         if !p.preedit.is_empty() { v.text("composition", p.preedit, ui.StyleId.none()) }
         if p.tagging is .Some(state) && tag_detail(state) is .Some(detail) {
@@ -71,7 +75,7 @@ priv fn span(p: Page) -> str {
 
 priv fn handle(mut p: Page, sh: ui.Window, input: ui.Input) -> Option<marrow.Gesture> needs { ui.WindowHost } {
     match input {
-        .Preedit { text, .. } => { p.preedit = text.clone() },
+        .Preedit { text, .. } if !p.failed => { p.preedit = text.clone() },
         .Commit { text, .. } => {
             p.preedit = ""
             if !p.failed && !text.is_empty() { insert(mut p, text) }

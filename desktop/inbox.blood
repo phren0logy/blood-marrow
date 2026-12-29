@@ -91,7 +91,6 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox) -> u8
                 .Down if b.cursor + 1 < b.list.len() => { b.cursor += 1 },
                 .Enter if b.list.len() > 0 => {
                     if b.list.open(b.cursor) is .Some(session) && b.list.row(b.cursor) is .Some((id, _)) {
-                        enable_input(mut sh)
                         return window(mut sh, mut session, .Saved(id), .None, false)?
                     }
                     b.stale = true

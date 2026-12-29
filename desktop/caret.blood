@@ -1,0 +1,102 @@
+namespace desktop
+
+priv fn editor_focus(mut p: Page, mut scene: ui.Scene<u8>, focused: bool) {
+    p.focused = focused && p.tagging.is_none()
+    if !p.focused {
+        p.preedit = ""
+        // Cancel even if a new enter arrives in the same poll batch.
+        scene.eph.cancel_ime = true
+    }
+    scene.invalidate()
+}
+
+// The platform multiline field lays out the text but leaves its marks and IME
+// snapshot to the editor. Attach both to the same frame before host encoding.
+priv fn editor_frame(mut p: Page, mut scene: ui.Scene<u8>, mut sh: ui.Window) -> ui.engine.FrameKind needs { ui.WindowHost } {
+    let kind = scene.step_host_with_deferred(p, mut sh, paint)
+    if !(kind is .Idle) {
+        place_caret(mut p, scene.slab.v.decl, mut scene.slab.shown, sh.host_text())
+        sh.encode(scene, kind)
+    }
+    kind
+}
+
+// A word can wrap as a whole even when its prefix fits. Expand complete
+// rows around the prefix height, retaining only the band we could reveal.
+priv fn caret_rows(host: ui.engine.HostText, decl: ui.engine.Decl, i: u64, length: u64,
+    viewport: ui.Rect, y: f32, height: f32) -> Vec<ui.engine.TextRun> needs { ui.WindowHost } {
+    let band = viewport.h + height
+    let clip = ui.Rect.new(0.0, y - band, viewport.w, 2.0 * band)
+    let area = ui.Rect.new(0.0, 0.0, viewport.w, clip.bottom() + height)
+    let font = decl.font[i]
+    let run = ui.engine.text_run(area, clip, decl.text_at[i], length.to_u32(), font.effective_pt(), font.face,
+        0, 0, 0, 0, 255)
+    let rows: Vec<ui.engine.TextRun> = []
+    let _ = ui.engine.expand_single_line_runs(host, [run], decl.bytes.view_of(), [], viewport.w, length, mut rows)
+    rows
+}
+
+priv fn place_caret(mut p: Page, decl: ui.engine.Decl, mut shown: ui.engine.Shown, host: ui.engine.HostText)
+    needs { ui.WindowHost } {
+    let .Some(node) = decl.find(ui.key("capture").child("body")) else { return }
+    let i = node.to_u64()
+    let field = shown.presented[i]
+    let viewport = ui.engine.editor_text_rect(field, shown.style[i].pad)
+    let font = decl.font[i]
+    let height = host.empty(font).h
+    if viewport.w <= 1.5 || viewport.h < height { return }
+
+    // Exclude the hint. Empty rows have height but emit no run.
+    let base = decl.text_at[i].to_u64()
+    let length = p.doc.len()
+    let at = p.selection.caret
+    let y = host.wrap(font, decl.bytes, base.to_u32(), at.to_u32(), viewport.w).h - height
+    let start = line_start(p.doc.text(), at)
+    if (try p.doc.text()[start..at].rfind("\r")) is .Ok(cr) { start += cr + 1 }
+    let rows = caret_rows(host, decl, i, length, viewport, y, height)
+    for row in rows {
+        let first = row.byte_off.to_u64() - base
+        if first > at { break }
+        if first >= start {
+            start = first
+            y = std.num.max(y, std.simd.f32x4.to_array(row.rect)[1])
+        }
+    }
+    p.scroll = std.num.clamp(p.scroll, std.num.max(0.0, y + height - viewport.h), y)
+    if p.scroll > 0.0 {
+        shown.field_slides.push(ui.engine.TextSlide { node, dx: 0.0, dy: -p.scroll, fade_y: 0.0 })
+    }
+    if !p.focused || p.tagging.is_some() { return }
+
+    if !p.selection.is_empty() {
+        for row in rows {
+            let first = row.byte_off.to_u64() - base
+            let lo = std.num.max(first, p.selection.start())
+            let hi = std.num.min(first + row.byte_len.to_u64(), p.selection.end())
+            if lo >= hi { continue }
+            let top = std.simd.f32x4.to_array(row.rect)[1] - p.scroll
+            let bottom = std.num.min(viewport.h, top + height)
+            let visible = std.num.max(0.0, top)
+            if visible >= bottom { continue }
+            let left = host.line(font, decl.bytes, row.byte_off, (lo - first).to_u32()).w
+            let right = std.num.min(viewport.w, host.line(font, decl.bytes, row.byte_off, (hi - first).to_u32()).w)
+            if right <= left { continue }
+            let rect = ui.Rect.new(viewport.x - field.x + left, viewport.y - field.y + visible, right - left, bottom - visible)
+            shown.field_paints.push(ui.engine.PaintAt {
+                node, mark: ui.PaintRect { at: rect, fill: ui.Color.srgb(88, 132, 255, 0.32) },
+            })
+        }
+    }
+
+    let x = host.line(font, decl.bytes, (base + start).to_u32(), (at - start).to_u32()).w
+    let caret = ui.Rect.new(viewport.x + std.num.min(x, viewport.w - 1.5), viewport.y + y - p.scroll, 1.5, height)
+    shown.field_paints.push(ui.engine.PaintAt {
+        node, caret_ink: true,
+        mark: ui.PaintRect { at: caret.offset(-field.x, -field.y), fill: ui.Color.srgb(255, 255, 255, 1.0) },
+    })
+    if !p.failed {
+        let lo = ui.edit_utf16(decl.bytes.view_of(), base, length, p.selection.start())
+        let hi = if p.selection.is_empty() { lo } else { ui.edit_utf16(decl.bytes.view_of(), base, length, p.selection.end()) }
+        shown.ime_cursor = ui.ImeCursor.at(caret, lo, hi)
+    }
+}
