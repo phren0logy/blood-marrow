@@ -10,7 +10,7 @@ mode 0700 directory. The session must already have its own HOME,
 XDG_RUNTIME_DIR and Wayland display and inherit MARROW_ISOLATED=1. That setting
 only confirms your intent. It does not isolate anything.
 
-Build Marrow with `blood build desktop.main -o /absolute/path/marrow`,
+Build Marrow with `blood build desktop.main --opt 1 -o /absolute/path/marrow`,
 using a fresh path inside the lab. For example, in the
 temporary Sway config only, with fixed trusted paths and no shell variables
 or user content in the binding, use

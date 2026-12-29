@@ -12,7 +12,7 @@ each prepared with `init`.
 This is separate from the [fixed two-note trial](trials.md#selected-note-transfer-lab),
 which can use Circulation, a library for exchanging records between devices.
 
-Build `blood build cli.transfer.main -o .marrow-lab/marrow-transfer` in a
+Run `blood build cli.transfer.main --opt 1 -o .marrow-lab/marrow-transfer` in a
 checkout with a private `.marrow-lab` directory. In the examples below, use
 that binary, absolute profile directories A and B, a fresh absolute .json
 path FILE in a trusted stable directory, and B's 32-character lowercase

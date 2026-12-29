@@ -22,7 +22,8 @@ no separator. The input must contain at least one UTF-8 byte, and the
 resulting JSON note must fit in 1,048,320 bytes.
 
 Only after approval, enter the reviewed 64-character lowercase digest
-at the read prompt. Send the identical text again.
+at the read prompt. It is the `digest` value at the end of the preview, without
+the quotes. Send the identical text again.
 
 ```sh
 read -r digest

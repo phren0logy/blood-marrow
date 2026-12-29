@@ -20,6 +20,10 @@ command arguments in the process list, and your shell may save them.
 ./.marrow-lab/marrow --profile "$profile" search 'café' roof flagged
 ```
 
+With only the README's `Swifts` note saved, the second and third commands
+print `[{"id":1,"revision":0}]`. The first and last print `[]`, which means
+nothing matched. A higher revision means you have edited the note since.
+
 `search QUERY [TAG [flagged]]` requires all supplied filters to match.
 An empty string skips that filter. The query matches a literal, case-sensitive
 substring of current text, including Markdown. A tag must equal a complete

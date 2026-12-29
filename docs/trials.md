@@ -14,9 +14,30 @@ for exchanging selected records between devices. See
 
 ## Start a desktop trial
 
-In an [isolated session](#isolated-linux-input-trials), use the
-[README build and profile](../README.md#try-a-disposable-profile).
-The command line and window share one executable and the same profile.
+You need a graphical session you can throw away, separate from your everyday
+desktop. Marrow does not create one for you. The [Linux tests](#isolated-linux-input-trials)
+start their own private session and close it afterwards. If you only want to
+see how Marrow keeps notes, stay with the
+[command line example](../README.md#try-a-disposable-profile).
+
+To open a window on Linux, install these before building.
+
+- wgpu-native v29 and a Vulkan driver
+- the development packages for Wayland, XCB, xkbcommon, FreeType, HarfBuzz
+  and Fontconfig
+
+Follow the [README build steps](../README.md#build-marrow). On Linux, run
+`ldd .marrow-lab/marrow` from the checkout to check the executable you built.
+
+- If `libwgpu_native.so` is absent from the list, the standard build omitted
+  window support. You can still use the command line. To enable the window,
+  check the [Blood UI requirements](https://github.com/anomalyco/blood/blob/v0.0.26/pkg/ui/README.md)
+  and rebuild with the headers and libraries installed.
+- If a library is listed as `not found`, the executable needs that library
+  to start. Fix the library installation before trying either interface.
+
+In your private session, [create a disposable profile](../README.md#save-a-note).
+Use the same shell for the window command so that `$profile` is still set.
 
 ```sh
 MARROW_ISOLATED=1 ./.marrow-lab/marrow --profile "$profile" capture
@@ -121,7 +142,7 @@ the fixture locally without sending anything, use a fresh directory.
 umask 077
 mkdir -p .marrow-lab
 pair=$(mktemp -d "$PWD/.marrow-lab/pair.XXXXXXXX")
-blood build cli.transfer.main -o "${pair:?}/marrow-transfer"
+blood build cli.transfer.main --opt 1 -o "${pair:?}/marrow-transfer"
 "$pair/marrow-transfer" export "$pair/selected.json"
 "$pair/marrow-transfer" receive "$pair/selected.json"
 ```

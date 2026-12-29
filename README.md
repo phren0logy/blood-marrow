@@ -45,34 +45,31 @@ for touch controls and current limits.
 
 ## Try a disposable profile
 
-The installed test application and the terminal command are both
-`marrow`. Run `marrow --help` for the entry points. The installed
-application uses the private test profile named in
-`~/.config/marrow/profile`. Start with `marrow` to capture a note,
-`marrow pad` to resume the Scratchpad or `marrow inbox` to browse.
-Use Ctrl+1, Ctrl+2 and Ctrl+3 to switch in the window, or Command on Mac.
-The three views share one owner per profile. The CLI still takes an
-explicit profile for reading or writing notes.
+This first run stays on the command line. You build Marrow, save one invented
+note and add it to the Inbox. No window opens, and you need no other project.
 
-With Fibril configured, Ctrl+Shift+Enter in Capture saves and opens the
-tag picker. Cancelling leaves the note in Inbox. Choose **Review tags**
-to try again or **Open note** to edit that same note without making a copy.
-Plain Ctrl+Enter saves locally. On Mac use Command+Shift+Return
-and Command+Return. The trusted, user-owned `~/.config/marrow/fibril.json`
-names the absolute paths `api`, `binary` and `store` for the CLI, picker
-and catalogue. Marrow only uses this file for the configured test profile.
+### Build Marrow
 
-Use the newest official [Blood release](https://github.com/anomalyco/blood/releases),
-including prereleases, as your installed default. You also need Clang 16
-or later. On Linux use Clang 19 or later and install the
-[desktop build dependencies](docs/trials.md#isolated-linux-input-trials).
-The finished program does not need Clang.
+Marrow is written in Blood. Blood uses Clang to build the executable.
+Neither compiler is needed to run it.
+Follow Blood's [setup steps](https://github.com/anomalyco/blood#get-started)
+and check `blood --version`. Use the newest official
+[release](https://github.com/anomalyco/blood/releases), including prereleases.
+On Linux use Clang 19 or newer. On macOS use Xcode Command Line Tools
+16.3 or newer.
 
-Run these from the root of `blood-marrow`. The first command downloads the
-packages Marrow uses. Stop if the second reports a change. Write the
-executable inside the lab because `marrow/` holds the source package.
+On Linux you can build Marrow for command-line use without installing
+desktop packages. For a window too, [install the desktop dependencies](docs/trials.md#start-a-desktop-trial)
+before building. The same executable then provides both interfaces and
+needs its linked libraries even when you run a terminal command.
+
+The first `blood` command downloads the packages Marrow uses. Stop if
+`git diff` reports a change. The executable goes in `.marrow-lab`, a private
+folder that Git ignores, because `marrow/` holds the source package.
 
 ```sh
+git clone https://github.com/phren0logy/blood-marrow.git
+cd blood-marrow
 blood pkg fetch
 git diff --exit-code HEAD -- package.lock
 blood pkg fetch --frozen
@@ -81,14 +78,15 @@ mkdir -p .marrow-lab
 blood build desktop.main --opt 1 -o "$PWD/.marrow-lab/marrow"
 ```
 
+The last line should start with `ok: built desktop.main`.
+
 Clang 23.1.5 can miscompile some loops at higher optimization levels, so this
-uses `--opt 1`. For other builds on the Clang 23 line, use 23.1.8 or newer, or
-point `BLOOD_CC` at another compatible compiler.
+uses `--opt 1`. For higher optimization on the Clang 23 line, use 23.1.8 or newer.
 
 ### Save a note
 
-Use the same shell for every example below. `umask 077` keeps the new files
-readable only by you. Stop on any error.
+Stay in `blood-marrow` and use the same shell for every example below.
+`umask 077` keeps the new files readable only by you. Stop on any error.
 
 ```sh
 lab=$(mktemp -d "$PWD/.marrow-lab/run.XXXXXXXX")
@@ -150,7 +148,7 @@ entry. It returns to the top.
 
 ## Open Marrow in an isolated desktop session
 
-Use the [private desktop setup](docs/trials.md#isolated-linux-input-trials)
+The window is for testing only. First [prepare a private session](docs/trials.md#start-a-desktop-trial)
 and initialize a disposable profile there. The flag alone provides no isolation.
 
 ```sh
@@ -161,6 +159,25 @@ Marrow opens Quick Capture by default. Append `capture`, `pad` or `inbox`
 to choose the starting view. Switch with **Ctrl+1** for Quick Capture,
 **Ctrl+2** for Scratchpad or **Ctrl+3** for Notes. Use Command on macOS.
 See the [desktop trials](docs/trials.md) for filing, tagging and proposal review.
+
+### If a test copy is already installed
+
+An installed test copy is also called `marrow`. With no `--profile`, it uses
+the private test profile named in `~/.config/marrow/profile`. Start with
+`marrow` to capture a note, `marrow pad` to resume the Scratchpad or
+`marrow inbox` to browse. The three views share one owner per profile.
+Run `marrow --help` for the entry points. Reading or writing notes from the
+command line still takes an explicit profile.
+
+Shared tags are optional and need [Fibril](https://github.com/phren0logy/blood-fibril),
+a separate catalogue of tags. Once it is configured, Ctrl+Shift+Enter in
+Capture saves and opens its tag picker. Cancelling leaves the note in Inbox.
+Choose **Review tags** to try again or **Open note** to edit that same note
+without making a copy. Plain Ctrl+Enter saves locally. On Mac use
+Command+Shift+Return and Command+Return. The trusted, user-owned
+`~/.config/marrow/fibril.json` names the absolute paths `api`, `binary` and
+`store` for the command line program, picker and catalogue. Marrow only uses
+this file for the configured test profile.
 
 ## Recover a local save
 
