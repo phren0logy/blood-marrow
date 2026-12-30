@@ -39,6 +39,13 @@ An unrelated note must never be edited or exported in its place.
 These are examples under isolated profiles. Large catalogue latency,
 exhaustive histories and general desktop readiness remain open.
 
+Private test installations of `82ffb0f` on beefmarchy (`6694f98342f6`),
+Strix (`091c8e2103a7`) and Mac build 11 (`6d38f601a2c2`) passed installed
+help and disposable saved-note checks. Each retained a backup, one
+launcher and unchanged Fibril files. Mac signing and registration passed.
+Physical iPhone build 4 passed signing checks. Build 3 was still running
+on the phone, so the update was staged only. No live sessions were closed.
+
 ## Incoming note links · sampled
 
 The [visible Inbox](marrow/inbox.blood) is the only source for Linked

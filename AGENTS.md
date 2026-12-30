@@ -123,6 +123,14 @@ Keep private profiles out of scans. These checks are advisory.
 
 ## Pre-release design review
 
+At significant feature milestones and before release, compare the README
+tour with the shipped workflow. Refresh it when a key capability deserves
+showing or the story has become misleading. Use Bloodshot, verified
+invented examples and isolated captures. Keep one concise newcomer story,
+a legible muted WebP, reduced-motion PNG, accurate alt text and an MP4
+with original sound. Preserve editable sources privately. Verify playback
+and published bytes, then share the README and download links.
+
 Review the design at each milestone, before changing a public API or stored
 format, and when a second caller exposes an awkward abstraction. Read actual
 call sites. Keep one owner per responsibility, independent concerns separately
