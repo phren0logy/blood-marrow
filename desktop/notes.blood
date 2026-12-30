@@ -1,7 +1,7 @@
 namespace desktop
 
 @derive(Copy, Eq)
-priv enum Prompt { Search, Tag, Proposal, TagFile }
+priv enum Prompt { Search, Tag, Proposal, TagFile, TagDigest }
 
 priv fn notes_header(b: Browser, mut v: ui.View<u8>) {
     let l = b.look
@@ -74,21 +74,29 @@ priv fn empty_notes(b: Browser, mut v: ui.View<u8>) {
     }
 }
 
+// The recipient may switch windows to copy each value independently.
+// Neither field authorizes release. Blur always disarms the later review.
+priv fn blur_prompt(mut b: Browser) {
+    if b.prompt == .Some(.TagFile) || b.prompt == .Some(.TagDigest) { b.field.preedit = "" }
+    else { b.prompt = .None }
+}
+
 priv fn begin_prompt(mut b: Browser, kind: Prompt) {
     b.notice = ""
     b.prompt = .Some(kind)
-    let value = match kind { .Search => b.query.clone(), .Tag => b.tag.clone(), .Proposal | .TagFile => "" }
+    let value = match kind { .Search => b.query.clone(), .Tag => b.tag.clone(), .Proposal | .TagFile | .TagDigest => "" }
     b.field = page(value,.Capture)
 }
 
 priv fn draw_prompt(b: Browser, kind: Prompt, mut v: ui.View<u8>) {
     let l = b.look
     let paper = v.style(ui.Style { bg: .Some(l.bg) })
-    let title = match kind { .Search => "Search Inbox", .Tag => "Filter Inbox by tag", .Proposal => "Create Markdown proposal", .TagFile => "Review tags in Fibril" }
+    let title = match kind { .Search => "Search Inbox", .Tag => "Filter Inbox by tag", .Proposal => "Create Markdown proposal", .TagFile => "Choose a pending tag file", .TagDigest => "Check the sender’s digest" }
     let hint = match kind {
         .Search => "Exact text, case sensitive. Leave blank to clear search.",
         .Tag => "Enter an exact tag name. Leave blank to clear this filter.",
-        .TagFile => "Enter the full path released by Circulation. Review before accepting. No note is tagged.",
+        .TagFile => "Paste the full path to the .pending file. Keep the original run ID in its name.",
+        .TagDigest => "Paste the 64-character BLAKE3 digest from the sender over a separate trusted channel.",
         .Proposal => "Enter a new absolute .md path in Proposals/. Preview before writing.",
     }
     v.col("prompt",ui.Box { h: .Fill, style: paper, gap: 14.0 }.with_pad_all(18.0)) { mut v =>
@@ -105,7 +113,7 @@ priv fn draw_prompt(b: Browser, kind: Prompt, mut v: ui.View<u8>) {
             let style = mono(l.bg,13.0)
             style.bg = .Some(l.accent)
             v.button_box("cancel","Cancel",.Fixed(104.0),.Fill,v.style(mono(l.ink,13.0)),160)
-            v.button_box("apply",if kind == .Proposal || kind == .TagFile { "Preview" } else { "Apply" },.Fixed(128.0),.Fill,v.style(style),161)
+            v.button_box("apply",if kind == .TagFile { "Next" } else if kind == .Proposal || kind == .TagDigest { "Preview" } else { "Apply" },.Fixed(128.0),.Fill,v.style(style),161)
         }
     }
 }
@@ -130,7 +138,13 @@ priv fn prompt_input(mut b: Browser, sh: ui.Window, kind: Prompt, input: ui.Inpu
         .Tag => select_folder(mut b,.Inbox,query,flag,value),
         .Proposal => { return .Preview },
         .TagFile => {
-            if !value.starts_with("/") || ambiguous_name(value) { b.notice = "Use an absolute path without hidden characters."; return .Stay }
+            if pending_run(value).is_none() { b.notice = "Use an absolute path ending in <16 lowercase hex digits>.pending"; return .Stay }
+            b.tag_source = value.clone()
+            begin_prompt(mut b,.TagDigest)
+            return .Stay
+        },
+        .TagDigest => {
+            if value.len() != 64 || !std.enc.is_lower_hex(value) { b.notice = "Use exactly 64 lowercase hex digits."; return .Stay }
             b.prompt = .None
             return .ReceiveTags
         },

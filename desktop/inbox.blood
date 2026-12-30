@@ -20,6 +20,7 @@ priv fn resume_view(mut b: Browser, id: u64, view: Option<InboxView>) needs { st
 
 priv struct Browser {
     stage: Option<Stage> = .None,
+    tag_source: str = "",
     stage_armed: bool = false,
     actions: Menu = .Closed,
     exchange_text: str = "",
@@ -293,7 +294,7 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
         if event.kind == ui.engine.EV_QUIT { return 0 }
         // The picker runs synchronously. Its blur can arrive after its result.
         if event.kind == ui.engine.EV_BLUR || event.kind == ui.engine.EV_FOCUS { b.stage_armed = false }
-        if event.kind == ui.engine.EV_BLUR { focused = false; b.actions = .Closed; b.exchange_text = ""; b.shared = .None; b.pending = .None; b.review = .None; b.prompt = .None; scene.invalidate() }
+        if event.kind == ui.engine.EV_BLUR { focused = false; b.actions = .Closed; b.exchange_text = ""; b.shared = .None; b.pending = .None; b.review = .None; blur_prompt(mut b); scene.invalidate() }
         if event.kind == ui.engine.EV_FOCUS {
             focused = true
             next_refresh = 0
@@ -315,7 +316,7 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
             if !b.wide { b.links = .Closed; b.link_start = 0; b.actions = .Closed; b.exchange_text = ""; b.shared = .None }
             scene.input_with(mut b, input, draw_inbox, ignore_list)
         } else if focused && b.stage.is_some() {
-            stage_input(mut b,input,click)
+            stage_input(mut b,input,click,appearance.optional_picker)
         } else if focused && b.actions != .Closed {
             intent = action_input(mut b,sh,input,click)
         } else if focused && b.shared.is_some() {
@@ -340,9 +341,12 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
                 .CarryTag => { let message = carry_note_tag(mut b,appearance.optional_picker); b.notice = message },
                 .TagPath => begin_prompt(mut b,.TagFile),
                 .ReceiveTags => {
-                    let path = b.field.doc.to_str()
-                    b.notice = if tag_file(appearance.optional_picker,"--receive",path) is .Some(out) { tag_status(out,true) }
-                        else { "Check Fibril configuration before retrying" }
+                    let home = std.sys.Env.var("HOME") ?? ""
+                    b.stage_armed = false
+                    let digest = b.field.doc.to_str()
+                    b.stage = prepare_release(home,b.tag_source,digest)
+                    b.notice = if b.stage.is_none() { "Check the pending file and Circulation settings" }
+                        else { "Verify the run, devices, digest and destination with the sender." }
                 },
                 .SavePaste => { let text = std.mem.replace(mut b.exchange_text,""); save_paste(mut b,text) },
                 .PasteNote => if sh.clipboard_read() is .Some(text) { save_paste(mut b,text) } else { b.notice = "No clipboard text available" },

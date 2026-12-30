@@ -5,6 +5,28 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Desktop tag release · observed on Linux
+
+The receiver should only see the tag bytes approved for this run.
+This assumes a trusted route configuration, private stable directories,
+an independently checked digest and a picker that enforces it. The
+[desktop trial](desktop/carry_tests.blood) used two disposable homes
+on one network-disabled Linux Sway seat. It copied the pending file
+locally. It did not test transport or authenticate a sender.
+
+Cancellation left the released bytes intact and the catalogue unchanged.
+On **Review again**, substituting another valid export and trying to
+approve it left the catalogue unchanged. Restoring the approved file
+allowed acceptance without retyping a path. The recipient had the
+requested tag and zero notes. Separate checks refused a wrong device,
+wrong digest, missing picker configuration and occupied destination.
+
+Following `278bfe0`, Blood 0.0.27 passed 199 uncached headless tests,
+both lint checks and 13 selected desktop tests. SHA-256 prefixes were
+`12e786a76dfa` for development Marrow, `d715e447a7a1` for Circulation
+(`e950c90`, opt 1), `a8d3551af2d3` and `0dc2d595654d` for the Fibril
+CLI and picker (`c086200`). No new macOS, phone or crash recovery claim.
+
 ## Editing received text · observed on Linux
 
 On the changes following `346e44d`, the desktop editor uses Blood

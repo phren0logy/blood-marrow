@@ -193,7 +193,7 @@ priv fn carry_note_tag(mut b: Browser, config: Option<Picker>) -> str needs { st
     let obj = reply.objects[0]
     if obj.tags.is_empty() { return "No Fibril tags on #$id · Choose Add Fibril tag… first" }
     if obj.id.is_empty() { return unavailable }
-    let result = tag_file(config,"--carry",obj.id) ?? { return "Check Fibril before retrying" }
+    let result = tag_file(api,["--carry",obj.id.clone()]) ?? { return "Check Fibril before retrying" }
     let home = std.sys.Env.var("HOME") ?? { return "Check Fibril before retrying" }
     let path = carried_path(result,home) ?? { return tag_status(result,false) }
     b.stage = prepare_stage(home,path)
@@ -202,10 +202,10 @@ priv fn carry_note_tag(mut b: Browser, config: Option<Picker>) -> str needs { st
     "Local ~/$name · Not sent"
 }
 
-priv fn tag_file(config: Option<Picker>, mode: str, selection: str) -> Option<std.sys.Output> needs { std.sys.Process } {
-    let api = config?
+priv fn tag_file(api: Picker, move args: Vec<str>) -> Option<std.sys.Output> needs { std.sys.Process } {
     let cmd = std.sys.command(api.binary)
-    cmd.args = [api.store.clone(),mode.clone(),selection.clone()]
+    cmd.args = [api.store.clone()]
+    cmd.args.append_move(move args)
     try std.sys.Process.run_status(cmd)
 }
 

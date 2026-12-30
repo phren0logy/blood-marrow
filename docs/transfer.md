@@ -7,11 +7,11 @@ your writing private. The file includes the tag's history, which may
 reveal earlier names. It excludes the note, its assignments and other tags.
 To copy the actual writing, use [Inbox snapshots](#reviewed-inbox-snapshots).
 
-Use Fibril `eb8a709` with fresh test catalogues. Earlier exports can include
+Use [Fibril `c086200`](https://github.com/phren0logy/blood-fibril/blob/c086200bba12e08baaed42004534ec45a243ed5f/docs/picker.md#from-another-program) or a picker with the same digest check, with fresh test catalogues. Earlier exports can include
 the identifier of the item used to create a tag. Do not share those files.
 
 Use two disposable homes with separate [Fibril configurations](../README.md#if-a-test-copy-is-already-installed).
-For staging inside Marrow, put this in the sender's
+For this route, put the same labels in each device’s
 `~/.config/marrow/circulation.json` with the absolute path to your trusted
 Circulation executable. Use distinct device labels of 1–48 ASCII letters,
 digits, hyphens or underscores.
@@ -30,21 +30,22 @@ digits, hyphens or underscores.
    computer. Escape returns to the note and keeps files already written.
    If staging is unavailable, keep the tag file and follow
    [Circulation's manual procedure](https://github.com/phren0logy/blood-circulation/blob/main/docs/paired-link.md#release-directly-to-a-picker).
-3. Move the pending file privately. Independently confirm the run ID,
-   labels, digest and original tag filename with the receiver. On the
-   receiver, set `RUN`, `DIGEST`, `PENDING` and `OUTPUT` from that review.
-   Use a fresh absolute output path with the original tag filename.
-   For the example labels, run
-
-   ```sh
-   circulation-link accept "$RUN" desk laptop "$DIGEST" "$OUTPUT" < "$PENDING"
-   ```
-
-4. Only after exit zero, choose **Bring in → Review a Fibril tag file…**
-   and enter the released output path. Check the proposed change in
-   Fibril. Accept to update the catalogue or cancel to leave it alone.
-   No note is created or tagged. Neither the file nor its name proves
-   who sent it.
+3. Move the file privately without renaming it. On the receiving desktop
+   choose **Notes → Bring in → Receive a Fibril tag file…**. Paste its
+   absolute path and choose **Next**. Get the 64 lowercase hex digits of
+   the BLAKE3 digest from the sender over a separate trusted channel.
+   Paste them and choose **Preview**. Never use the incoming file itself
+   as evidence of who sent it.
+4. Compare the run ID, sender, receiver and digest with the sender.
+   Check the local destination `~/<run>.tags`. **Prepare to release**,
+   then **Release and review** (Ctrl+Enter, then Y on Linux) asks
+   Circulation to verify the envelope and write the file. Escape before
+   confirmation writes nothing. An existing different file blocks release.
+5. Fibril opens the released file and checks it against the same digest.
+   Review the change before accepting. Cancelling leaves the file on disk
+   and the catalogue unchanged. **Review again** checks that same file
+   without asking for its path again. A replacement with different bytes
+   cannot be accepted. No note is created or tagged.
 
 ## Reviewed Inbox snapshots
 

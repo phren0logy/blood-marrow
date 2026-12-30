@@ -44,7 +44,7 @@ priv fn commands(b: Browser) -> Vec<(str,Command)> {
     for (name,intent) in [("Open Capture for typing or system dictation",BrowserIntent.Switch(.Capture)),
         ("Paste as new Inbox note",.PasteNote),("Review clipboard before saving…",.ReviewPaste),
         ("Import a note file accepted by Circulation…",.BringFile),
-        ("Review a Fibril tag file…   /   No notes",.TagPath)] {
+        ("Receive a Fibril tag file…   /   Circulation",.TagPath)] {
         if std.text.lower(name).contains(needle) { rows.push((name.clone(),.Go(intent))) }
     }
     if b.actions == .Bring { return rows }

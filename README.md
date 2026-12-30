@@ -2,15 +2,16 @@
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/marrow.png">
-  <img src="docs/media/marrow.webp" width="960" alt="Marrow tour. Capture a reminder, link a checklist in Sonar, tag a saved note with radio, then review and stage only that tag locally. An animation illustrates the manual handoff before the receiver reviews the tag in Fibril.">
+  <img src="docs/media/marrow.webp" width="960" alt="Marrow tour. Capture a reminder, link a checklist in Sonar, tag a saved note with radio, then review and stage only that tag locally. Move the file privately, check the digest and release it in Marrow, then review the tag separately in Fibril.">
 </picture>
 
 **Carry a tag. Keep the note.** Capture a reminder, link a checklist and
 explore it in Sonar. Then watch **Copy & export** prepare just the `radio` tag
 and its history. **Staged** means the file is still on your device.
-The animation illustrates the [manual handoff](docs/transfer.md#carry-one-fibril-tag).
-After Circulation releases the file, the receiver can review it in
-**Bring in** without importing a single note.
+Move the file privately. In **Bring in**, the receiver checks the
+[handoff details](docs/transfer.md#carry-one-fibril-tag) and releases the
+file through Circulation. Fibril asks separately before adding the tag.
+No terminal or second path entry is needed after setup.
 
 [Download the tour with sound (MP4, 24 seconds, 3.5 MB)](docs/media/marrow.mp4?raw=true)
 
