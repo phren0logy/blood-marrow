@@ -13,10 +13,9 @@ Private desktop test copies only. General release remains on hold.
   The installed beefmarchy binary passed the isolated Sway tag handoff
   including resize, focus loss, cancellation and file replacement.
   Strix checked receive, retry and exact readback only.
-- The existing Mac installer was completing the desktop update at handoff.
-  Recover its final report before taking any further installation action.
-  Verify installed revision, backup and disposable checks before retrying.
-  No new simulator change was requested for this desktop fix.
+- Mac build 14 installed from `07c612d`. Signed bundle and build 13 rollback
+  verified. 195 tests passed with six Linux skips. Disposable CLI replay,
+  conflict and exact UTF-8 checks passed. No GUI or simulator trial.
 - Keep the physical iPhone on hold. Build 4 was last confirmed and build 5
   staged. Do not interrupt a running app or touch live profiles.
 
@@ -25,7 +24,7 @@ Private desktop test copies only. General release remains on hold.
 1. Check git status and origin/main, then read AGENTS.md and the Blood
    skill. Check official releases including prereleases and blood update
    --check before building. No uncommitted code or pending branch at handoff.
-2. Reconcile the Mac report with the coordinator. No linked checkout needs
+2. All three desktop installers finished. No linked checkout needs
    to push. Preserve private evidence, settings and rollback copies.
 3. For new changes use the root verification workflow and the isolated
    [desktop trials](docs/trials.md). Use disposable homes and a digest-aware
