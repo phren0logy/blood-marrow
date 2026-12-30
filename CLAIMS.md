@@ -21,6 +21,18 @@ allowed acceptance without retyping a path. The recipient had the
 requested tag and zero notes. Separate checks refused a wrong device,
 wrong digest, missing picker configuration and occupied destination.
 
+Following `2ccb28e`, a prepared release must expire on resize or focus
+loss. In the private Sway trial the original optimized build released
+the file on Y after shrinking and restoring the window. With direct
+event polling during review, neither resize (640 × 460 then 960 × 640)
+nor hiding and restoring the window allowed Y to write a file or
+change the catalogue. Preparing again and confirming succeeded.
+Five selected desktop checks passed with the optimized Linux build
+(`50a367cb421b`, Blood 0.0.27) and the same helpers listed below.
+This samples one sequence per interruption on the receiver. All 201
+uncached headless tests passed, including cancellation copy and the
+timeout case where the result remains unknown.
+
 Following `278bfe0`, Blood 0.0.27 passed 199 uncached headless tests,
 both lint checks and 13 selected desktop tests. SHA-256 prefixes were
 `12e786a76dfa` for development Marrow, `d715e447a7a1` for Circulation

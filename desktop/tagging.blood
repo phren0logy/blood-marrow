@@ -211,7 +211,9 @@ priv fn tag_file(api: Picker, move args: Vec<str>) -> Option<std.sys.Output> nee
 
 priv fn tag_status(output: std.sys.Output, receiving: bool) -> str {
     if !output.timed_out {
-        if output.status == .Code(2) && output.stdout == "cancelled\n" { return "Tag review cancelled" }
+        if output.status == .Code(2) && output.stdout == "cancelled\n" {
+            return if receiving { "File released locally · Import cancelled · No tags added" } else { "Tag review cancelled" }
+        }
         if output.status == .Code(3) && output.stdout.is_empty() { return "Cannot open review · Check Fibril and file" }
         if receiving && output.status == .Code(0) && output.stdout == "ok\n" { return "Tags accepted in Fibril · No notes attached" }
     }

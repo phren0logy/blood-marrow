@@ -1,5 +1,12 @@
 namespace desktop
 
+test "Cancelling Fibril review distinguishes local release from import" {
+    let reply = std.sys.Output { status: .Code(2), stdout: "cancelled\n", stderr: "" }
+    assert tag_status(reply,true) == "File released locally · Import cancelled · No tags added"
+    assert tag_status(reply,false) == "Tag review cancelled"
+    assert tag_status(std.sys.Output { timed_out: true, ..reply },true) == "Check Fibril before retrying"
+}
+
 test "Bring in previews an explicit tag file without applying it to the selected note" {
     provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
         assert marrow.create_profile("/lab")
@@ -115,6 +122,19 @@ priv fn carry_trial(dir: str, display: str, ipc: str, binary: str) -> bool
             if !sender && cancel {
                 carry_keys(dir,display,[file.clone(),"-k","Return"])?
                 carry_keys(dir,display,[trusted.clone(),"-k","Return"])?
+                for steps in [["resize set 640 460","resize set 960 640"],["move scratchpad","scratchpad show"]] {
+                    phase = "interrupt prepared release · ${steps[0]}"
+                    carry_keys(dir,display,approve.clone())?
+                    for action in steps {
+                        std.sys.Clock.sleep(std.time.millis(350))
+                        let _ = std.sys.Process.run(isolated("/usr/bin/swaymsg",dir,display,["-s","$dir/$ipc",action.clone()]))?
+                    }
+                    carry_keys(dir,display,["y"])?
+                    std.sys.Clock.sleep(std.time.millis(350))
+                    if std.sys.Fs.exists(released)? { phase.push(" · unexpected release"); return false }
+                    if std.sys.Fs.read("$store/catalogue.fibril")? != attached { phase.push(" · catalogue changed"); return false }
+                }
+                phase = "fresh release"
                 carry_keys(dir,display,approve.clone())?
                 if std.sys.Fs.exists(released)? { return false }
                 carry_keys(dir,display,["y"])?

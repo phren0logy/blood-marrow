@@ -289,7 +289,10 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
         let kind = scene.step_host_with(b, mut sh, draw_inbox)
         let active = scene.wants_frame()
         if !(kind is .Idle) || sh.has_pending_submit() { let _ = sh.present(mut scene, kind, active) }
-        if sh.poll_window(16, mut events, mut scene, ui.OutlineText {}) == 0 { continue }
+        // Live layout may consume resize events before the review sees them.
+        let count = if b.stage.is_some() { sh.poll(16,mut events) }
+            else { sh.poll_window(16, mut events, mut scene, ui.OutlineText {}) }
+        if count == 0 { continue }
         let event = events[0]
         if event.kind == ui.engine.EV_QUIT { return 0 }
         // The picker runs synchronously. Its blur can arrive after its result.

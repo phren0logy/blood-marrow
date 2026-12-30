@@ -40,10 +40,12 @@ digits, hyphens or underscores.
    Check the local destination `~/<run>.tags`. **Prepare to release**,
    then **Release and review** (Ctrl+Enter, then Y on Linux) asks
    Circulation to verify the envelope and write the file. Escape before
-   confirmation writes nothing. An existing different file blocks release.
+   confirmation writes nothing. If you resize the window or switch away
+   after **Prepare to release**, review the details and prepare again.
+   Pressing Y alone then does nothing. An existing different file blocks release.
 5. Fibril opens the released file and checks it against the same digest.
-   Review the change before accepting. Cancelling leaves the file on disk
-   and the catalogue unchanged. **Review again** checks that same file
+   Review the change before accepting. If you cancel here, the file stays
+   at `~/<run>.tags` and Fibril adds no tags. **Review again** checks that same file
    without asking for its path again. A replacement with different bytes
    cannot be accepted. No note is created or tagged.
 
