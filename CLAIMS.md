@@ -5,6 +5,27 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## App text exchange · observed on Linux
+
+On the changes following `31b2c47`, Blood 0.0.27 passed 198 uncached
+headless tests. [Receipt tests](marrow/receive_tests.blood) checked
+identical retries, divergent input, stale revisions, a distinct profile
+with the same ID, multiple references on stdin and UTF-8 output.
+The guarantee assumes independent profile tokens and a current local
+snapshot. An old receipt cannot select a later revision. There is no
+guarantee about what a receiving application does with the bytes.
+
+Thirteen desktop tests passed in network-disabled private Sway after
+an initial compiler resource refusal before execution. Development
+Marrow SHA-256 prefix `12c1efbf7cb3` used the same Fibril and Circulation
+binaries as the capture trial below. The [clipboard trial](desktop/inbox_tests.blood)
+passed a real receipt to the configured command on stdin, checked the
+checklist, then read back the original, immediate paste and reviewed
+quote. [Review tests](desktop/shared_tests.blood) covered cancellation
+and an outside edit. The [mobile test](mobile/review_tests.blood) used
+MemFs to exercise changed input, occupied output and successful readback.
+No device, Files integration, macOS, power-loss or real delivery claim.
+
 ## Capture and exchange · observed on Linux
 
 The invariant is that browsing, cancelling an archive and copying a

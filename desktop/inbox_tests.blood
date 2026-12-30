@@ -267,21 +267,32 @@ priv fn clipboard_trial(dir: str, display: str, ipc: str, binary: str) -> bool
     let profile = "$dir/clipboard"
     let _ = std.sys.Process.run(isolated(binary,dir,display,["--profile",profile.clone(),"init"]))?
     let text = "Voice memo Δ\nEmail the studio.  "
-    let delivery = isolated(binary,dir,display,["--profile",profile.clone(),"receive","72"])
-    if query(delivery,text)? != "{\"Saved\":{\"id\":1}}\n" { return false }
+    std.sys.Fs.make_dir_all("$dir/.config/marrow")?
+    std.sys.write_text("$dir/.config/marrow/profile","$profile\n")?
+    let source = marrow.inbox(profile) ?? { return false }
+    let account = source.account_token()
+    let delivery = isolated(binary,dir,display,["receive","72"])
+    let receipt = query(delivery,text)?
+    if receipt != "$account:1:0\n" { return false }
+    let tasks = query(isolated(binary,dir,display,["text","-","checklist"]),receipt)?
+    if tasks != "- [ ] Voice memo Δ\n- [ ] Email the studio." { return false }
     let app = launch_child(isolated(binary,dir,display,["--profile",profile.clone(),"inbox"]))?
     defer std.sys.IoChild.abort(move app)
     if !mapped(dir,display,ipc,"io.github.phren0logy.marrowlab")? { return false }
-    for action in ["copy note","paste as new","markdown quote","paste as new"] {
+    for action in ["copy note","paste as new","markdown quote","review clipboard"] {
         let _ = std.sys.Process.run(isolated("/usr/bin/wtype",dir,display,["-M","ctrl","k","-m","ctrl",action.clone(),"-k","Return"]))?
         std.sys.Clock.sleep(std.time.millis(350))
+        if action == "markdown quote" || action == "review clipboard" {
+            let _ = std.sys.Process.run(isolated("/usr/bin/wtype",dir,display,["-M","ctrl","-k","Return","-m","ctrl"]))?
+            std.sys.Clock.sleep(std.time.millis(350))
+        }
     }
     let list = marrow.inbox(profile) ?? { return false }
     if list.len() != 3 { std.sys.Stdio.eprintln("Expected a separate pasted note"); return false }
-    let quote = std.sys.Process.run(isolated(binary,dir,display,["--profile",profile.clone(),"text","3","0"]))?
+    let quote = std.sys.Process.run(isolated(binary,dir,display,["--profile",profile.clone(),"text","$account:3:0"]))?
     if quote.stdout != "> Voice memo Δ\n> Email the studio.  " { return false }
     for id in ["1","2"] {
-        let output = std.sys.Process.run(isolated(binary,dir,display,["--profile",profile.clone(),"text",id.clone(),"0"]))?
+        let output = std.sys.Process.run(isolated(binary,dir,display,["--profile",profile.clone(),"text","$account:$id:0"]))?
         if output.stdout != text { return false }
     }
     true

@@ -28,6 +28,21 @@ text stays on screen. An unresolved save offers **Retry save** and blocks
 navigation. These flows have [headless touch tests](../mobile/navigation_tests.blood).
 Device layout and keyboard behavior need separate verification.
 
+### Exchange text with another app
+
+In the development container, place a nonblank UTF-8 file named
+`Marrow-in.txt` in Documents. In **Notes → More**, choose **Bring in
+Marrow-in.txt…**. Review the text and confirm **Add one Inbox note**.
+The file stays in place. Confirming a second import creates another note.
+
+For the other direction, open a saved Inbox note and use **More** to
+choose plain text, quote, checklist, clean transcript or coding brief.
+Review and confirm **Write Marrow-out.txt**. Move the file out of
+Documents before exporting again. Marrow refuses to overwrite it.
+Tags and history stay in Marrow. [Headless checks](../mobile/review_tests.blood)
+cover file handling. Access through Files and the system share sheet
+has not been verified on a device.
+
 ### Search, tags and links
 
 In **Notes → Inbox**, combine **Search** (literal, case-sensitive body

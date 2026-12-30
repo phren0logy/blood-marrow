@@ -43,6 +43,6 @@ priv fn receive_cli(path: str, args: Vec<str>) -> u8
         ReceiveError.Conflict => { return report(3,"conflict","Check the profile and previous delivery before retrying.") },
         ReceiveError.Uncertain => { return report(4,"unknown","Check Inbox before retrying.") },
     }
-    std.sys.Stdio.write_out("${std.json.encode(Reply.Saved(id))}\n")?
+    std.sys.Stdio.write_out("${reference(account,id,0)}\n")?
     0
 }

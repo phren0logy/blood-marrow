@@ -1,0 +1,46 @@
+namespace mobile
+
+priv fn incoming_text(path: str) -> Option<str> needs { std.sys.Fs } {
+    let bytes = std.sys.Fs.read_regular_bounded_nofollow(path,1048576) ?? { return .None }
+    let text = bytes.to_str() ?? { return .None }
+    if text.trim().is_empty() { return .None }
+    .Some(move text)
+}
+
+priv fn review_text_file(mut m: Model, action: Action) needs { std.sys.Fs } {
+    let root = std.path.parent(m.transfer) ?? { m.notice = "Documents unavailable"; return }
+    let incoming = action == .TextIn
+    let name = if incoming { "Marrow-in.txt" } else { "Marrow-out.txt" }
+    let path = std.path.join(root,name)
+    let text = if action is .TextOut(style) {
+        let list = m.session.inbox() ?? { m.notice = "Profile unavailable"; return }
+        if m.session.displayed_index(list).is_none() { m.notice = "Reopen this note first"; return }
+        if std.sys.Fs.exists(path) ?? true { m.notice = "Move Marrow-out.txt before exporting"; return }
+        marrow.format_text(m.text,style)
+    } else {
+        incoming_text(path) ?? { m.notice = "Choose nonblank UTF-8 in Marrow-in.txt"; return }
+    }
+    switch_tool(mut m,.Review)
+    m.preview = "Documents/$name\n${quoted(text)}"
+    m.review = .Some(.TextFile(move path,move text,incoming))
+}
+
+priv fn write_copy(path: str, text: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path),.CreateNew,384)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.write_all(fd,std.bytes.of_str(text))?
+    std.sys.Fs.sync(fd,.Stable)?
+    (std.sys.Fs.read_regular_bounded_nofollow(path,text.len())?.to_str() ?? { return false }) == text
+}
+
+priv fn apply_text_file(m: Model, path: str, text: str, incoming: bool) -> str needs { std.sys.Fs, std.sys.Random } {
+    let list = m.session.inbox() ?? { return "Profile unavailable" }
+    if incoming {
+        if incoming_text(path) != .Some(text.clone()) { return "File changed · Review again" }
+        let id = list.paste(text) ?? { return "Check Inbox before retrying" }
+        return "Added Inbox note #$id · Source file kept"
+    }
+    if m.session.displayed_index(list).is_none() { return "Note changed · Review again" }
+    if write_copy(path,text) ?? false { "Verified Marrow-out.txt · Nothing sent" }
+    else { "Check Marrow-out.txt · No overwrite" }
+}

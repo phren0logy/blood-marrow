@@ -63,15 +63,16 @@ See [the text exchange walkthrough](docs/text-exchange.md) for a worked example 
 
 1. Copy the part of an email you need. Choose **Bring in → Paste as new
    Inbox note**. Marrow selects the new note and leaves Capture and
-   Scratchpad alone. For spoken input, open Capture and use system dictation
+   Scratchpad alone. Choose **Review clipboard before saving…** to check
+   the text first. For spoken input, open Capture and use system dictation
    where available, then choose **Add to Inbox**.
 2. Optionally choose **Add Fibril tag…** to add context with [Fibril](#if-a-test-copy-is-already-installed).
    **Filter by tag** searches local tags. It never attaches one.
    Cancelling the Fibril picker keeps the saved note. **Actions → Related notes** finds connections and
    **Actions → Shared tags** lets you narrow them to one tag with Tab.
 3. Select **Copy & export**. Copy just the note text to paste into an email
-   draft or coding agent. **Copy as Markdown quote** adds `> ` to each line
-   on the clipboard, preserving the original. You can also review a Markdown
+   draft or coding agent. Preview a Markdown quote, checklist, cleaned
+   transcript or coding brief, then choose **Copy result**. You can also review a Markdown
    proposal for Obsidian or
    [prepare a file for Circulation](docs/transfer.md#in-the-desktop-app).
    The original stays in Inbox. Check the text and recipient before you
@@ -82,22 +83,34 @@ tag only…** on a tagged Inbox note. [Set up offline staging and receiver
 review](docs/transfer.md#carry-one-fibril-tag). Exporting the note is a
 separate action.
 
-Marrow doesn't monitor your mailbox, record audio or submit prompts.
-For a shortcut or an adapter, use an initialized disposable profile and
-UTF-8 plain text. For example, in an empty profile:
+### Connect another app
+
+Any local app that can run a command can send UTF-8 text to Marrow and
+read it back. With a [configured test profile](#if-a-test-copy-is-already-installed),
+save a selection and get a checklist back in one pipeline.
 
 ```sh
-marrow --profile "$PROFILE" receive 42 < selected-message.txt
-marrow --profile "$PROFILE" text 1 0
+marrow receive < selected-message.txt | marrow text - checklist
 ```
 
-`receive` returns the saved ID. Use a unique numeric request per delivery
-in this profile. Repeating the same request and bytes returns the original
-ID. Changing the bytes under that request fails. Omit the number for a
-new note each time. Use `draft ID` to review the current revision.
-`text ID REVISION` writes the exact Inbox text without adding a newline,
-tags or history. A stale revision fails with no text. Check for exit zero
-before using the output elsewhere.
+For separate apps, pass the **reference** printed by `receive` from one
+to the other. You can also get one from **Notes → Copy & export → Copy
+note reference**. To choose an initialized test profile explicitly, use
+its absolute path for both commands.
+
+```sh
+ref=$(marrow --profile "$PROFILE" receive 42 < selected-message.txt) &&
+  marrow --profile "$PROFILE" text "$ref"
+```
+
+Omit the number for a new Inbox note each time. For retries, choose a
+unique numeric request per delivery in that profile. Identical retries
+return the original reference. Reusing the number for different text fails.
+`text` returns the exact saved bytes by default, without adding a newline,
+tags or history. A changed note, another profile or a note outside Inbox
+requires fresh selection. Check exit status before forwarding the result.
+[See formats, limits and examples](docs/text-exchange.md#local-apps).
+Marrow doesn't monitor your mailbox, record audio or submit prompts.
 
 ### Keep a note in Obsidian
 
@@ -249,8 +262,9 @@ An installed test copy is also called `marrow`. With no `--profile`, it uses
 the private test profile named in `~/.config/marrow/profile`. Start with
 `marrow` to capture a note, `marrow pad` to resume the Scratchpad or
 `marrow inbox` to browse. The three views share one owner per profile.
-Run `marrow --help` for the entry points. Reading or writing notes from the
-command line still takes an explicit profile.
+Run `marrow --help` for the entry points. The [app commands](#connect-another-app)
+`receive` and `text` also use this setting. Other note commands require
+an explicit `--profile`.
 
 Shared tags are optional and need [Fibril](https://github.com/phren0logy/blood-fibril),
 a separate catalogue of tags. Once it is configured, Ctrl+Shift+Enter in

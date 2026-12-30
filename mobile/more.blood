@@ -1,8 +1,8 @@
 namespace mobile
 
-priv enum Review { History(marrow.Versions), Append(marrow.AppendReview), Transfer(marrow.SnapshotReview, bool) }
+priv enum Review { History(marrow.Versions), Append(marrow.AppendReview), Transfer(marrow.SnapshotReview, bool), TextFile(str, str, bool) }
 
-priv fn run_more(mut m: Model, action: Action) needs { std.sys.Fs } {
+priv fn run_more(mut m: Model, action: Action) needs { std.sys.Fs, std.sys.Random } {
     if m.tool == .Review { review_action(mut m, action); return }
     if m.tool == .Result {
         if action == .Notes(.Inbox) {
@@ -12,6 +12,7 @@ priv fn run_more(mut m: Model, action: Action) needs { std.sys.Fs } {
         }
         return
     }
+    if action == .TextIn || action is .TextOut(_) { review_text_file(mut m,action); return }
     if action is .Daily(kind) { daily_note(mut m, kind); return }
     if action is .Jump(last) {
         m.line_start = .Some(if last { last_line(m.text) } else { 0 })
@@ -71,6 +72,11 @@ priv fn draw_more(m: Model, mut v: ui.View<Action>, active: ui.StyleId, secondar
         if m.inbox is .Some(list) {
             v.button_box("import", "Review Documents/Marrow.json", .Fill, .Fixed(48.0), secondary, .Import)
             v.text("account", "This profile\n${list.account_token()}", ui.StyleId.none())
+            v.button_box("text-in","Bring in Marrow-in.txt…",.Fill,.Fixed(48.0),secondary,.TextIn)
+        } else {
+            for (name,style) in [("Plain text",marrow.TextStyle.Plain),("Quote",.Quote),("Checklist",.Checklist),("Clean transcript",.Clean),("Coding brief",.Brief)] {
+                v.button_box(name,"$name → Marrow-out.txt…",.Fill,.Fixed(48.0),secondary,.TextOut(style))
+            }
         }
     }
 }
@@ -78,6 +84,7 @@ priv fn draw_more(m: Model, mut v: ui.View<Action>, active: ui.StyleId, secondar
 priv fn draw_review(m: Model, mut v: ui.View<Action>, active: ui.StyleId, secondary: ui.StyleId, scroll: ui.Box) {
     let .Some(review) = m.review else { return }
     let label = match review {
+        .TextFile(_,_,incoming) => if incoming { "Add one Inbox note" } else { "Write Marrow-out.txt" },
         .History(_) => "Restore v${m.selected+1} with labels",
         .Append(_) => "Append and keep Capture",
         .Transfer(_,incoming) => if incoming { "Import reviewed notes" } else { "Write local export" },

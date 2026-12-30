@@ -1,0 +1,66 @@
+namespace desktop
+
+priv fn copy_reference(mut b: Browser, sh: ui.Window) needs { ui.WindowHost, std.sys.Fs } {
+    let key = b.list.text_reference(b.cursor) ?? { b.notice = "Note changed · Refresh first"; return }
+    b.notice = if sh.clipboard_write(key) { "Reference copied · Use marrow text with this reference" } else { "Clipboard unavailable" }
+}
+
+priv fn review_paste(mut b: Browser, sh: ui.Window) needs { ui.WindowHost } {
+    let text = sh.clipboard_read() ?? { b.notice = "No clipboard text available"; return }
+    if text.trim().is_empty() { b.notice = "Clipboard is blank"; return }
+    b.exchange_text = move text
+    b.actions = .Incoming
+}
+
+priv fn prepare_copy(mut b: Browser, sh: ui.Window, style: marrow.TextStyle) needs { ui.WindowHost, std.sys.Fs } {
+    let note = b.list.open(b.cursor) ?? { b.notice = "Note changed · Refresh before copying"; return }
+    if style == .Plain {
+        b.notice = if sh.clipboard_write(note.text()) { "Note copied · Paste into your destination" } else { "Clipboard unavailable" }
+        return
+    }
+    b.exchange_text = marrow.format_text(note.text(),style)
+    b.actions = .Outgoing(style)
+}
+
+priv fn text_review_input(mut b: Browser, sh: ui.Window, input: ui.Input, click: Option<u8>) -> BrowserIntent needs { ui.WindowHost, std.sys.Fs } {
+    if click == .Some(1) || input is .Key { key: .Escape, .. } {
+        b.actions = .Closed
+        b.exchange_text = ""
+        return .Stay
+    }
+    if click != .Some(2) && !(input is .Key { key: .Enter, mods } && mods.cmd) { return .Stay }
+    let menu = b.actions
+    b.actions = .Closed
+    if menu == .Incoming { return .SavePaste }
+    let text = std.mem.replace(mut b.exchange_text,"")
+    if menu is .Outgoing(style) && b.list.open(b.cursor) is .Some(note) && marrow.format_text(note.text(),style) == text {
+        b.notice = if sh.clipboard_write(text) { "Copied · Original unchanged" } else { "Clipboard unavailable" }
+    } else { b.notice = "Note changed · Refresh before copying" }
+    .Stay
+}
+
+priv fn draw_text_review(b: Browser, mut v: ui.View<u8>) {
+    let l = b.look
+    let incoming = b.actions == .Incoming
+    let label = if incoming { "Add to Inbox" } else { "Copy result" }
+    let title = match b.actions {
+        .Incoming => "Clipboard → One new Inbox note",
+        .Outgoing(.Quote) => "Markdown quote → Clipboard",
+        .Outgoing(.Checklist) => "Checklist → Clipboard",
+        .Outgoing(.Clean) => "Clean transcript → Clipboard",
+        .Outgoing(.Brief) => "Coding brief → Clipboard",
+        _ => "Note → Clipboard",
+    }
+    v.col("exchange",ui.Box { h: .Fill, gap: 12.0, style: v.style(ui.Style { bg: .Some(l.bg) }) }.with_pad_all(20.0)) { mut v =>
+        masthead(l,mut v,title,"${b.exchange_text.len()} bytes")
+        v.scroll("preview",ui.Box { h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+            v.text("body",b.exchange_text,v.style(mono(l.ink,15.0)))
+        }
+        let button = mono(l.bg,14.0)
+        button.bg = .Some(l.accent)
+        v.row("tools",ui.Box { h: .Fixed(44.0), gap: 8.0 }) { mut v =>
+            v.button_box("cancel","Cancel    Esc",.Fill,.Fill,v.style(mono(l.ink,14.0)),1)
+            v.button_box("apply","$label    ${modifier()}+Enter",.Fill,.Fill,v.style(button),2)
+        }
+    }
+}

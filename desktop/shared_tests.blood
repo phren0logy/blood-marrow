@@ -217,8 +217,33 @@ test "Same tag closes a stale selection after a carried merge and rename" {
 
 test "copy as quote preserves indentation, empty lines and the final line ending" {
     let text = "Tide Δ\r\n\r\n  café  \r\n"
-    assert copy_text(text,.Plain) == text
-    assert copy_text(text,.Quote) == "> Tide Δ\r\n> \r\n>   café  \r\n"
-    assert copy_text("a\nb",.Quote) == "> a\n> b"
-    assert copy_text("",.Quote) == ""
+    assert marrow.format_text(text,.Plain) == text
+    assert marrow.format_text(text,.Quote) == "> Tide Δ\r\n> \r\n>   café  \r\n"
+    assert marrow.format_text("a\nb",.Quote) == "> a\n> b"
+    assert marrow.format_text("",.Quote) == ""
+}
+
+test "text review cancels without pasting and refuses an edit before copy" {
+    provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
+        assert marrow.create_profile("/lab")
+        let b = Browser { list: sample_list(2) ?? { fail NotFound {} }, wide: true }
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        b.actions = .Incoming
+        b.exchange_text = "new"
+        assert action_input(mut b,sh,.Key { key: .Enter, mods: ui.Mods {} },.None) == .Stay
+        assert b.actions == .Incoming
+        assert action_input(mut b,sh,.Cancel,.Some(1)) == .Stay
+        assert b.exchange_text == "" && b.actions == .Closed && b.list.len() == 2
+        prepare_copy(mut b,sh,.Checklist)
+        assert b.actions == .Outgoing(.Checklist) && b.exchange_text == "- [ ] wing 1"
+        let scene = ui.Scene.new<u8>(800.0,480.0)
+        let _ = scene.step_host_with(b,mut sh,draw_inbox)
+        let id = ui.key("exchange").child("tools").child("apply")
+        assert scene.a11y.speak(id).contains("Copy result")
+        let other = b.list.open(0) ?? { fail NotFound {} }
+        assert other.sync("outside edit",.Flush) == .Current
+        assert action_input(mut b,sh,.Cancel,.Some(2)) == .Stay
+        assert b.notice.contains("changed") && b.exchange_text.is_empty() && b.actions == .Closed
+    }
 }

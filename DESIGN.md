@@ -222,8 +222,10 @@ attachment. Switching to an unrelated application mid-picker remains open.
 
 ## Editor acknowledgement boundary
 
-Every CLI invocation now names one absolute disposable profile. Explicit
-initialization separates an intentional blank profile from a missing store.
+Every note command targets one absolute disposable profile. Only
+`receive` and `text` can use the desktop's configured profile when
+`--profile` is absent. Explicit initialization separates an intentional
+blank profile from a missing store.
 The full replacement command requires text, tags and flag. Text edits in
 the editor change only the visible text.
 
@@ -236,6 +238,23 @@ uncertain edit can advance only from the same base or an exact successor.
 Keep conflicts open for review. The desktop adapter still has to present
 these states and retain the returned later buffer. The CLI remains a
 low-level command interface and rejects unacknowledged submissions.
+
+## Local text exchange
+
+An app sends one selected body on stdin. A successful save returns one
+reference containing the profile token, Inbox ID and initial revision.
+The caller keeps the reference separate from the document. Retrying a
+delivery returns the original receipt even if the note has since changed.
+For output, resolve that reference against one snapshot and refuse missing,
+filed or revised notes. Never guess which note was most recently added.
+This assumes a distinct profile token per independent store. A reference
+does not authenticate a caller or distinguish divergent database clones.
+
+The [formatter](marrow/text_exchange.blood) changes only an outgoing copy.
+The desktop previews transformations and reopens the selected revision
+before copying. The phone trial reviews local files. Neither path infers
+a recipient from text or tags. Cross-device review remains a separate
+[Circulation operation](docs/transfer.md).
 
 ## Private Wayland input probe
 

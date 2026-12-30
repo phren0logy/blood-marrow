@@ -8,16 +8,17 @@ test "receive keeps unfinished writing, retries one delivery and sends only the 
         let pad = open_session("/lab",true) ?? { fail NotFound {} }
         assert capture.sync("unsent",.Flush) == .Current && pad.sync("outline",.Flush) == .Current
         let before = inspect(path)?
+        let key = "${before.account}:2:0"
         let body = "From: studio\r\n\r\nΔ  $(do nothing)\n"
         for _ in 0..2 {
             std.sys.Stdio.Capture.feed_text(body)
             assert launch(["--profile","/lab","receive","42"])? == 0
-            assert std.sys.Stdio.Capture.stdout_text()? == "{\"Saved\":{\"id\":2}}\n"
+            assert std.sys.Stdio.Capture.stdout_text()? == "$key\n"
             std.sys.Stdio.Capture.clear_stdout()
         }
         let saved = inspect(path)?
         assert saved.inbox == [2u64] && saved.stash == before.stash && active_pad(saved) == active_pad(before)
-        assert run(path,["text","2","0"])? == 0
+        assert run(path,["text",key.clone()])? == 0
         assert std.sys.Stdio.Capture.stdout_text()? == body
         std.sys.Stdio.Capture.clear_stdout()
         assert run(path,["origin","2","0"])? == 0 && std.sys.Stdio.Capture.stdout_text()? == "null\n"
@@ -30,7 +31,7 @@ test "receive keeps unfinished writing, retries one delivery and sends only the 
         let list = inbox("/lab") ?? { fail NotFound {} }
         let s = list.open(0) ?? { fail NotFound {} }
         assert s.sync("revised",.Flush) == .Current
-        assert run(path,["text","2","0"])? == 3 && std.sys.Stdio.Capture.stdout_text()? == ""
+        assert run(path,["text",key.clone()])? == 3 && std.sys.Stdio.Capture.stdout_text()? == ""
         std.sys.Stdio.Capture.feed_text(body)
         assert launch(["--profile","/lab","receive","42"])? == 0
         let after = inspect(path)?
@@ -43,5 +44,38 @@ test "receive keeps unfinished writing, retries one delivery and sends only the 
         std.sys.Stdio.Capture.feed_text("x".repeat(NOTE_LIMIT))
         assert launch(["--profile","/lab","receive"])? == 2
         assert inspect(path)? == archived
+    }
+}
+
+test "exchange formats a selected revision and refuses cross-profile references without leaking text" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture } {
+        assert create_profile("/a") && create_profile("/b")
+        let a = inbox("/a") ?? { fail NotFound {} }
+        let b = inbox("/b") ?? { fail NotFound {} }
+        assert a.paste("  Δ  \r\n\n- [x] done\n")? == 1
+        assert b.paste("Other profile")? == 1
+        let list = inbox("/a") ?? { fail NotFound {} }
+        let key = list.text_reference(0) ?? { fail NotFound {} }
+        let path = "/a/marrow-lab.db"
+        let before = inspect(path)?
+        for (style,expected) in [("checklist","- [ ] Δ\n- [x] done"),("clean","Δ - [x] done"),("plain","  Δ  \r\n\n- [x] done\n")] {
+            assert run(path,["text",key.clone(),style.clone()])? == 0
+            assert std.sys.Stdio.Capture.stdout_text()? == expected
+            std.sys.Stdio.Capture.clear_stdout()
+        }
+        assert format_text("say \"hi\"\n",.Brief) == "Context for review (JSON string)\n\"say \\\"hi\\\"\\n\"\n\nTask: "
+        std.sys.Stdio.Capture.feed_text("$key\n")
+        assert run(path,["text","-","clean"])? == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == "Δ - [x] done"
+        std.sys.Stdio.Capture.clear_stdout()
+        std.sys.Stdio.Capture.feed_text("$key\n$key\n")
+        assert run(path,["text","-"])? == 2
+        assert run("/b/marrow-lab.db",["text",key.clone()])? == 3
+        assert run(path,["text",key.clone(),"unknown"])? == 2
+        assert run(path,["text","1","0"])? == 2
+        assert std.sys.Stdio.Capture.stdout_text()? == "" && inspect(path)? == before
+        let s = list.open(0) ?? { fail NotFound {} }
+        assert s.sync("New version",.Flush) == .Current && list.text_reference(0).is_none()
+        assert run(path,["text",key.clone(),"brief"])? == 3 && std.sys.Stdio.Capture.stdout_text()? == ""
     }
 }

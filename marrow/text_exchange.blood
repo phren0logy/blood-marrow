@@ -1,0 +1,64 @@
+namespace marrow
+
+@derive(Copy, Eq)
+pub enum TextStyle { Plain, Quote, Checklist, Clean, Brief }
+
+priv fn text_style(name: str) -> Option<TextStyle> {
+    match name {
+        "plain" => .Some(.Plain), "quote" => .Some(.Quote), "checklist" => .Some(.Checklist),
+        "clean" => .Some(.Clean), "brief" => .Some(.Brief), _ => .None,
+    }
+}
+
+// Only the outgoing copy changes. A brief treats the entire note as quoted data.
+pub fn format_text(text: str, style: TextStyle) -> str {
+    if style == .Plain || text.is_empty() { return text.clone() }
+    if style == .Brief { return "Context for review (JSON string)\n${std.json.encode(text)}\n\nTask: " }
+    if style == .Quote {
+        let final_break = text.ends_with("\n")
+        let end = if final_break { text.len()-1 } else { text.len() }
+        let lines = text[..end].clone().replace("\n","\n> ")
+        return if final_break { "> $lines\n" } else { "> $lines" }
+    }
+    let out = ""
+    for line in text.split("\n") {
+        let item = line.trim()
+        if item.is_empty() { continue }
+        if !out.is_empty() { out.push(if style == .Clean { " " } else { "\n" }) }
+        if style == .Checklist && !item.starts_with("- [ ] ") && !item.starts_with("- [x] ") && !item.starts_with("- [X] ") {
+            out.push("- [ ] ")
+        }
+        out.push(item)
+    }
+    out
+}
+
+priv fn reference(account: str, id: u64, revision: u64) -> str { "$account:$id:$revision" }
+
+pub fn Inbox.text_reference(list: Inbox, index: u64) -> Option<str> needs { std.sys.Fs } {
+    let _ = list.open(index)?
+    let row = list.rows[index]
+    .Some(reference(list.account,row.id,row.revision))
+}
+
+priv fn outgoing(path: str, args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { bsqlite.Error, std.sys.IoError } {
+    let invalid = "Use text ACCOUNT:ID:REVISION [plain|quote|checklist|clean|brief]."
+    if args.len() < 2 || args.len() > 3 { return report(2,"usage",invalid) }
+    let key = if args[1] == "-" {
+        let bytes = std.sys.Stdio.read_all_bytes(128) ?? { return report(2,"invalid_reference",invalid) }
+        let line = bytes.to_str() ?? { return report(2,"invalid_reference",invalid) }
+        if line.ends_with("\n") { line[..line.len()-1].clone() } else { move line }
+    } else { args[1].clone() }
+    if key.len() > 74 { return report(2,"invalid_reference",invalid) }
+    let parts = key.split(":")
+    if parts.len() != 3 { return report(2,"invalid_reference",invalid) }
+    let id = std.num.parse_u64(parts[1]) ?? { return report(2,"invalid_reference",invalid) }
+    let rev = std.num.parse_u64(parts[2]) ?? { return report(2,"invalid_reference",invalid) }
+    let style = text_style(args.get_view(2) ?? "plain") ?? { return report(2,"invalid_format",invalid) }
+    let owner = inspect(path)?
+    if reference(owner.account,id,rev) != key { return report(3,"wrong_profile","Check the profile and note reference.") }
+    let buffer = saved_buffer(owner,id) ?? { return report(3,"missing_draft","Select a saved Inbox note.") }
+    if buffer.version != (.Inbox { id, revision: rev }) { return report(3,"stale","Review the changed note and copy a fresh reference.") }
+    std.sys.Stdio.write_out(format_text(buffer.note.text,style))?
+    0
+}

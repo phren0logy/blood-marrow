@@ -22,6 +22,7 @@ priv struct Browser {
     stage: Option<Stage> = .None,
     stage_armed: bool = false,
     actions: Menu = .Closed,
+    exchange_text: str = "",
     action_cursor: u64 = 0,
     shared: Option<Shared> = .None,
     prompt: Option<Prompt> = .None,
@@ -74,7 +75,7 @@ priv fn destination(action: marrow.InboxAction) -> str {
 }
 
 @derive(Copy, Eq)
-priv enum BrowserIntent { Stay, Close, Edit, CopyNote(CopyStyle), PasteNote, TagNote, CarryTag, TagPath, ReceiveTags, BringFile, SendFile, Preview, History, Exchange, SharedTags, Related, Sonar, Switch(Task), SetLayout(Layout), Daily(marrow.DailyAction) }
+priv enum BrowserIntent { Stay, Close, Edit, CopyNote(marrow.TextStyle), CopyRef, ReviewPaste, SavePaste, PasteNote, TagNote, CarryTag, TagPath, ReceiveTags, BringFile, SendFile, Preview, History, Exchange, SharedTags, Related, Sonar, Switch(Task), SetLayout(Layout), Daily(marrow.DailyAction) }
 
 priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent needs { std.sys.Fs } {
     let plain = !mods.cmd && !mods.ctrl && !mods.opt && !mods.shift
@@ -292,7 +293,7 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
         if event.kind == ui.engine.EV_QUIT { return 0 }
         // The picker runs synchronously. Its blur can arrive after its result.
         if event.kind == ui.engine.EV_BLUR || event.kind == ui.engine.EV_FOCUS { b.stage_armed = false }
-        if event.kind == ui.engine.EV_BLUR { focused = false; b.actions = .Closed; b.shared = .None; b.pending = .None; b.review = .None; b.prompt = .None; scene.invalidate() }
+        if event.kind == ui.engine.EV_BLUR { focused = false; b.actions = .Closed; b.exchange_text = ""; b.shared = .None; b.pending = .None; b.review = .None; b.prompt = .None; scene.invalidate() }
         if event.kind == ui.engine.EV_FOCUS {
             focused = true
             next_refresh = 0
@@ -311,7 +312,7 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
             b.stage_armed = false
             b.review = .None
             b.wide = width >= 800.0 && height >= 480.0
-            if !b.wide { b.links = .Closed; b.link_start = 0; b.actions = .Closed; b.shared = .None }
+            if !b.wide { b.links = .Closed; b.link_start = 0; b.actions = .Closed; b.exchange_text = ""; b.shared = .None }
             scene.input_with(mut b, input, draw_inbox, ignore_list)
         } else if focused && b.stage.is_some() {
             stage_input(mut b,input,click)
@@ -332,7 +333,9 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
         }
         match intent {
                 .Daily(action) => daily(mut b,action),
-                .CopyNote(style) => copy_note(mut b,sh,style),
+                .CopyNote(style) => prepare_copy(mut b,sh,style),
+                .CopyRef => copy_reference(mut b,sh),
+                .ReviewPaste => review_paste(mut b,sh),
                 .TagNote => tag_note(mut b,appearance.optional_picker),
                 .CarryTag => { let message = carry_note_tag(mut b,appearance.optional_picker); b.notice = message },
                 .TagPath => begin_prompt(mut b,.TagFile),
@@ -341,7 +344,8 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
                     b.notice = if tag_file(appearance.optional_picker,"--receive",path) is .Some(out) { tag_status(out,true) }
                         else { "Check Fibril configuration before retrying" }
                 },
-                .PasteNote => paste_note(mut b,sh),
+                .SavePaste => { let text = std.mem.replace(mut b.exchange_text,""); save_paste(mut b,text) },
+                .PasteNote => if sh.clipboard_read() is .Some(text) { save_paste(mut b,text) } else { b.notice = "No clipboard text available" },
                 .SharedTags => start_shared(mut b,appearance.optional_picker),
                 .Related => start_related(mut b,appearance.optional_picker),
                 .Switch(task) => { appearance.destination = .Some(task); return 0 },

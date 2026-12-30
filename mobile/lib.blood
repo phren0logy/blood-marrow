@@ -8,7 +8,7 @@ priv enum Action {
     Layout, Keep, Send, Retry, Resume, Previous, Next, Capture, Pad, Notes(marrow.Folder), Open(u64), OpenSaved,
     Tool(Tool), Apply, Flagged, Flag, RemoveTag(u64), Append(u64),
     Daily(marrow.DailyAction), History, Import, Older, Newer, Confirm, Jump(bool),
-    Pick(PhoneTarget),
+    Pick(PhoneTarget), TextIn, TextOut(marrow.TextStyle),
 }
 
 @derive(Copy, Eq)

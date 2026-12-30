@@ -1,7 +1,7 @@
 namespace marrow
 
 @derive(Copy)
-priv enum View { Text, Plain, Markdown, Origin }
+priv enum View { Text, Markdown, Origin }
 
 @derive(std.Json)
 priv struct Origin { account: str, id: u64, revision: u64 }
@@ -27,7 +27,6 @@ priv fn quick_open(path: str, id: u64, revision: u64, view: View) -> u8
         return report(3, "stale", "Review the current draft before opening.")
     }
     let body = match view {
-        .Plain => buffer.note.text.clone(),
         .Text => "${std.json.encode(buffer.note.text)}\n",
         .Markdown => markdown_preview(buffer.note.text),
         .Origin => origin(owner, id),

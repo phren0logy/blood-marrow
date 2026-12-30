@@ -170,3 +170,50 @@ test "iPhone exports one selected note and rechecks the addressed packet before 
         assert b.model.inbox is .Some(view) && view.open(0) is .Some(copy) && copy.text() == "Pond Δ"
     }
 }
+
+test "phone reviews plain files, rejects changed input and never overwrites another app's result" {
+    provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
+        assert marrow.create_profile("/lab")
+        let s = marrow.open_session("/lab",false) ?? { fail NotFound {} }
+        let c = Capture.new(move s,.Relay)
+        c.model.line_mode = true
+        c.model.transfer = "/lab/Marrow.json"
+        let input = "/lab/Marrow-in.txt"
+        let output = "/lab/Marrow-out.txt"
+        let source = "café\r\nPack tent  "
+        std.sys.write_text(input,source)?
+        assert c.commit(0,"unfinished",ui.doc.Selection {})
+        navigate(mut c.model,.Notes(.Inbox))
+        for changed in [true,false] {
+            switch_tool(mut c.model,.Menu)
+            run_tool(mut c.model,.TextIn)
+            assert c.model.tool == .Review && c.model.preview.contains("Pack tent")
+            if changed { std.sys.write_text(input,"replacement")? }
+            run_tool(mut c.model,.Apply)
+            run_tool(mut c.model,.Confirm)
+            assert c.model.tool == .Result
+            let list = marrow.inbox("/lab") ?? { fail NotFound {} }
+            if changed {
+                assert list.len() == 0 && c.model.notice.contains("changed")
+                std.sys.write_text(input,source)?
+            } else { assert list.len() == 1 && list.has_capture() }
+            run_tool(mut c.model,.Notes(.Inbox))
+        }
+        navigate(mut c.model,.Open(1))
+        assert c.model.text == source
+        for occupied in [true,false] {
+            switch_tool(mut c.model,.Menu)
+            run_tool(mut c.model,.TextOut(.Checklist))
+            assert c.model.tool == .Review && c.model.preview.contains("- [ ] Pack tent")
+            if occupied { std.sys.write_text(output,"outside")? }
+            run_tool(mut c.model,.Apply)
+            run_tool(mut c.model,.Confirm)
+            if occupied {
+                assert std.sys.Fs.read_text(output)? == "outside"
+                std.sys.Fs.remove(output)?
+            } else { assert std.sys.Fs.read_text(output)? == "- [ ] café\n- [ ] Pack tent" }
+        }
+        assert std.sys.Fs.read_text(input)? == source
+        assert marrow.inbox("/lab") is .Some(list) && list.len() == 1 && list.open(0) is .Some(note) && note.text() == source
+    }
+}

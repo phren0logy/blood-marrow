@@ -4,7 +4,7 @@ namespace desktop
 priv enum Command { Shortcut(u8), Open(u64), Go(BrowserIntent) }
 
 @derive(Copy, Eq)
-priv enum Menu { Closed, All, Bring, Send }
+priv enum Menu { Closed, All, Bring, Send, Incoming, Outgoing(marrow.TextStyle) }
 
 priv fn open_menu(mut b: Browser, menu: Menu) {
     b.actions = menu
@@ -19,10 +19,14 @@ priv fn note_commands(b: Browser, needle: str) -> Vec<(str,Command)> {
     for (menu,name,cmd) in [(Menu.All,"Related notes",Command.Go(.Related)),
         (.All,"Add a Fibril tag…",.Go(.TagNote)),
         (Menu.Send,"Copy note text for email or agent",.Go(.CopyNote(.Plain))),
-        (.Send,"Copy as Markdown quote",.Go(.CopyNote(.Quote))),
+        (.Send,"Copy as Markdown quote…",.Go(.CopyNote(.Quote))),
         (.Send,"Review proposal…   /   Obsidian",.Shortcut(109)),
         (.Send,"Export this note for Circulation…",.Go(.SendFile)),
         (.Send,"Carry a Fibril tag only…   /   Keep note private",.Go(.CarryTag)),
+        (.Send,"Copy note reference for another app",.Go(.CopyRef)),
+        (.Send,"Copy as checklist…",.Go(.CopyNote(.Checklist))),
+        (.Send,"Clean transcript…",.Go(.CopyNote(.Clean))),
+        (.Send,"Prepare coding brief…",.Go(.CopyNote(.Brief))),
         (.All,"Explore Sonar map",.Go(.Sonar)),(.All,"Version history",.Go(.History)),
         (.All,"Shared tags with Fibril",.Go(.SharedTags)),(.All,"Linked from",.Shortcut(98)),
         (.All,"Outgoing links",.Shortcut(108)),(.All,"Append Capture…",.Shortcut(112)),
@@ -38,7 +42,8 @@ priv fn commands(b: Browser) -> Vec<(str,Command)> {
     let rows = note_commands(b,needle)
     if b.actions == .Send { return rows }
     for (name,intent) in [("Open Capture for typing or system dictation",BrowserIntent.Switch(.Capture)),
-        ("Paste as new Inbox note",.PasteNote),("Import a note file accepted by Circulation…",.BringFile),
+        ("Paste as new Inbox note",.PasteNote),("Review clipboard before saving…",.ReviewPaste),
+        ("Import a note file accepted by Circulation…",.BringFile),
         ("Review a Fibril tag file…   /   No notes",.TagPath)] {
         if std.text.lower(name).contains(needle) { rows.push((name.clone(),.Go(intent))) }
     }
@@ -60,6 +65,7 @@ priv fn commands(b: Browser) -> Vec<(str,Command)> {
 }
 
 priv fn action_input(mut b: Browser, sh: ui.Window, input: ui.Input, click: Option<u8>) -> BrowserIntent needs { ui.WindowHost, std.sys.Fs } {
+    if b.actions == .Incoming || b.actions is .Outgoing(_) { return text_review_input(mut b,sh,input,click) }
     if click == .Some(1) || input is .Key { key: .Escape, .. } { b.actions = .Closed; return .Stay }
     if !b.field.preedit.is_empty() {
         let _ = handle(mut b.field,sh,input)
@@ -90,6 +96,7 @@ priv fn action_input(mut b: Browser, sh: ui.Window, input: ui.Input, click: Opti
 }
 
 priv fn draw_actions(b: Browser, mut v: ui.View<u8>) {
+    if b.actions == .Incoming || b.actions is .Outgoing(_) { draw_text_review(b,mut v); return }
     let l = b.look
     let paper = v.style(ui.Style { bg: .Some(l.bg) })
     v.col("actions",ui.Box { h: .Fill, gap: 7.0, style: paper }.with_pad_all(20.0)) { mut v =>
@@ -123,25 +130,7 @@ priv fn draw_actions(b: Browser, mut v: ui.View<u8>) {
     }
 }
 
-@derive(Copy, Eq)
-priv enum CopyStyle { Plain, Quote }
-
-priv fn copy_text(text: str, style: CopyStyle) -> str {
-    if style == .Plain || text.is_empty() { return text.clone() }
-    let final_break = text.ends_with("\n")
-    let end = if final_break { text.len()-1 } else { text.len() }
-    let lines = text[..end].clone().replace("\n","\n> ")
-    if final_break { "> $lines\n" } else { "> $lines" }
-}
-
-priv fn copy_note(mut b: Browser, sh: ui.Window, style: CopyStyle) needs { ui.WindowHost, std.sys.Fs } {
-    let note = b.list.open(b.cursor) ?? { b.notice = "Note changed · Refresh before copying"; return }
-    b.notice = if !sh.clipboard_write(copy_text(note.text(),style)) { "Clipboard unavailable" }
-        else if style == .Quote { "Markdown quote copied · Original unchanged" } else { "Note copied · Paste into your destination" }
-}
-
-priv fn paste_note(mut b: Browser, sh: ui.Window) needs { ui.WindowHost, std.sys.Fs, std.sys.Random } {
-    let text = sh.clipboard_read() ?? { b.notice = "No clipboard text available"; return }
+priv fn save_paste(mut b: Browser, text: str) needs { std.sys.Fs, std.sys.Random } {
     let id = b.list.paste(text) catch {
         marrow.ReceiveError.Blank => { b.notice = "Clipboard is blank"; return },
         marrow.ReceiveError.TooLarge => { b.notice = "Too much text · Paste a shorter selection"; return },

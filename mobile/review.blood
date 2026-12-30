@@ -82,8 +82,9 @@ priv fn daily_note(mut m: Model, action: marrow.DailyAction) needs { std.sys.Fs 
     navigate(mut m, .Open(id))
 }
 
-priv fn apply_review(review: Review, selected: u64) -> str needs { std.sys.Fs } {
+priv fn apply_review(m: Model, review: Review, selected: u64) -> str needs { std.sys.Fs, std.sys.Random } {
     match review {
+        .TextFile(path,text,incoming) => apply_text_file(m,path,text,incoming),
         .Append(change) => if change.apply() { "Saved to the daily note. Capture kept." } else { "Unconfirmed. Check both notes before retrying." },
         .History(versions) => match versions.restore(selected) {
             .Saved => "Restored as v${versions.latest()+2}. All earlier versions kept.",
@@ -99,7 +100,7 @@ priv fn apply_review(review: Review, selected: u64) -> str needs { std.sys.Fs } 
     }
 }
 
-priv fn review_action(mut m: Model, action: Action) needs { std.sys.Fs } {
+priv fn review_action(mut m: Model, action: Action) needs { std.sys.Fs, std.sys.Random } {
     let armed = m.armed
     m.armed = false
     let .Some(review) = m.review else { return }
@@ -115,7 +116,7 @@ priv fn review_action(mut m: Model, action: Action) needs { std.sys.Fs } {
     if !m.notice.is_empty() { return }
     if action == .Apply { m.armed = true; return }
     if action == .Confirm && armed {
-        let result = apply_review(review, m.selected)
+        let result = apply_review(m,review,m.selected)
         switch_tool(mut m, .Result)
         m.notice = move result
     }
