@@ -79,3 +79,54 @@ test "exchange formats a selected revision and refuses cross-profile references 
         assert run(path,["text",key.clone(),"brief"])? == 3 && std.sys.Stdio.Capture.stdout_text()? == ""
     }
 }
+
+@timeout(ms: 120000)
+test "built CLI pipes a receipt only to its original profile and revision" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-receipts")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let binary = build_cli(dir)?
+        let a = dir.join("a")?
+        let b = dir.join("b")?
+        let first = "  Café Δ\r\n👩🏽‍💻\n"
+        let second = "別のメモ\n"
+        for path in [a.clone(),b.clone()] {
+            let init = cli_output(binary,path,["init"])?
+            assert init.status == .Code(0) && init.stderr.is_empty()
+        }
+        let source = cli_output(binary,a,["receive","42"],first)?
+        let other = cli_output(binary,b,["receive","42"],second)?
+        let left = inspect("$a/marrow-lab.db")?
+        let right = inspect("$b/marrow-lab.db")?
+        assert left.account != right.account && left.inbox == [1u64] && right.inbox == [1u64]
+        assert source.status == .Code(0) && source.stderr.is_empty() && source.stdout == "${left.account}:1:0\n"
+        assert other.status == .Code(0) && other.stderr.is_empty() && other.stdout == "${right.account}:1:0\n"
+        assert_refused_receipt(binary,b,source.stdout,"wrong_profile")?
+        let retry = cli_output(binary,a,["receive","42"],first)?
+        assert retry.status == .Code(0) && retry.stdout == source.stdout && retry.stderr.is_empty()
+        let read = cli_output(binary,a,["text","-"],retry.stdout)?
+        assert read.status == .Code(0) && read.stdout == first && read.stderr.is_empty()
+        let local = cli_output(binary,b,["text","-"],other.stdout)?
+        assert local.status == .Code(0) && local.stdout == second && local.stderr.is_empty()
+        assert inspect("$a/marrow-lab.db")? == left && inspect("$b/marrow-lab.db")? == right
+
+        let edit = r#"{"Edit":{"base":{"Inbox":{"id":1,"revision":0}},"note":{"text":"revised β","tags":[],"flagged":false}}}"#
+        assert cli_output(binary,a,["apply"],edit)?.status == .Code(0)
+        let changed = inspect("$a/marrow-lab.db")?
+        assert_refused_receipt(binary,a,source.stdout,"stale")?
+        let fresh = cli_output(binary,a,["text","-"],"${left.account}:1:1\n")?
+        assert fresh.status == .Code(0) && fresh.stdout == "revised β" && fresh.stderr.is_empty()
+        assert inspect("$a/marrow-lab.db")? == changed && inspect("$b/marrow-lab.db")? == right
+    }
+}
+
+priv fn assert_refused_receipt(binary: str, profile: str, receipt: str, code: str)
+    needs { std.sys.Process } fails { std.sys.IoError, std.json.Bad } {
+    for style in ["","plain","quote","checklist","clean","brief"] {
+        let args: Vec<str> = ["text","-"]
+        if !style.is_empty() { args.push(style.clone()) }
+        let denied = cli_output(binary,profile,move args,receipt)?
+        assert !denied.timed_out && denied.status == .Code(3) && denied.stdout.is_empty()
+        assert std.json.decode<Failure>(denied.stderr)?.code == code
+    }
+}

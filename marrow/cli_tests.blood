@@ -1,0 +1,32 @@
+namespace marrow
+
+priv fn build_cli(dir: std.r#test.TempDir) -> str
+    needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    let binary = dir.join("marrow")?
+    let build = std.sys.command("blood")
+    build.args = ["--db", dir.join("build-store")?, "build", "--dev", "desktop.main", "-o", binary.clone()]
+    build.stderr = .Inherit
+    build.timeout_ns = 90000000000
+    let _ = std.sys.Process.run(build)?
+    binary
+}
+
+priv fn start_cli(binary: str, profile: str, move args: Vec<str>, input: str) -> std.sys.IoChild
+    needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command(binary)
+    cmd.args = ["--profile", profile.clone()]
+    cmd.args.append_move(move args)
+    cmd.timeout_ns = 10000000000
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+    {
+        errdefer std.sys.IoChild.abort(move child)
+        child.write_all(std.bytes.of_str(input))?
+    }
+    child.close_stdin()
+    child
+}
+
+priv fn cli_output(binary: str, profile: str, move args: Vec<str>, input: str = "") -> std.sys.Output
+    needs { std.sys.Process } fails { std.sys.IoError } {
+    std.sys.IoChild.close(move start_cli(binary,profile,move args,input)?)?
+}

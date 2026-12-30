@@ -64,6 +64,19 @@ are unchanged.
 
 ## App text exchange · observed on Linux
 
+The [built CLI regression](marrow/receive_tests.blood) following
+`aa09650` passes stdout from `receive 42` unchanged to `text -`.
+Two independently initialized profiles both have note 1 at revision 0
+with different UTF-8 content. The wrong profile and an old revision
+must return exit 3, empty stdout and the respective JSON error codes
+`wrong_profile` and `stale` on stderr. This covers the default output
+and all five named formats. Reopening both profiles checks logical
+state. A matching retry preserves the original receipt and exact CRLF
+bytes, and a fresh reference returns the edit. This assumes distinct
+profile tokens and current snapshots. Divergent clones are outside
+the check. Blood 0.0.27 passed all 200 uncached headless tests on
+Linux. No new desktop or device trial was run for this regression.
+
 On the changes following `31b2c47`, Blood 0.0.27 passed 198 uncached
 headless tests. [Receipt tests](marrow/receive_tests.blood) checked
 identical retries, divergent input, stale revisions, a distinct profile
