@@ -219,7 +219,11 @@ priv fn compose_picker(dir: str, display: str, tool: str, store: str, outcome: C
     serial = ime_wait(fd, .Sync(7), serial)?
     if serial == 0 { return false }
     let log = "$dir/protocol.log"
-    for attempt in 0..2 {
+    // The first cursor update may cover just "c". Each remaining letter
+    // can independently advance the serial before the compositor receives
+    // our preedit. Never retry a delivered event or the same serial.
+    let attempts: u64 = if burst { 4 } else { 2 }
+    for attempt in 0..attempts {
         let sent = serial
         let offset = std.sys.Fs.stat(log)?.len
         compose(fd, sent, "かな", false)?
@@ -228,7 +232,7 @@ priv fn compose_picker(dir: str, display: str, tool: str, store: str, outcome: C
         serial = ime_wait(fd, .Sync(8), serial)?
         if serial == 0 { return false }
         if delivered(log, offset, ".preedit_string(\"かな\"")? { break }
-        if attempt != 0 || serial <= sent { return false }
+        if attempt + 1 == attempts || serial <= sent { return false }
         std.sys.Stdio.eprintln("undelivered preedit serial $sent, resending at $serial")
     }
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Return", "-k", "Down", "-M", "ctrl", "-k", "Return", "-k", "Return", "-m", "ctrl"]))?

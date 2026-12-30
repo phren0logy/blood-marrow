@@ -34,8 +34,32 @@ test "forward deletion and undo preserve a whole grapheme, CRLF and failed edits
         assert p.doc.text() == "\r\nβ"
         p.save = .Failed
         let _ = handle(mut p, sh, .Key { key: .End, mods: ui.Mods { cmd: true, shift: true } })
-        assert span(p) == "β"
+        assert p.selection.anchor == 0 && span(p) == "\r\nβ"
         let _ = handle(mut p, sh, del)
         assert p.doc.text() == "\r\nβ"
+    }
+}
+
+test "undo restores the active end of a backward replacement and both deletion directions" {
+    provide { ui.WindowHost } {
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let original = "é👩🏽‍💻!"
+        let p = page(original,.Capture)
+        motion(mut p,.Left,false)
+        motion(mut p,.Left,true)
+        assert span(p) == "👩🏽‍💻"
+        let _ = handle(mut p,sh,.Commit { text: "👍🏽", composed: true })
+        let undo = ui.Input.Key { key: .Char('z'), mods: ui.Mods { cmd: true } }
+        let _ = handle(mut p,sh,undo)
+        assert p.doc.text() == original && p.selection.is_empty() && p.selection.caret == "é".len()
+        let _ = handle(mut p,sh,.Key { key: .Char('z'), mods: ui.Mods { cmd: true, shift: true } })
+        assert p.doc.text() == "é👍🏽!" && p.selection.caret == "é👍🏽".len()
+        for key in [ui.KeyIn.Backspace,.Delete] {
+            let _ = handle(mut p,sh,.Key { key, mods: ui.Mods {} })
+            assert p.doc.text() == (if key == .Backspace { "é!" } else { "é👍🏽" })
+            let _ = handle(mut p,sh,undo)
+            assert p.doc.text() == "é👍🏽!" && p.selection.caret == "é👍🏽".len()
+        }
     }
 }

@@ -225,9 +225,9 @@ priv fn editor_body(p: Page, mut v: ui.View<u8>) {
 
 priv fn edit(mut p: Page, move change: ui.doc.Edit) {
     let rev = p.doc.rev()
-    let .Some(delta) = p.doc.apply(rev, change) else { return }
+    if p.doc.apply(rev, change).is_none() { return }
     p.column = .None
-    let at = ui.doc.boundary(p.doc.text(), delta.at + delta.inserted_len, .After)
+    let at = p.doc.last_caret() ?? { return }
     p.selection = ui.doc.Selection { anchor: at, caret: at }
 }
 
@@ -281,6 +281,8 @@ priv fn handle(mut p: Page, sh: ui.Window, input: ui.Input) -> Option<marrow.Ges
                 .Backspace | .Delete => {
                     if p.selection.is_empty() {
                         motion(mut p, if key == .Backspace { .Left } else { .Right }, true)
+                        // The synthetic range must keep the original caret for Undo.
+                        p.selection = ui.doc.Selection { anchor: p.selection.caret, caret: p.selection.anchor }
                     }
                     if !p.selection.is_empty() { insert(mut p, "") }
                 },

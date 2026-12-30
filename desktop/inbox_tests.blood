@@ -265,8 +265,10 @@ priv fn clipboard_trial(dir: str, display: str, ipc: str, binary: str) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio }
     fails { std.sys.IoError, std.sys.Nonzero } {
     let profile = "$dir/clipboard"
+    let phase = "setup"
+    defer { std.sys.Stdio.eprintln("clipboard · $phase") }
     let _ = std.sys.Process.run(isolated(binary,dir,display,["--profile",profile.clone(),"init"]))?
-    let text = "Voice memo Δ\nEmail the studio.  "
+    let text = "Voice memo Δ\nEmail the studio. é👩🏽‍💻"
     std.sys.Fs.make_dir_all("$dir/.config/marrow")?
     std.sys.write_text("$dir/.config/marrow/profile","$profile\n")?
     let source = marrow.inbox(profile) ?? { return false }
@@ -275,11 +277,14 @@ priv fn clipboard_trial(dir: str, display: str, ipc: str, binary: str) -> bool
     let receipt = query(delivery,text)?
     if receipt != "$account:1:0\n" { return false }
     let tasks = query(isolated(binary,dir,display,["text","-","checklist"]),receipt)?
-    if tasks != "- [ ] Voice memo Δ\n- [ ] Email the studio." { return false }
-    let app = launch_child(isolated(binary,dir,display,["--profile",profile.clone(),"inbox"]))?
+    if tasks != "- [ ] Voice memo Δ\n- [ ] Email the studio. é👩🏽‍💻" { return false }
+    let cmd = isolated(binary,dir,display,["--profile",profile.clone(),"inbox"])
+    cmd.timeout_ns = 20000000000
+    let app = launch_child(cmd)?
     defer std.sys.IoChild.abort(move app)
     if !mapped(dir,display,ipc,"io.github.phren0logy.marrowlab")? { return false }
     for action in ["copy note","paste as new","markdown quote","review clipboard"] {
+        phase = action.clone()
         let _ = std.sys.Process.run(isolated("/usr/bin/wtype",dir,display,["-M","ctrl","k","-m","ctrl",action.clone(),"-k","Return"]))?
         std.sys.Clock.sleep(std.time.millis(350))
         if action == "markdown quote" || action == "review clipboard" {
@@ -290,10 +295,32 @@ priv fn clipboard_trial(dir: str, display: str, ipc: str, binary: str) -> bool
     let list = marrow.inbox(profile) ?? { return false }
     if list.len() != 3 { std.sys.Stdio.eprintln("Expected a separate pasted note"); return false }
     let quote = std.sys.Process.run(isolated(binary,dir,display,["--profile",profile.clone(),"text","$account:3:0"]))?
-    if quote.stdout != "> Voice memo Δ\n> Email the studio.  " { return false }
+    if quote.stdout != "> Voice memo Δ\n> Email the studio. é👩🏽‍💻" { return false }
     for id in ["1","2"] {
         let output = std.sys.Process.run(isolated(binary,dir,display,["--profile",profile.clone(),"text","$account:$id:0"]))?
         if output.stdout != text { return false }
     }
-    true
+    phase = "keyboard replacement"
+    // Replace the last two clusters backwards. Typing after Undo exposes
+    // the restored caret even if the visible text looked identical.
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype",dir,display,[
+        "-k","Return","-s","250","-M","shift","-k","Left","-k","Left","-m","shift",
+        "x",
+    ]))?
+    // Keep Z first in a fresh virtual keymap, away from Ctrl+1/2/3.
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype",dir,display,[
+        "-M","ctrl","z","-M","shift","z","-m","shift","z","-m","ctrl",
+        "!","-k","Escape",
+    ]))?
+    if app.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+    phase = "readback"
+    let reopened = marrow.inbox(profile) ?? { return false }
+    let edited = reopened.open(reopened.locate(3) ?? { return false }) ?? { return false }
+    if edited.text() != "> Voice memo Δ\n> Email the studio. !é👩🏽‍💻" {
+        std.sys.Stdio.eprintln(std.json.encode(edited.text()))
+        return false
+    }
+    phase = "stale reference"
+    let stale = std.sys.Process.run_status(isolated(binary,dir,display,["text","$account:3:0"]))?
+    stale.status == .Code(3) && stale.stdout.is_empty()
 }

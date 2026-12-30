@@ -5,6 +5,41 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Editing received text · observed on Linux
+
+On the changes following `346e44d`, the desktop editor uses Blood
+0.0.27's `Document.last_caret()` after applying an edit. Undo should
+return to the active end of the original selection. In the
+[backward replacement test](desktop/movement_tests.blood), the previous
+calculation put the caret at byte 18 instead of byte 3. The test also
+checks redo and both deletion directions. Vertical movement uses
+`LengthLimit.fit_prefix` to keep a grapheme column across short lines.
+These cases sample combining marks, a skin tone, a joined emoji and
+CRLF. They do not establish full Unicode 18 coverage.
+
+The [private clipboard trial](desktop/inbox_tests.blood) received text
+from stdin, copied it through the desktop, then edited the quoted copy.
+After replacement, undo, redo and undo, typing `!` put it before both
+selected clusters on reopen. The old reference returned exit 3 with
+empty stdout. The [layout checks](desktop/browser_tests.blood) cover
+control positions in Relay, Press and Sonar. Marrow borders the outer
+panel around the scroll area. The [store](marrow/store.blood) reads
+ordinary text and decodes JSON in Blood. It retains no SQLite JSON
+row offsets and uses neither SQL random function.
+
+The first [burst trial](desktop/ime_tests.blood) stopped at case 11
+with the draft untagged. The compositor advanced twice without forwarding
+preedit. The fixture now allows one attempt per typed letter, only
+resending after an advanced serial without delivery. It still requires
+the outgoing preedit and completion before testing confirmation.
+The workflow passed all 199 uncached headless tests and both lint checks.
+All 13 selected desktop tests then passed in network-disabled private
+Sway. SHA-256 prefixes were `7e5fb792719d` for development Marrow,
+`a8d3551af2d3` for Fibril, `0dc2d595654d` for its picker and
+`8503299d36cd` for Circulation. No macOS or physical phone run for
+this change. Production picker behavior and the desktop release hold
+are unchanged.
+
 ## App text exchange · observed on Linux
 
 On the changes following `31b2c47`, Blood 0.0.27 passed 198 uncached

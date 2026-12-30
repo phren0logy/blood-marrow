@@ -36,11 +36,8 @@ priv fn motion(mut p: Page, key: ui.KeyIn, extend: bool, document: bool = false)
                 target = nl+1
             }
             let end = line_end(text, target)
-            for _ in 0..column {
-                if target == end { break }
-                target = std.text.next_grapheme(text, target)
-            }
-            target
+            let limit = ui.doc.LengthLimit { unit: .Graphemes, max: column }
+            target + limit.fit_prefix(text[target..end])
         },
         _ => { return },
     }

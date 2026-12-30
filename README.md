@@ -47,6 +47,11 @@ Capture, choose **Resume Capture** in Notes to finish it. To put that list in yo
 choose **Add to Inbox**. A click or tap gives you **Open note**. The desktop
 Ctrl+Enter shortcut saves to Inbox and closes immediately.
 
+On desktop, use **Ctrl+Z** to undo and **Ctrl+Shift+Z** to redo
+(**Cmd** on Mac). If you select text from right to left and replace it,
+Undo restores the text and puts the cursor at the left edge. To share
+the edited note with another app, copy a fresh reference.
+
 Type `[[` and part of a title in the desktop editor, then press Tab to link
 the selected note. **Links → Linked from** shows which notes refer back.
 Select **Actions → Related notes** for connections or **Actions → Version history** to compare versions.
