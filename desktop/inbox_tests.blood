@@ -121,7 +121,20 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str, rou
         if notes.wait_within(5000000000)? != .Some(.Code(0)) { return false }
     }
     if round == 0 {
-        phase = "proposal confirmation"
+        phase = "outside file created after preview"
+        let taken = "$dir/Proposals/Taken.md"
+        let blocked = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "review", "1", taken.clone()]))?
+        defer std.sys.IoChild.abort(move blocked)
+        if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
+        std.sys.write_text(taken,"Outside edit  \r\n")?
+        let _ = std.sys.Process.run(isolated("/usr/bin/wtype",dir,display,[
+            "-M","ctrl","-k","Return","-m","ctrl","yy","-k","Escape",
+        ]))?
+        if blocked.wait_within(5000000000)? != .Some(.Code(3)) { return false }
+        if (std.sys.Fs.read_text(taken) ?? "") != "Outside edit  \r\n" { return false }
+        let kept = std.sys.Process.run(isolated(cli,dir,display,["--profile",profile.clone(),"draft","1"]))?
+        if kept.stdout != first.stdout { return false }
+        phase = "fresh proposal confirmation"
         let dest = "$dir/pond.md"
         let proof = launch_child(isolated(binary, dir, display, ["--profile", profile.clone(), "review", "1", dest.clone()]))?
         defer std.sys.IoChild.abort(move proof)

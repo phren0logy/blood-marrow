@@ -30,6 +30,14 @@ It does not test Obsidian itself, synchronization or promotion. See the
 [desktop steps](docs/trials.md#browse-linked-drafts-and-review-a-proposal)
 and [proposal tests](marrow/proposal_tests.blood).
 
+Based on `1813c5d`, the [private Inbox trial](desktop/inbox_tests.blood)
+also exercised one competing write in the first of five Sway rounds.
+After the review window mapped, the test process created the target with
+trailing spaces and CRLF. Confirmation and a repeated Y returned refusal
+on close (exit 3). The outside bytes and CLI readback of note 1 including
+history were unchanged. A separate review at a fresh path wrote the
+expected Markdown. This samples a local collision, not power loss.
+
 ## Returning to a note · sampled
 
 Based on `dcdbfc1`, Blood 0.0.26. The final serial workflow passed 189

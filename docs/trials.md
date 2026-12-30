@@ -322,7 +322,9 @@ Ctrl+Enter (Cmd+Enter on Mac) asks for confirmation. Press Y to write the
 draft or Escape to close. Look for **Draft bytes verified at destination**.
 Reopen the checklist in Notes. The original stays there, and changes to
 the vault file do not sync back.
-After a conflict, retain the local and outside copies and review again.
+If another program creates a different file there after Preview, Marrow
+keeps that file and your Inbox note. Press Escape, open **Review proposal…**
+again and enter a fresh filename. Check the new preview before confirming.
 An uncertain result requires checking the destination before retry.
 The new file has `status: draft`. Only the user promotes it in the source
 editor. This view cannot replace an existing passage.
