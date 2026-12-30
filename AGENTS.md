@@ -1,10 +1,22 @@
+At task start and after a handoff, run `blood --version` in the target
+workspace. Read the matching release's `share/skill/SKILL.md` first.
+For managed installs use `~/.blood/toolchains/v<version>/share/skill/`.
+For standalone installs use the release directory. Check the skill's
+`.version` before relying on it, including under `~/.blood/default`.
+If missing or mismatched, report the gap and consult the active compiler's
+`blood guide` and `blood guide std`. Keep only project guidance here.
+
+Record the effective compiler with verification results. One coordinator
+per host handles upgrades. Parallel agents leave the default alone.
+If the build changes during a task, reload its skill and repeat affected
+checks before handing off. Never copy release files into a project skill.
+For this workspace read [the project guidance](.agents/skills/marrow-blood/SKILL.md).
+
 This is a Blood workspace (`workspace.blood` lists member packages).
 Run `blood guide` for syntax/laws, `blood guide std` for typed stdlib signatures, and `blood guide list` for all topics.
 
 ## Blood workflow
 
-Read the [Blood skill](.agents/skills/blood/SKILL.md) before editing
-Blood code. Follow the installed release's guide when guidance differs.
 Use only Blood for implementation, dependencies, fixtures, tests, benchmarks,
 process drills and automation. Check the standard library and first-party
 packages first. Keep effects explicit and capability grants minimal.
@@ -16,20 +28,17 @@ the behavior again. Optimize only measured costs using matched before and
 after workloads with unchanged coverage. Keep the simpler implementation
 when gains do not justify added complexity.
 
-Start projects and packages with `blood new`. Before work and at release,
-check [official releases](https://github.com/anomalyco/blood/releases)
-including prereleases and run `blood update --check`. Rollout checks alone
-can miss a published build. Install the newest official release immediately
+Start projects and packages with `blood new`. The upgrade coordinator
+checks [official releases](https://github.com/anomalyco/blood/releases)
+including prereleases and runs `blood update --check`. Rollout checks alone
+can miss a published build. As coordinator, install the newest official release
 and make it the default. Use no branch snapshots, workspace toolchain
 pins or compiler overrides, including in nested workspaces and CI.
 Check `blood --version --json` in each workspace. Document any exceptional
 hold with its reason and removal condition.
-Include the release's complete `share/skill` under `.agents/skills/blood/` with the
-upstream license and extend the generated AGENTS.md with these conventions.
 For upgrades follow `blood guide upgrading` except for pinning. Use
 `blood pkg update` and review rewrites with an explicit starting version.
-Refresh the complete skill and license from the release without local
-edits. Review the diff, keep dependency locks and verify again.
+Review the diff, keep dependency locks and verify again.
 
 ## Safety and verification
 
@@ -62,7 +71,7 @@ source, skill files and applicable dependency locks.
 - Load the release Blood skill before planning, reviewing or editing. Prefer
   the installed guide when upstream instructions differ. Check `blood guide std`,
   `blood guide packages`, `blood guide style` and `blood guide testing` first.
-  Follow `blood guide upgrading` and refresh the skill and license on upgrades.
+  Follow `blood guide upgrading` and recheck project commands.
 - Use idiomatic Blood for implementation, dependencies, fixtures, generators,
   tests, process drills and automation. Only a compelling cryptography or
   security need can justify an exception. Before introducing one, document
@@ -171,4 +180,4 @@ See [tested bounds](CLAIMS.md) before claiming editor or recovery support.
 Use the current Blood workflow above. Keep shared decisions in typed Blood
 operations and test refusal, unchanged state and disclosure boundaries
 through real callers. Keep protocol output separate from diagnostics.
-These are Marrow conventions. Leave the vendored compiler skill intact.
+These are Marrow conventions.

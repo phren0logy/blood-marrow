@@ -366,5 +366,4 @@ exceeded the step limit in this mode.
 
 ## License
 
-[MIT](LICENSE) © 2026 Andrew Nanton. The bundled Blood skill carries its
-[own MIT notice](.agents/skills/blood/LICENSE).
+[MIT](LICENSE) © 2026 Andrew Nanton.
