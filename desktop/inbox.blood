@@ -3,8 +3,24 @@ namespace desktop
 @derive(Copy, Eq)
 priv enum LinkPanel { Closed, Outgoing, Incoming }
 
+priv struct InboxView { id: u64, query: str, flagged: bool, tag: str }
+
+priv fn resume_view(mut b: Browser, id: u64, view: Option<InboxView>) needs { std.sys.Fs } {
+    if view is .Some(saved) && saved.id == id {
+        select_folder(mut b,.Inbox,saved.query,saved.flagged,saved.tag)
+        if b.stale { return }
+        if b.list.locate(id) is .Some(index) { b.cursor = index; return }
+        select_folder(mut b,.Inbox)
+        if b.stale { return }
+        b.notice = "This note no longer matches your filters · Showing Inbox"
+    }
+    if b.list.locate(id) is .Some(index) { b.cursor = index }
+    else { b.stale = true }
+}
+
 priv struct Browser {
     actions: bool = false,
+    action_cursor: u64 = 0,
     shared: Option<Shared> = .None,
     prompt: Option<Prompt> = .None,
     field: Page = page("", .Capture),
@@ -56,7 +72,7 @@ priv fn destination(action: marrow.InboxAction) -> str {
 }
 
 @derive(Copy, Eq)
-priv enum BrowserIntent { Stay, Close, Edit, Preview, History, Exchange, SharedTags, Daily(marrow.DailyAction) }
+priv enum BrowserIntent { Stay, Close, Edit, Preview, History, Exchange, SharedTags, Related, Sonar, Switch(Task), SetLayout(Layout), Daily(marrow.DailyAction) }
 
 priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent needs { std.sys.Fs } {
     let plain = !mods.cmd && !mods.ctrl && !mods.opt && !mods.shift
@@ -77,11 +93,11 @@ priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent 
         return .Stay
     }
     let folder = b.list.folder()
-    if b.actions {
-        if !plain { return .Stay }
-        if key == .Escape || key == .Char('k') { b.actions = false; return .Stay }
-        if !(key is .Char(c) && "tjgxhs".contains(std.text.from_scalar(c))) { return .Stay }
-        b.actions = false
+    if key == .Char('k') && !mods.shift && !mods.opt && !b.stale && b.wide && folder == .Inbox {
+        b.actions = true
+        b.action_cursor = 0
+        b.field = page("",.Capture)
+        return .Stay
     }
     if !plain {
         if mods.cmd && !mods.shift && !mods.opt && key == .Char('f') && !b.stale { begin_prompt(mut b,.Search) }
@@ -100,7 +116,6 @@ priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent 
         .Escape => { return .Close },
         .Char('r') => refresh(mut b),
         _ if b.stale => (),
-        .Char('k') if b.wide && folder == .Inbox => { b.actions = true },
         .Char('t') if folder == .Inbox => { return .Daily(.Today) },
         .Char('j') if folder == .Inbox => { return .Daily(.Previous) },
         .Char('g') if b.wide && folder == .Inbox => { return .Daily(.Append) },
@@ -112,6 +127,8 @@ priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent 
         _ if b.list.len() == 0 => (),
         .Char('h') if b.wide && folder == .Inbox => { return .History },
         .Char('s') if b.wide && folder == .Inbox => { return .SharedTags },
+        .Char('q') if b.wide && folder == .Inbox => { return .Related },
+        .Char('n') if b.wide && folder == .Inbox => { return .Sonar },
         .Char('m') if b.wide && folder == .Inbox => begin_prompt(mut b,.Proposal),
         .Char('l') if b.wide && folder == .Inbox => { b.links = if b.links == .Closed { .Outgoing } else { .Closed } },
         .Char('b') if b.wide && folder == .Inbox => { b.links = if b.links == .Incoming { .Outgoing } else { .Incoming } },
@@ -247,10 +264,8 @@ priv fn ignore_list(mut _b: Browser, move _msg: u8, move cmds: ui.Cmds<u8>) -> u
 priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance: Appearance) -> u8
     needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
     let b = Browser { list: move list, wide: true }
-    if std.mem.replace(mut appearance.return_note,.None) is .Some(id) {
-        if b.list.locate(id) is .Some(index) { b.cursor = index }
-        else { b.stale = true }
-    }
+    let view = std.mem.replace(mut appearance.return_view,.None)
+    if std.mem.replace(mut appearance.return_note,.None) is .Some(id) { resume_view(mut b,id,view) }
     let focused = false
     let next_refresh = std.sys.Clock.now() + 1000000000
     let scene = ui.Scene.new<u8>(920.0, 520.0)
@@ -294,6 +309,8 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
             b.wide = width >= 800.0 && height >= 480.0
             if !b.wide { b.links = .Closed; b.link_start = 0; b.actions = false; b.shared = .None }
             scene.input_with(mut b, input, draw_inbox, ignore_list)
+        } else if focused && b.actions {
+            intent = action_input(mut b,sh,input,click)
         } else if focused && b.shared.is_some() {
             shared_input(mut b,sh,input,click,appearance.optional_picker)
         } else if focused && b.prompt is .Some(prompt) {
@@ -310,8 +327,15 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
         match intent {
                 .Daily(action) => daily(mut b,action),
                 .SharedTags => start_shared(mut b,appearance.optional_picker),
-                .History | .Exchange => {
-                    let back = if intent == .History { versions(mut sh,b.list,b.cursor,mut appearance) }
+                .Related => start_related(mut b,appearance.optional_picker),
+                .Switch(task) => { appearance.destination = .Some(task); return 0 },
+                .SetLayout(mode) => {
+                    b.look.warning = save_layout(appearance,.Browse,mode,false).is_none()
+                    if !b.look.warning { b.look.mode = mode }
+                },
+                .History | .Exchange | .Sonar => {
+                    let back = if intent == .Sonar { sonar(mut sh,mut b,mut appearance) }
+                        else if intent == .History { versions(mut sh,b.list,b.cursor,mut appearance) }
                         else { exchange_notes(mut sh,b.list,b.cursor,mut appearance) }
                     if !back { return 0 }
                     refresh(mut b)
@@ -330,6 +354,9 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
                 .Close => { return 0 },
                 .Edit => {
                     if b.list.open(b.cursor) is .Some(session) && b.list.row(b.cursor) is .Some((id, _)) {
+                        if filtered(b) {
+                            appearance.return_view = .Some(InboxView { id, query: b.query.clone(), flagged: b.flagged, tag: b.tag.clone() })
+                        }
                         let context: Vec<(u64, str)> = []
                         let (start,end) = page_bounds(b.cursor,b.list.len())
                         for i in start..end {

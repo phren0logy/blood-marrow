@@ -1,0 +1,172 @@
+namespace mobile
+
+test "iPhone opens each day once reviews Capture and navigates to earlier days" {
+    provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
+        std.sys.Fs.make_dir_all("/lab")?
+        assert marrow.create_profile("/lab")
+        let s = marrow.open_session("/lab", false) ?? { fail NotFound {} }
+        let c = Capture.new(move s, .Sonar)
+        c.model.line_mode = true
+        c.model.today = .Some(std.time.date(2028,2,29)?)
+        c.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 1))
+        assert c.commit(0, "Plan Δ\r\n", ui.doc.Selection {})
+        let root = ui.key("capture")
+        let browse = root.child("head").child("more")
+        let more = root.child("actions").child("more")
+        let menu = root.child("menu")
+        let today = menu.child("daily").child("today")
+        tap(mut c, root.child("tabs").child("notes"), 10)
+        tap(mut c, browse, 20)
+        tap(mut c, menu.child("append"), 30)
+        assert c.model.notice == "Open Today first" && c.model.review.is_none()
+        tap(mut c, today, 40)
+        assert c.model.editor == .Draft(1) && c.model.text == "2028-02-29"
+        tap(mut c, more, 50)
+        tap(mut c, today, 60)
+        assert c.model.editor == .Draft(1)
+        tap(mut c, more, 70)
+        tap(mut c, menu.child("append"), 80)
+        assert c.model.preview.contains("2028-02-29") && c.model.preview.contains("Plan")
+        tap(mut c, root.child("apply"), 90)
+        tap(mut c, root.child("confirm").child("cancel"), 100)
+        assert c.model.text == "2028-02-29"
+        tap(mut c, more, 110)
+        tap(mut c, menu.child("append"), 120)
+        tap(mut c, root.child("apply"), 130)
+        tap(mut c, root.child("confirm").child("yes"), 140)
+        assert c.model.tool == .Result && c.model.notice.contains("Capture kept")
+        tap(mut c, root.child("inbox"), 150)
+        c.model.today = .Some(std.time.date(2028,3,2)?)
+        tap(mut c, browse, 160)
+        tap(mut c, today, 170)
+        assert c.model.editor == .Draft(2)
+        tap(mut c, more, 180)
+        tap(mut c, menu.child("daily").child("previous"), 190)
+        assert c.model.editor == .Draft(1) && c.model.text == "2028-02-29\n\nPlan Δ\r\n"
+        tap(mut c, more, 200)
+        tap(mut c, menu.child("jump").child("first"), 210)
+        assert current_line(c.model) == (0,10)
+        tap(mut c, more, 220)
+        tap(mut c, menu.child("jump").child("last"), 230)
+        assert current_line(c.model) == (c.model.text.len(), c.model.text.len())
+        assert marrow.open_session("/lab", false) is .Some(stash) && stash.text() == "Plan Δ\r\n"
+        assert marrow.inbox("/lab") is .Some(list) && list.len() == 2
+    }
+}
+
+test "iPhone version comparison restores labels and text and refuses an outside edit" {
+    provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
+        std.sys.Fs.make_dir_all("/lab")?
+        assert marrow.create_profile("/lab")
+        let s = marrow.open_session("/lab", false) ?? { fail NotFound {} }
+        assert s.sync("Pond", .Submit) is .Saved { .. }
+        let initial = marrow.inbox("/lab") ?? { fail NotFound {} }
+        let writer = initial.open(0) ?? { fail NotFound {} }
+        assert writer.edit_label(.Add("fish")) == .Some(.Current)
+        assert writer.sync("Lake", .Flush) == .Current
+        let c = Capture.new(move s, .Press)
+        c.model.line_mode = true
+        c.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 1))
+        let root = ui.key("capture")
+        let more = root.child("actions").child("more")
+        let history = root.child("menu").child("history")
+        let confirm = root.child("confirm").child("yes")
+        tap(mut c, root.child("tabs").child("notes"), 10)
+        tap(mut c, root.child("Inbox-0").child("note-1"), 20, 360.0, 420.0, true)
+        tap(mut c, more, 30)
+        tap(mut c, history, 40)
+        assert c.model.preview.contains("Pond") && c.model.preview.contains("Lake")
+        assert c.model.selected == 1
+        tap(mut c, root.child("versions").child("older"), 50)
+        assert c.model.selected == 0
+        tap(mut c, root.child("apply"), 60)
+        assert c.model.armed
+        c.route(wire(ui.engine.EV_BLUR, 0.0, 0.0, 62))
+        c.route(wire(ui.engine.EV_FOCUS, 0.0, 0.0, 63))
+        assert !c.model.armed
+        tap(mut c, root.child("apply"), 70)
+        tap(mut c, confirm, 80)
+        assert c.model.notice.contains("Restored as v4")
+        tap(mut c, root.child("inbox"), 90)
+        let list = marrow.inbox("/lab") ?? { fail NotFound {} }
+        assert list.labels(0) == (false, [])
+        let current = list.open(0) ?? { fail NotFound {} }
+        assert current.text() == "Pond"
+        tap(mut c, root.child("Inbox-0").child("note-1"), 100, 360.0, 420.0, true)
+        tap(mut c, more, 110)
+        tap(mut c, history, 120)
+        tap(mut c, root.child("apply"), 130)
+        assert current.sync("Outside", .Flush) == .Current
+        tap(mut c, confirm, 140)
+        assert c.model.notice.contains("refused")
+        let after = marrow.inbox("/lab") ?? { fail NotFound {} }
+        assert after.open(0) is .Some(note) && note.text() == "Outside"
+    }
+}
+
+priv fn confirm_pages(mut c: Capture, ns: u64) needs { std.sys.Fs, std.sys.Random, ui.WindowHost } {
+    let root = ui.key("capture")
+    let at = ns
+    while c.model.tool_start+CHUNK < c.model.preview.len() {
+        assert c.surface.window.rect_of(root.child("apply")).is_none()
+        tap(mut c, root.child("chunks").child("next"), at)
+        at += 3
+    }
+    tap(mut c, root.child("apply"), at)
+    tap(mut c, root.child("confirm").child("yes"), at+3)
+}
+
+test "iPhone exports one selected note and rechecks the addressed packet before import" {
+    provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
+        for dir in ["/a", "/b"] {
+            std.sys.Fs.make_dir_all(dir)?
+            assert marrow.create_profile(dir)
+        }
+        let file = "/a/Marrow.json"
+        let source = marrow.open_session("/a", false) ?? { fail NotFound {} }
+        assert source.sync("Excluded", .Submit) is .Saved { .. }
+        assert source.switch(false)
+        assert source.sync("Pond Δ", .Submit) is .Saved { .. }
+        let target = marrow.open_session("/b", false) ?? { fail NotFound {} }
+        let list = target.inbox() ?? { fail NotFound {} }
+        let a = Capture.new(move source, .Relay)
+        a.model.line_mode = true
+        a.model.transfer = file.clone()
+        a.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 1))
+        let root = ui.key("capture")
+        let notes = root.child("tabs").child("notes")
+        tap(mut a, notes, 10)
+        tap(mut a, root.child("Inbox-0").child("note-2"), 20, 360.0, 420.0, true)
+        tap(mut a, root.child("actions").child("more"), 30)
+        tap(mut a, root.child("menu").child("export"), 40)
+        tap(mut a, root.child("recipient"), 50)
+        line_event(mut a, wire(ui.engine.EV_COMMIT, 0.0, 0.0, 51), std.bytes.of_str(list.account_token()))
+        tap(mut a, root.child("inspect"), 60)
+        assert a.model.preview.contains("Pond") && !a.model.preview.contains("Excluded")
+        assert !std.sys.Fs.exists(file)?
+        confirm_pages(mut a, 70)
+        let bytes = std.sys.Fs.read_text(file)?
+        assert bytes.contains("Pond") && !bytes.contains("Excluded")
+        let b = Capture.new(move target, .Press)
+        b.model.line_mode = true
+        b.model.transfer = "/b/Marrow.json"
+        std.sys.write_text(b.model.transfer,bytes)?
+        b.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 1))
+        tap(mut b, notes, 10)
+        for i in 0..3 {
+            let t = 20 + i*100
+            tap(mut b, root.child("head").child("more"), t)
+            tap(mut b, root.child("menu").child("import"), t+10)
+            assert b.model.preview.contains(if i == 2 { "Keep local" } else { "Add separate" })
+            if i == 0 { std.sys.write_text(b.model.transfer,bytes.replace("Pond","Rain"))? }
+            confirm_pages(mut b,t+20)
+            if i == 0 {
+                assert b.model.notice.contains("Refused")
+                std.sys.write_text(b.model.transfer,bytes)?
+            }
+            tap(mut b, root.child("inbox"),t+70)
+            assert b.model.inbox is .Some(view) && view.len() == (if i == 0 { 0 } else { 1 })
+        }
+        assert b.model.inbox is .Some(view) && view.open(0) is .Some(copy) && copy.text() == "Pond Δ"
+    }
+}

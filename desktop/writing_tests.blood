@@ -1,0 +1,109 @@
+namespace desktop
+
+priv fn writing_shortcut(ch: u32) -> ui.Input { .Key { key: .Char(ch), mods: ui.Mods { cmd: true } } }
+
+test "writing tools wrap the selected Markdown bytes and undo once without changing surrounding text" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, ui.WindowHost } {
+        assert marrow.create_profile("/writing")
+        let session = marrow.open_session("/writing",false) ?? { fail NotFound {} }
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(560.0,340.0)
+        let source = "a\r\n🌲é [[draft:7]]"
+        let p = page(source,.Capture)
+        editor_focus(mut p,mut scene,true)
+        p.selection = ui.doc.Selection { anchor: 10, caret: 3 }
+        link_input(mut p,mut scene,sh,session,writing_shortcut('b'))?
+        assert p.doc.text() == "a\r\n**🌲é** [[draft:7]]"
+        assert p.selection.caret == 5 && p.selection.anchor == 12
+        link_input(mut p,mut scene,sh,session,writing_shortcut('z'))?
+        assert p.doc.text() == source
+        let cases: Vec<(u32,str)> = [('i',"a\r\n*🌲é* [[draft:7]]"),('e',"a\r\n`🌲é` [[draft:7]]")]
+        for (key,expect) in cases {
+            p.selection = ui.doc.Selection { anchor: 3, caret: 10 }
+            link_input(mut p,mut scene,sh,session,writing_shortcut(key))?
+            assert p.doc.text() == expect
+            link_input(mut p,mut scene,sh,session,writing_shortcut(key))?
+            assert p.doc.text() == source
+        }
+        p.selection = ui.doc.Selection { anchor: 1, caret: 1 }
+        link_input(mut p,mut scene,sh,session,writing_shortcut('d'))?
+        assert p.doc.text() == "- [ ] a\r\n🌲é [[draft:7]]" && p.selection.caret == 7
+        link_input(mut p,mut scene,sh,session,writing_shortcut('d'))?
+        assert p.doc.text() == "- [x] a\r\n🌲é [[draft:7]]" && p.selection.caret == 7
+    }
+}
+
+test "writing preview folds nested sections without rewriting source and toggles only the chosen task" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, ui.WindowHost } {
+        assert marrow.create_profile("/writing")
+        let session = marrow.open_session("/writing",true) ?? { fail NotFound {} }
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(560.0,340.0)
+        let source = "# Pier\r\n  - [ ] Radio\n## Log\n```\n# Literal\n- [ ] Ignore\n```\n# Bridge\n**Bell**"
+        let p = page(source,.Pad)
+        editor_focus(mut p,mut scene,true)
+        let before = p.doc.rev()
+        let root = ui.key("capture")
+        let paper = root.child("paper0")
+        link_input(mut p,mut scene,sh,session,writing_shortcut('p'))?
+        assert redraw(mut p,mut scene,mut sh) == ui.ImeCursor.inactive()
+        assert scene.a11y.speak(paper.child("line0")).contains("Pier")
+        assert scene.a11y.speak(paper.child("line6").child("text")) == "Bell, text"
+        link_input(mut p,mut scene,sh,session,.Activate { id: paper.child("line2") })?
+        assert p.preview is .Some(nested) && nested.visible == [0,1,2,5,6]
+        link_input(mut p,mut scene,sh,session,link_key(.Space))?
+        assert p.preview is .Some(fold) && fold.visible == [0,5,6]
+        let _ = redraw(mut p,mut scene,mut sh)
+        assert scene.rect_of(paper.child("line1")).is_none()
+        assert scene.a11y.speak(paper.child("line5")).contains("Bridge")
+        link_input(mut p,mut scene,sh,session,.Commit { text: "ignored", composed: true })?
+        link_input(mut p,mut scene,sh,session,link_key(.Space))?
+        assert p.preview is .Some(opened) && opened.visible == [0,1,2,5,6]
+        assert p.doc.text() == source && p.doc.rev() == before
+        link_input(mut p,mut scene,sh,session,link_key(.Down))?
+        link_input(mut p,mut scene,sh,session,link_key(.Space))?
+        assert p.doc.text() == "# Pier\r\n  - [x] Radio\n## Log\n```\n# Literal\n- [ ] Ignore\n```\n# Bridge\n**Bell**"
+        assert p.selection.caret == source.len() && p.selection.is_empty()
+        link_input(mut p,mut scene,sh,session,link_key(.Escape))?
+        assert p.preview.is_none() && redraw(mut p,mut scene,mut sh).active == 1
+        link_input(mut p,mut scene,sh,session,writing_shortcut('z'))?
+        assert p.doc.text() == source
+    }
+}
+
+test "writing menu opens in all layouts and shortcuts respect preedit blur and failed saves" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, ui.WindowHost } {
+        assert marrow.create_profile("/writing")
+        let session = marrow.open_session("/writing",false) ?? { fail NotFound {} }
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let root = ui.key("capture")
+        for mode in [Layout.Press,.Sonar,.Relay] {
+            let p = page("Signal",.Capture)
+            p.look.mode = mode
+            let scene = ui.Scene.new<u8>(400.0,340.0)
+            editor_focus(mut p,mut scene,true)
+            let _ = redraw(mut p,mut scene,mut sh)
+            link_input(mut p,mut scene,sh,session,.Activate { id: root.child("bar").child("tools") })?
+            assert p.tools
+            let _ = redraw(mut p,mut scene,mut sh)
+            let focus = root.child("writing").child("focus")
+            assert scene.a11y.speak(focus).contains("Focus")
+            assert scene.a11y.speak(root.child("format").child("bold")).contains("Bold")
+            assert (scene.rect_of(root.child("dismiss")) ?? { fail NotFound {} }).bottom() <= 340.0
+            link_input(mut p,mut scene,sh,session,.Activate { id: focus })?
+            assert p.writing && !p.tools
+            link_input(mut p,mut scene,sh,session,.Preedit { text: "木", cursor_start: 3, cursor_end: 3 })?
+            for key in "bpmdj".chars() { link_input(mut p,mut scene,sh,session,writing_shortcut(key))? }
+            assert p.preedit == "木" && p.preview.is_none() && !p.tools && p.writing
+            editor_focus(mut p,mut scene,false)
+            link_input(mut p,mut scene,sh,session,writing_shortcut('p'))?
+            editor_focus(mut p,mut scene,true)
+            p.save = .Failed
+            link_input(mut p,mut scene,sh,session,writing_shortcut('b'))?
+            assert p.preview.is_none() && p.doc.text() == "Signal"
+        }
+    }
+}

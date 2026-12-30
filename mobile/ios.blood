@@ -72,6 +72,7 @@ priv fn current_line(m: Model) -> (u64, u64) {
 
 priv fn line_focus(c: Capture) -> bool {
     if c.surface.window.eph.focus != ui.key("capture").child(line_key(c.model)) { return false }
+    if c.model.tool == .Phone && (c.model.pick.is_some() || c.model.phone.is_none()) { return false }
     if c.model.tool != .Closed { return !field_key(c.model.tool).is_empty() }
     c.model.inbox.is_none() && !c.done() && c.model.outcome != .Failed
 }
@@ -94,6 +95,7 @@ priv fn line_event(mut c: Capture, event: ui.engine.HostEvent, text: [u8])
             let value = std.text.from_utf8_slice(text) ?? { return }
             if value.contains("\r") || value.contains("\n") { return }
             c.model.entry = value.clone()
+            c.model.pick = .None
             c.model.tool_start = 0
             c.model.composing = false
             c.model.notice = ""
@@ -135,9 +137,17 @@ pub fn ios_open(snapshot: [u8]) -> u64 {
         } else { .Relay }
         let c = Capture.new(move session, mode)
         c.model.line_mode = true
+        let root = std.path.resolve(home) ?? { return 0 }
+        c.model.transfer = "$root/Documents/Marrow.json"
+        c.model.catalogue = "$root/Library/Application Support/MarrowLab/PhoneTags"
         let .Ok(handle) = std.hot.try_box_new(move c) else { return 0 }
         handle
     }
+}
+
+priv fn local_day() -> Option<std.time.Date> needs { std.sys.Clock } {
+    let now = std.time.local(std.sys.Clock.wall()) ?? { return .None }
+    .Some(now.date)
 }
 
 @export("blood_ios_event")
@@ -146,6 +156,7 @@ pub fn ios_event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, t_ns: u64, r
     let before = c.layout()
     c.surface.window.prefer(if reduced { .Reduced } else { .Full })
     provide { std.sys.Host, ui.WindowHost } {
+        if kind == ui.engine.EV_UP && c.model.tool == .Menu { c.model.today = local_day() }
         line_event(mut c, ui.engine.HostEvent { kind, mods, a, b, t_ns }, text)
         c.frame(handle)
     }

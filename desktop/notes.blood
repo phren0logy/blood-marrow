@@ -6,7 +6,8 @@ priv enum Prompt { Search, Tag, Proposal }
 priv fn notes_header(b: Browser, mut v: ui.View<u8>) {
     let l = b.look
     let mode = match l.mode { .Relay => "RELAY", .Sonar => "SONAR", .Press => "PRESS" }
-    masthead(l, mut v, "NOTES   /   $mode", layout_hint(l))
+    let hint = if l.warning { "Layout not saved" } else { "$mode    ${modifier()}+L" }
+    masthead(l, mut v, "NOTES", hint)
     if b.pending.is_some() || b.review.is_some() {
         if b.list.row(b.cursor) is .Some((_,title)) {
             v.row("subject", ui.Box { h: .Fixed(65.0), align: .Center }.with_pad_xy(16.0,0.0)) { mut v =>
@@ -19,11 +20,12 @@ priv fn notes_header(b: Browser, mut v: ui.View<u8>) {
     let folder = b.list.folder()
     let tag = if b.tag.is_empty() { "Tag…" } else { "#${b.tag}" }
     let search = if b.query.is_empty() { "Search Inbox…" } else { "Find · ${b.query}" }
-    let controls: [(u8,str,bool);7] = [(150,"Inbox",folder == .Inbox),(151,"Archive",folder == .Archive),
-        (152,"Trash",folder == .Trash),(153,"Flagged",b.flagged),(154,tag,!b.tag.is_empty()),(155,search,!b.query.is_empty()),(107,"Actions…",false)]
+    let controls: [(u8,str,bool);7] = [(150,if filtered(b) { "Clear filters" } else { "Inbox" },folder == .Inbox && !filtered(b)),
+        (153,"Flagged",b.flagged),(154,tag,!b.tag.is_empty()),(155,search,!b.query.is_empty()),
+        (151,"Archive",folder == .Archive),(152,"Trash",folder == .Trash),(107,"Actions…",false)]
     v.row("folders", ui.Box { h: .Fixed(35.0), gap: 4.0, align: .Center }) { mut v =>
         for (id,label,active) in controls {
-            if id == 107 && (folder != .Inbox || b.stale) { continue }
+            if id == 107 && (folder != .Inbox || b.stale || b.list.len() > 0) { continue }
             let style = mono(if active { l.accent } else { l.ink },12.0)
             style.bg = .Some(if active { l.selection } else { l.bg })
             style.hover_bg = .Some(l.selection)
@@ -128,7 +130,6 @@ priv fn prompt_input(mut b: Browser, sh: ui.Window, kind: Prompt, input: ui.Inpu
 }
 
 priv fn click_note(mut b: Browser, msg: u8) -> BrowserIntent needs { std.sys.Fs } {
-    if b.actions { return navigate(mut b,.Char(msg.to_u32()),ui.Mods {}) }
     if b.review.is_some() || b.pending.is_some() {
         if msg == 121 || msg == 110 { return navigate(mut b,.Char(msg.to_u32()),ui.Mods {}) }
         return .Stay
@@ -146,9 +147,9 @@ priv fn click_note(mut b: Browser, msg: u8) -> BrowserIntent needs { std.sys.Fs 
         },
         154 => begin_prompt(mut b,.Tag),
         155 => begin_prompt(mut b,.Search),
-        _ if msg >= 100 && msg <= 105 => {
+        _ if msg >= 180 && msg <= 185 => {
             let (start,end) = page_bounds(b.cursor,b.list.len())
-            let index = start + (msg.to_u64()-100)
+            let index = start + (msg.to_u64()-180)
             if index < end { b.cursor = index; b.link_start = 0; b.notice = "" }
         },
         _ => {

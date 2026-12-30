@@ -30,11 +30,26 @@ test "Notes scopes search to Inbox, preserves composition and clears filters wit
         assert click_note(mut b,157) == .Stay && b.cursor == 1
         assert click_note(mut b,156) == .Stay && b.cursor == 0
         press_list(mut b,.PageDown)
-        assert click_note(mut b,100) == .Stay && b.cursor == 6
+        assert click_note(mut b,180) == .Stay && b.cursor == 6
         assert click_note(mut b,97) == .Stay && b.pending == .Some(.Archive)
         assert click_note(mut b,152) == .Stay && b.list.folder() == .Inbox
         assert click_note(mut b,121) == .Stay && b.list.len() == 6
         assert click_note(mut b,151) == .Stay && b.list.row(0) == .Some((2,"wing 0"))
         assert b.list.pad_title() == .Some("wing 1 plan")
+    }
+}
+
+test "Done returns to the same filtered note and explains a changed match" {
+    provide { std.sys.MemFs, std.sys.Random.Live } {
+        assert marrow.create_profile("/lab")
+        let b = Browser { list: sample_list(3) ?? { fail NotFound {} }, wide: true }
+        let view = InboxView { id: 2, query: "wing 1", flagged: false, tag: "" }
+        resume_view(mut b,2,.Some(view.clone()))
+        assert !b.stale && b.query == "wing 1" && b.list.len() == 1 && b.cursor == 0
+        let note = b.list.open(0) ?? { fail NotFound {} }
+        assert note.sync("New title",.Flush) == .Current
+        resume_view(mut b,2,.Some(view))
+        assert !b.stale && !filtered(b) && b.list.len() == 3
+        assert b.list.row(b.cursor) == .Some((2,"New title")) && b.notice.contains("no longer matches")
     }
 }

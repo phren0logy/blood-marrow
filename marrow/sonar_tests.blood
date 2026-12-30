@@ -1,0 +1,37 @@
+namespace marrow
+
+test "Sonar link rechecks a reviewed ID pair and preserves Markdown tags flag and history through reorder" {
+    provide { std.sys.MemFs } {
+        let path = "/profile/marrow-lab.db"
+        fixture_profile(path)?
+        let first = Note { text: "---\nextra: β\n---\nPier  \r\n", tags: ["roof"], flagged: true }
+        for i in 0..3 {
+            let note = if i == 0 { first.clone() } else { plain("Twin") }
+            let _ = transact(path,.Edit { base: capture(inspect(path)?).version, note })?
+            let _ = transact(path,.Submit { request: i+1, displayed: capture(inspect(path)?) })?
+        }
+        let list = inbox("/profile") ?? { fail NotFound {} }
+        assert list.review_link(2,2).is_none() && list.review_link(3,0).is_none()
+        let link = list.review_link(2,1) ?? { fail NotFound {} }
+        assert link.insertion() == "\n\n[[draft:2]]"
+        assert list.change(1,.Up)
+        assert link.apply()
+        let owner = inspect(path)?
+        let saved = owner.drafts[0]
+        assert saved.note.text == "---\nextra: β\n---\nPier  \r\n\n\n[[draft:2]]"
+        assert saved.note.flagged && saved.note.tags == ["roof"] && saved.history == [first]
+        assert owner.drafts[1].note == plain("Twin") && owner.drafts[2].note == plain("Twin")
+        assert !link.apply() && inspect(path)? == owner
+        assert list.refresh(2) == .Some(2) && list.connections(2,false) == [0]
+        assert list.review_link(2,0).is_none()
+        let other = list.review_link(2,1) ?? { fail NotFound {} }
+        let _ = transact(path,.Edit { base: .Inbox { id: 3, revision: 0 }, note: plain("changed") })?
+        let changed = inspect(path)?
+        assert !other.apply() && inspect(path)? == changed
+        assert list.refresh(2) == .Some(2)
+        let gone = list.review_link(2,1) ?? { fail NotFound {} }
+        assert list.change(1,.Archive)
+        let filed = inspect(path)?
+        assert !gone.apply() && inspect(path)? == filed
+    }
+}

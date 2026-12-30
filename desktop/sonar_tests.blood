@@ -1,0 +1,58 @@
+namespace desktop
+
+test "Sonar map follows two hops and back, handles pan zoom paging and confirms only a reviewed link" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test, ui.WindowHost } {
+        for arg in ["--profile","/lab","init"] { std.sys.Env.Test.push_arg(arg) }
+        assert marrow.run_cli() == 0
+        let list = sample_list(9) ?? { fail NotFound {} }
+        let center = list.open(0) ?? { fail NotFound {} }
+        assert center.sync("Root [[draft:8]] [[draft:7]] [[draft:6]] [[draft:5]] [[draft:4]] [[draft:3]] [[draft:2]]",.Escape) == .Hidden
+        let branch = list.open(1) ?? { fail NotFound {} }
+        assert branch.sync("Branch [[draft:9]] [[draft:1]]",.Escape) == .Hidden
+        assert list.refresh(0) == .Some(0)
+        let p = Sonar { list, center: 0 }
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(800.0,480.0)
+        let _ = scene.step_host_with(p,mut sh,draw_sonar)
+        let graph = ui.key("sonar").child("graph")
+        let leaf = graph.child("spot16").child("node")
+        let rect = scene.rect_of(leaf) ?? { fail NotFound {} }
+        assert rect.right() <= 800.0 && rect.y >= 77.0
+        assert scene.a11y.speak(leaf.child("title")).contains("wing 0")
+        assert sonar_input(mut p,mut scene,.Down { x: rect.x+8.0,y: rect.y+8.0 })
+        assert sonar_input(mut p,mut scene,.Up { x: rect.x+8.0,y: rect.y+8.0 })
+        assert p.center == 8 && p.trail == [0,1]
+        assert sonar_action(mut p,4) && sonar_rows(p) == [1]
+        assert sonar_action(mut p,6) && p.center == 1
+        assert sonar_action(mut p,6) && p.center == 0
+        assert sonar_action(mut p,4) && sonar_action(mut p,3) && p.start == 6
+        assert sonar_action(mut p,2) && p.start == 0
+        assert sonar_input(mut p,mut scene,.Down { x: 200.0,y: 200.0 })
+        assert sonar_input(mut p,mut scene,.Move { x: 222.0,y: 210.0 })
+        assert sonar_input(mut p,mut scene,.Up { x: 222.0,y: 210.0 })
+        assert p.x == 22.0 && p.y == 10.0 && p.drag.is_none()
+        assert sonar_input(mut p,mut scene,.Wheel { x: 20.0,y: 30.0,dy: -5.0 }) && p.zoom == 120
+        assert sonar_action(mut p,7) && p.x == 0.0 && p.y == 0.0 && p.zoom == 100
+        assert sonar_action(mut p,5) && sonar_action(mut p,3) && p.choosing
+        scene.invalidate()
+        let _ = scene.step_host_with(p,mut sh,draw_sonar)
+        let targets = ui.key("sonar").child("targets")
+        let row = scene.rect_of(targets.child("target7")) ?? { fail NotFound {} }
+        assert sonar_input(mut p,mut scene,.Activate { id: targets.child("target7") }) && p.review.is_some()
+        scene.invalidate()
+        let _ = scene.step_host_with(p,mut sh,draw_sonar)
+        let confirm = scene.rect_of(targets.child("review").child("confirm")) ?? { fail NotFound {} }
+        assert confirm.x > row.right() && confirm.bottom() <= 480.0
+        assert scene.a11y.speak(targets.child("change")).contains("[[draft:1]]")
+        assert sonar_input(mut p,mut scene,.Cancel) && p.review.is_none()
+        assert sonar_action(mut p,11) && p.review.is_some()
+        assert sonar_input(mut p,mut scene,.Resize { width: 500.0,height: 300.0 }) && p.review.is_none()
+        assert sonar_action(mut p,11) && p.review.is_none()
+        assert sonar_input(mut p,mut scene,.Resize { width: 800.0,height: 480.0 })
+        assert sonar_action(mut p,8) && p.list.refresh(0) == .Some(0) && p.list.connections(0,false).len() == 7
+        assert sonar_action(mut p,11) && p.review.is_some()
+        assert !sonar_input(mut p,mut scene,.Key { key: .Char('y') })
+        assert p.list.refresh(0) == .Some(0) && p.list.connections(0,false) == [1,2,3,4,5,6,7,8]
+    }
+}

@@ -1,4 +1,39 @@
-# Preview a saved draft
+# Write and preview Markdown
+
+## Desktop editor
+
+Open **Writing** in Quick Capture, Scratchpad or an
+open Inbox note. Relay, Sonar and Press share these controls. On Mac use
+Command in place of Ctrl.
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+M | Open or close the writing tools |
+| Ctrl+B, Ctrl+I, Ctrl+E | Wrap the selection in bold, emphasis or inline code markers |
+| Ctrl+D | Add a checkbox to the caret line or toggle its existing checkbox |
+| Ctrl+J | Hide the surrounding controls for focused writing, or bring them back |
+| Ctrl+P | Preview this document or return to its Markdown source |
+
+With no selection, formatting places the caret between the markers.
+Press the same shortcut again with the text still selected to unwrap it.
+Ctrl+Z undoes a formatting or task change in one step. Each edit uses the
+usual save path for this document. Opening the tools, changing focus and
+folding sections leave the document unchanged.
+
+In preview, click a heading to fold its section up to the next heading
+of the same or higher level. Click a task to check or uncheck it. With
+the keyboard, use ↑ and ↓ to bring a line to the top and Space to act on
+that line. Home and End jump to the first and last visible lines. Scroll
+within each group of twelve lines and use Page Up or Page Down to move
+between groups. Esc returns to the source and clears the folds.
+
+The local preview recognizes headings, bullets, quotes, checklist items
+and triple-backtick or triple-tilde code fences. It shows pipe rows in
+monospace and styles bold, emphasis and inline code when they occupy a
+whole line. Mixed inline markup, HTML, image syntax and links stay literal.
+Nothing opens or fetches a linked resource.
+
+## Export an HTML preview of a saved draft
 
 This turns one saved draft into a web page you can open in a browser. It does
 not change the draft or publish anything.
@@ -25,7 +60,7 @@ partial output and follow the [recovery guidance](weftbook.md#cli-outcomes).
 The preview makes no edits and grants no approval. Use the separate
 [proposal review](weftbook.md#review-and-publish-a-new-file) before publishing.
 
-## Supported blocks
+### Supported HTML export blocks
 
 ```markdown
 ## Evening count

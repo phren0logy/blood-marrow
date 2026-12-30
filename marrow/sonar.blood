@@ -1,0 +1,47 @@
+namespace marrow
+
+// Indices belong only to the displayed Inbox. Carry both endpoints across
+// confirmation so neither an identical title nor a reorder retargets a link.
+pub struct LinkReview {
+    priv path: str,
+    priv account: str,
+    priv source: Row,
+    priv target: Row,
+}
+
+pub fn LinkReview.insertion(r: LinkReview) -> str { "\n\n[[draft:${r.target.id}]]" }
+
+priv fn LinkReview.result(r: LinkReview) -> Note {
+    let note = r.source.note.clone()
+    note.text.push(r.insertion())
+    note
+}
+
+pub fn Inbox.review_link(list: Inbox, source: u64, target: u64) -> Option<LinkReview> {
+    if list.folder != .Inbox || source >= list.len() || target >= list.len() || source == target { return .None }
+    let a = list.rows[source]
+    let b = list.rows[target]
+    if a.note.text.contains("[[draft:${b.id}]]") { return .None }
+    let review = LinkReview { path: list.path.clone(), account: list.account.clone(), source: a.clone(), target: b.clone() }
+    if std.json.encode(review.result()).len() > NOTE_LIMIT { return .None }
+    .Some(move review)
+}
+
+priv fn matches_endpoint(owner: Owner, row: Row) -> bool {
+    current(owner,.Inbox { id: row.id, revision: row.revision }) && owner.drafts[row.id-1].note == row.note
+}
+
+// Keep the target check and the single source edit in one write lease.
+pub fn LinkReview.apply(r: LinkReview) -> bool needs { std.sys.Fs } {
+    let db = bsqlite.Database.open_rw(r.path) ?? { return false }
+    defer bsqlite.Database.close(move db)
+    let _ = db.exec("BEGIN IMMEDIATE") ?? { return false }
+    let owner = recover(mut db) ?? { return false }
+    if owner.account != r.account || !matches_endpoint(owner,r.source) || !matches_endpoint(owner,r.target) { return false }
+    let base = Version.Inbox { id: r.source.id, revision: r.source.revision }
+    let _ = record(mut db,mut owner,.Edit { base, note: r.result() }) ?? { return false }
+    let _ = db.exec("COMMIT") ?? { return false }
+    let reopened = inspect(r.path) ?? { return false }
+    let saved = saved_buffer(reopened,r.source.id) ?? { return false }
+    reopened.account == r.account && saved.version == successor(base) && saved.note == r.result()
+}

@@ -1,24 +1,88 @@
 namespace desktop
 
+@derive(Copy, Eq)
+priv enum Command { Shortcut(u8), Open(u64), Go(BrowserIntent) }
+
+priv fn commands(b: Browser) -> Vec<(str,Command)> {
+    let needle = std.text.lower(b.field.doc.text())
+    let rows: Vec<(str,Command)> = []
+    if b.list.row(b.cursor) is .Some((id,_)) {
+        for (key,name) in [(113u8,"Related notes"),(110,"Explore Sonar map"),(104,"Version history"),(115,"Shared tags with Fibril"),
+            (98,"Linked from"),(108,"Outgoing links"),(112,"Append Capture…"),(109,"Review proposal…"),
+            (97,"Move to Archive…"),(127,"Move to Trash…")] {
+            if std.text.lower(name).contains(needle) { rows.push(("$name   ·   #$id",.Shortcut(key))) }
+        }
+    }
+    for (key,name) in [(120u8,"Export or import notes…"),(116,"Open or create today's note"),(106,"Previous daily note"),
+        (103,"Review Capture for today's note…"),(155,"Search note text"),(154,"Filter by tag"),(153,"Toggle flagged"),(150,"Clear filters")] {
+        if std.text.lower(name).contains(needle) { rows.push((name.clone(),.Shortcut(key))) }
+    }
+    for (name,action) in [("Resume Capture",BrowserIntent.Switch(.Capture)),("Resume Scratchpad",.Switch(.Pad)),
+        ("Layout · Relay",.SetLayout(.Relay)),("Layout · Sonar",.SetLayout(.Sonar)),("Layout · Press",.SetLayout(.Press))] {
+        if std.text.lower(name).contains(needle) { rows.push((name.clone(),.Go(action))) }
+    }
+    for i in 0..b.list.len() {
+        if b.list.row(i) is .Some((id,title)) && (needle.is_empty() || "#$id" == needle || b.list.matches_text(i,needle)) {
+            rows.push(("Open   #$id   $title",.Open(i)))
+        }
+    }
+    rows
+}
+
+priv fn action_input(mut b: Browser, sh: ui.Window, input: ui.Input, click: Option<u8>) -> BrowserIntent needs { ui.WindowHost, std.sys.Fs } {
+    if click == .Some(1) || input is .Key { key: .Escape, .. } { b.actions = false; return .Stay }
+    if !b.field.preedit.is_empty() {
+        let _ = handle(mut b.field,sh,input)
+        b.action_cursor = 0
+        return .Stay
+    }
+    let rows = commands(b)
+    let (start,end) = page_bounds(b.action_cursor,rows.len())
+    if click == .Some(2) || input is .Key { key: .PageUp, .. } { b.action_cursor = start.saturating_sub(6) }
+    else if click == .Some(3) || input is .Key { key: .PageDown, .. } { if end < rows.len() { b.action_cursor = end } }
+    else if input is .Key { key: .Up, .. } { b.action_cursor = b.action_cursor.saturating_sub(1) }
+    else if input is .Key { key: .Down, .. } { if b.action_cursor+1 < rows.len() { b.action_cursor += 1 } }
+    else if input is .Key { key: .Enter, .. } || (click is .Some(n) && n >= 10 && n < 16) {
+        let i = if click is .Some(slot) { start + slot.to_u64() - 10 } else { b.action_cursor }
+        if i >= end || b.stale { return .Stay }
+        b.actions = false
+        match rows[i].1 {
+            .Shortcut(key) => { return click_note(mut b,key) },
+            .Go(intent) => { return intent },
+            .Open(index) => { b.cursor = index; b.links = .Closed; b.link_start = 0; return .Edit },
+        }
+    } else {
+        let before = b.field.doc.to_str()
+        let _ = handle(mut b.field,sh,input)
+        if before != b.field.doc.text() { b.action_cursor = 0 }
+    }
+    .Stay
+}
+
 priv fn draw_actions(b: Browser, mut v: ui.View<u8>) {
     let l = b.look
     let paper = v.style(ui.Style { bg: .Some(l.bg) })
-    v.col("actions",ui.Box { h: .Fill, gap: 8.0, style: paper }.with_pad_all(22.0)) { mut v =>
-        masthead(l,mut v,"INBOX   /   ACTIONS","Esc   Back")
+    v.col("actions",ui.Box { h: .Fill, gap: 7.0, style: paper }.with_pad_all(20.0)) { mut v =>
+        let rows = commands(b)
+        let (start,end) = page_bounds(b.action_cursor,rows.len())
+        masthead(l,mut v,"INBOX   /   ACTIONS","↑ ↓   Select     Enter   Run     $end / ${rows.len()}")
+        let q = b.field.doc.text()
+        let at = b.field.selection.caret
+        v.text("query",if q.is_empty() && b.field.preedit.is_empty() { "Find an action, layout or note in this view…" } else { "${q[..at]}${b.field.preedit}▏${q[at..]}" },v.style(heading_style(l)))
         let style = mono(l.ink,14.0)
-        style.bg = .Some(ui.Color.mix_srgb(l.bg,l.ink,0.07))
         style.hover_bg = .Some(l.selection)
-        let button = v.style(style)
-        if b.list.row(b.cursor) is .Some((id,title)) {
-            v.text("selected","#$id   $title",v.style(heading_style(l)))
-            v.button_box("history","H    Version history",.Fill,.Fixed(40.0),button,104)
-            v.button_box("shared","S    Browse shared tags with Fibril",.Fill,.Fixed(40.0),button,115)
+        style.clip_children = true
+        let plain = v.style(style)
+        style.bg = .Some(l.selection)
+        let selected = v.style(style)
+        if rows.is_empty() { v.text("empty","No matches in this view",plain) }
+        for i in start..end {
+            v.button_box("hit$i",rows[i].0,.Fill,.Fixed(39.0),if i == b.action_cursor { selected } else { plain },(10+i-start).to_u8())
         }
-        v.button_box("transfer","X    Export or import notes…",.Fill,.Fixed(40.0),button,120)
-        divider(l,mut v,"daily")
-        v.button_box("today","T    Open or create today's note",.Fill,.Fixed(40.0),button,116)
-        v.button_box("previous","J    Previous daily note",.Fill,.Fixed(40.0),button,106)
-        v.button_box("append","G    Review Capture for today's note…",.Fill,.Fixed(40.0),button,103)
-        v.button_box("close","Back to Notes",.Fixed(170.0),.Fixed(36.0),button,107)
+        v.row("tools",ui.Box { h: .Fixed(36.0), gap: 6.0 }) { mut v =>
+            v.button_box("close","Esc   Back",.Fill,.Fill,plain,1)
+            if start > 0 { v.button_box("previous","Previous",.Fill,.Fill,plain,2) }
+            if end < rows.len() { v.button_box("next","Next",.Fill,.Fill,plain,3) }
+        }
     }
 }

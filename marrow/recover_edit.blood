@@ -1,0 +1,82 @@
+namespace marrow
+
+// The key binds the exact local bytes to one profile and editor revision.
+// No winning text, path, receipt or other drafts enter the recovery file.
+@derive(std.Json)
+priv struct LocalEdit { account: str, base: Version, note: Note }
+
+priv fn edit_key(bytes: str) -> str { std.enc.hex_32(std.hash.blake3(bytes)) }
+
+priv fn private_edit(file: str) -> bool needs { std.sys.Fs } {
+    let info = std.sys.Fs.lstat(file) ?? { return false }
+    info.kind == .File && (info.mode & 63) == 0
+}
+
+priv fn edit_directory(path: str) -> Option<str> needs { std.sys.Fs } {
+    if !transfer_file(path, ".db") { return .None }
+    let dir = std.path.parent(path) ?? { return .None }
+    let info = std.sys.Fs.lstat(dir) ?? { return .None }
+    if (info.mode & 18) != 0 { return .None }
+    .Some(dir)
+}
+
+pub fn Session.preserve_edit(s: Session, text: str) -> Option<str> needs { std.sys.Fs } {
+    if !s.state.failed { return .None }
+    let .Some(.Edit { base, note }) = s.state.pending else { return .None }
+    let dir = edit_directory(s.path)?
+    let owner = inspect(s.path) ?? { return .None }
+    if owner.account != s.account || current(owner, base) { return .None }
+    // A submit may have frozen an earlier string in this same input batch.
+    let local = Note { text: text.clone(), ..note.clone() }
+    if std.json.encode(local).len() > NOTE_LIMIT { return .None }
+    let actual: Option<Buffer> = match base {
+        .Capture(_) => .Some(capture(owner)),
+        .Pad { .. } => active_pad(owner),
+        .Inbox { id, .. } => saved_buffer(owner,id),
+    }
+    if actual is .Some(now) && now.version == successor(base) && now.note == local { return .None }
+    let bytes = std.json.encode(LocalEdit { account: s.account.clone(), base, note: move local })
+    let key = edit_key(bytes)
+    let file = std.path.join(dir, "edit-$key.json")
+    // Suppress the publisher's CLI receipts. A retry may find a complete
+    // link left just before directory sync, so sync even on matching bytes.
+    let result = provide { std.sys.Stdio.Capture } { publish_new(file,bytes) ?? 4 }
+    if result != 0 || !private_edit(file) { return .None }
+    std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(dir)) ?? { return .None }
+    .Some(key)
+}
+
+priv fn read_edit(path: str, dir: str, key: str) -> Option<LocalEdit> needs { std.sys.Fs } {
+    let file = std.path.join(dir, "edit-$key.json")
+    if !private_edit(file) { return .None }
+    let raw = std.sys.Fs.read_regular_bounded_nofollow(file,INPUT_LIMIT) ?? { return .None }
+    let bytes = raw.to_str() ?? { return .None }
+    if edit_key(bytes) != key { return .None }
+    let edit = std.json.decode<LocalEdit>(bytes) ?? { return .None }
+    let owner = inspect(path) ?? { return .None }
+    if edit.account != owner.account || std.json.encode(edit) != bytes { return .None }
+    .Some(edit)
+}
+
+priv fn review_edit(path: str, args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let .Some(dir) = edit_directory(path) else { return report(3,"unsafe_profile","Check the private profile directory.") }
+    if args.len() == 1 {
+        let keys: Vec<str> = []
+        for entry in std.sys.Fs.list(dir)? {
+            let name = entry.name
+            if name.len() == 74 && name.starts_with("edit-") && name.ends_with(".json") &&
+                std.enc.is_lower_hex(name[5..69]) { keys.push(name[5..69].clone()) }
+        }
+        keys.sort()
+        std.sys.Stdio.write_out("${std.json.encode(keys)}\n")?
+        return 0
+    }
+    if args.len() != 2 || args[1].len() != 64 || !std.enc.is_lower_hex(args[1]) {
+        return report(2,"invalid_key","Choose a full key from review-edit.")
+    }
+    let .Some(edit) = read_edit(path,dir,args[1]) else {
+        return report(3,"unverified","Cannot verify this private edit. Keep both copies for review.")
+    }
+    std.sys.Stdio.write_out("${std.json.encode(edit)}\n")?
+    0
+}

@@ -1,12 +1,13 @@
 namespace desktop
 
-priv struct MatchTag { index: u64, id: str, label: str, title: str }
+priv struct SearchRow { index: u64, id: str = "", label: str, title: str }
 priv struct Shared {
     revision: u32,
-    rows: Vec<MatchTag> = [],
+    rows: Vec<SearchRow> = [],
     hits: Vec<u64> = [],
     cursor: u64 = 0,
     related: str = "",
+    discovery: Option<Discovery> = .None,
 }
 
 priv fn catalogue_revision(config: Picker) -> Option<u32> needs { std.sys.Process } {
@@ -25,7 +26,7 @@ priv fn add_matches(mut data: Shared, list: marrow.Inbox, start: u64, count: u64
         for tag in obj.tags {
             if tag.id.is_empty() || tag.name.is_empty() { return false }
             let label = if ambiguous_name(tag.name) { "(name hidden)" } else { std.json.encode(tag.name) }
-            data.rows.push(MatchTag { index, id: tag.id.clone(), label, title: "#$id   $title" })
+            data.rows.push(SearchRow { index, id: tag.id.clone(), label, title: "#$id   $title" })
         }
     }
     true
@@ -74,10 +75,16 @@ priv fn draw_shared(b: Browser,data: Shared,mut v: ui.View<u8>) {
     v.col("shared",ui.Box { h: .Fill, gap: 8.0, style: paper }.with_pad_all(20.0)) { mut v =>
         let count = data.hits.len()
         let (start,end) = page_bounds(data.cursor,count)
-        let mode = if data.related.is_empty() { "SHARED TAGS" } else { "SAME TAG" }
-        masthead(l,mut v,"FIBRIL   /   $mode","Inbox selection    $end / $count")
+        if data.discovery is .Some(d) {
+            let tags = match d.coverage { .Off => "Fibril off", .Unavailable => "Fibril unavailable", .Current => "Fibril tags" }
+            masthead(l,mut v,"RELATED TO #${d.source}","Local word match · $tags    $end / $count")
+        } else {
+            let mode = if data.related.is_empty() { "SHARED TAGS" } else { "SAME TAG" }
+            masthead(l,mut v,"FIBRIL   /   $mode","Inbox selection    $end / $count")
+        }
         let query = b.field.doc.text()
-        let label = if query.is_empty() && b.field.preedit.is_empty() { "Type a tag or note title…" } else { "$query${b.field.preedit}▏" }
+        let prompt = if data.discovery.is_some() { "Filter related notes by text…" } else { "Type a tag or note title…" }
+        let label = if query.is_empty() && b.field.preedit.is_empty() { prompt } else { "$query${b.field.preedit}▏" }
         v.text("query",label,v.style(heading_style(l)))
         let button = mono(l.ink,14.0)
         button.hover_bg = .Some(l.selection)
@@ -85,7 +92,9 @@ priv fn draw_shared(b: Browser,data: Shared,mut v: ui.View<u8>) {
         let plain = v.style(button)
         button.bg = .Some(l.selection)
         let selected = v.style(button)
-        if count == 0 { v.text("empty","No matching shared tags in this view",plain) }
+        if count == 0 {
+            v.text("empty",if data.discovery.is_some() { "No matching related notes in this view" } else { "No matching shared tags in this view" },plain)
+        }
         for i in start..end {
             let row = data.rows[data.hits[i]]
             v.button_box("hit$i","${row.title}    ·    ${row.label}",.Fill,.Fixed(41.0),if i == data.cursor { selected } else { plain },(10+i-start).to_u8())
@@ -95,41 +104,64 @@ priv fn draw_shared(b: Browser,data: Shared,mut v: ui.View<u8>) {
             if start > 0 { v.button_box("prev","Previous",.Fill,.Fill,plain,2) }
             if end < count { v.button_box("next","Next",.Fill,.Fill,plain,3) }
             if count > 0 {
-                v.button_box("related",if data.related.is_empty() { "Tab   Same tag" } else { "Tab   All tags" },.Fill,.Fill,plain,4)
+                if data.discovery.is_none() {
+                    v.button_box("related",if data.related.is_empty() { "Tab   Same tag" } else { "Tab   All tags" },.Fill,.Fill,plain,4)
+                }
                 v.button_box("show","Enter   Show note",.Fill,.Fill,selected,5)
             }
         }
     }
 }
 
-priv fn shared_input(mut b: Browser,sh: ui.Window,input: ui.Input,click: Option<u8>,config: Option<Picker>) needs { ui.WindowHost, std.sys.Fs, std.sys.Process } {
-    let .Some(data) = std.mem.replace(mut b.shared,.None) else { return }
-    let count = data.hits.len()
-    let (start,end) = page_bounds(data.cursor,count)
-    if click == .Some(1) || input is .Key { key: .Escape, .. } { return }
-    if b.field.preedit.is_empty() && (click == .Some(5) || input is .Key { key: .Enter, .. }) && count > 0 {
-        let index = data.rows[data.hits[data.cursor]].index
-        if config is .Some(api) && catalogue_revision(api) == .Some(data.revision) && b.list.open(index).is_some() {
-            b.cursor = index
-            b.links = .Closed
-            b.link_start = 0
-        } else { b.notice = "Notes or Fibril changed · Refresh and retry" }
+priv fn show_shared(mut b: Browser, data: Shared, config: Option<Picker>) needs { std.sys.Fs, std.sys.Process } {
+    let index = data.rows[data.hits[data.cursor]].index
+    let local = data.discovery is .Some(d) && d.coverage != .Current
+    let current = local || (config is .Some(api) && catalogue_revision(api) == .Some(data.revision))
+    if !current || (data.discovery.is_some() && b.list.open(b.cursor).is_none()) || b.list.open(index).is_none() {
+        b.notice = "Notes or Fibril changed · Refresh and retry"
         return
     }
-    let before = b.field.doc.to_str()
-    if !b.field.preedit.is_empty() { let _ = handle(mut b.field,sh,input) }
-    else if click is .Some(n) && n >= 10 && start+n.to_u64()-10 < end { data.cursor = start+n.to_u64()-10 }
+    if data.discovery is .Some(origin) { b.trail.push(origin.source) }
+    b.cursor = index
+    b.links = .Closed
+    b.link_start = 0
+}
+
+priv fn move_shared(mut data: Shared, input: ui.Input, click: Option<u8>) -> bool {
+    let count = data.hits.len()
+    let (start,end) = page_bounds(data.cursor,count)
+    if click is .Some(n) && n >= 10 && start+n.to_u64()-10 < end { data.cursor = start+n.to_u64()-10 }
     else if click == .Some(2) || input is .Key { key: .PageUp, .. } { data.cursor = start.saturating_sub(6) }
     else if click == .Some(3) || input is .Key { key: .PageDown, .. } { if end < count { data.cursor = end } }
     else if input is .Key { key: .Up, .. } { data.cursor = data.cursor.saturating_sub(1) }
     else if input is .Key { key: .Down, .. } { if data.cursor+1 < count { data.cursor += 1 } }
-    else if click == .Some(4) || input is .Key { key: .Tab, .. } {
-        if count > 0 {
-            data.related = if data.related.is_empty() { data.rows[data.hits[data.cursor]].id.clone() } else { "" }
-            b.field = page("",.Capture)
-            shared_matches(mut data,"")
+    else { return false }
+    true
+}
+
+priv fn shared_input(mut b: Browser,sh: ui.Window,input: ui.Input,click: Option<u8>,config: Option<Picker>) needs { ui.WindowHost, std.sys.Fs, std.sys.Process } {
+    let .Some(data) = std.mem.replace(mut b.shared,.None) else { return }
+    if click == .Some(1) || input is .Key { key: .Escape, .. } { return }
+    if b.field.preedit.is_empty() && (click == .Some(5) || input is .Key { key: .Enter, .. }) && !data.hits.is_empty() {
+        show_shared(mut b,data,config)
+        return
+    }
+    defer { b.shared = .Some(move data) }
+    if b.field.preedit.is_empty() {
+        if move_shared(mut data,input,click) { return }
+        if click == .Some(4) || input is .Key { key: .Tab, .. } {
+            if !data.hits.is_empty() && data.discovery.is_none() {
+                data.related = if data.related.is_empty() { data.rows[data.hits[data.cursor]].id.clone() } else { "" }
+                b.field = page("",.Capture)
+                shared_matches(mut data,"")
+            }
+            return
         }
-    } else { let _ = handle(mut b.field,sh,input) }
-    if before != b.field.doc.text() { shared_matches(mut data,b.field.doc.text()) }
-    b.shared = .Some(move data)
+    }
+    let before = b.field.doc.to_str()
+    let _ = handle(mut b.field,sh,input)
+    if before != b.field.doc.text() {
+        if data.discovery.is_some() { related_matches(mut data,b.list,b.field.doc.text()) }
+        else { shared_matches(mut data,b.field.doc.text()) }
+    }
 }

@@ -1,0 +1,122 @@
+namespace desktop
+
+priv fn discovery_list(root: str) -> Option<marrow.Inbox> needs { std.sys.Fs, std.sys.Random } {
+    assert marrow.create_profile(root)
+    for text in ["Radio", "Pier\nRadio\nprivate beacon", "Buoy [[draft:1]]", "Gulls"] {
+        let s = marrow.open_session(root,false)?
+        assert s.sync(text,.Submit) is .Saved { .. }
+    }
+    marrow.inbox(root)
+}
+
+test "Related filters bodies locally, follows the selected note, and refuses either changed endpoint" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-related")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let b = Browser { list: discovery_list(dir.join("profile")?) ?? { fail NotFound {} }, cursor: 3, wide: true }
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(800.0,480.0)
+        let panel = ui.key("shared")
+        let enter = ui.Input.Key { key: .Enter, mods: ui.Mods {} }
+        assert navigate(mut b,.Char('q'),ui.Mods {}) == .Related
+        start_related(mut b,.None)
+        let _ = scene.step_host_with(b,mut sh,draw_inbox)
+        let status = scene.a11y.speak(panel.child("header").child("layout"))
+        assert status.contains("Local word match") && status.contains("Fibril off")
+        assert scene.a11y.speak(panel.child("hit0")).contains("Backlink")
+        assert scene.a11y.speak(panel.child("hit1")).contains("1 word")
+        assert scene.rect_of(panel.child("hit2")).is_none()
+        assert scene.rect_of(panel.child("tools").child("related")).is_none()
+        shared_input(mut b,sh,.Commit { text: "BEACON", composed: true },.None,.None)
+        shared_input(mut b,sh,.Key { key: .Tab, mods: ui.Mods {} },.None,.None)
+        assert b.shared is .Some(filtered) && filtered.hits == [1u64]
+        shared_input(mut b,sh,enter,.None,.None)
+        assert b.cursor == 2 && b.trail == [1u64] && b.shared.is_none()
+        press_list(mut b,.Left)
+        assert b.cursor == 3 && b.trail.is_empty()
+        let unavailable = Option.Some(Picker { api: dir.join("missing")?, binary: "", store: dir.join("store")? })
+        start_related(mut b,unavailable)
+        scene.invalidate()
+        let _ = scene.step_host_with(b,mut sh,draw_inbox)
+        assert scene.a11y.speak(panel.child("header").child("layout")).contains("Fibril unavailable")
+        shared_input(mut b,sh,enter,.None,unavailable)
+        assert b.cursor == 1 && b.trail == [1u64]
+        press_list(mut b,.Left)
+        for i in [1u64,3] {
+            start_related(mut b,.None)
+            let s = b.list.open(i) ?? { fail NotFound {} }
+            assert s.sync("New revision $i [[draft:1]]",.Flush) == .Current
+            shared_input(mut b,sh,enter,.None,.None)
+            assert b.shared.is_none() && b.notice.contains("changed") && b.cursor == 3 && b.trail.is_empty()
+            refresh(mut b)
+        }
+    }
+}
+
+test "Related pages six results, clears a missing match and cancels without changing selection" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-related-pages")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let root = dir.join("profile")?
+        assert marrow.create_profile(root)
+        for i in 0..8 {
+            let s = marrow.open_session(root,false) ?? { fail NotFound {} }
+            assert s.sync("Radio $i",.Submit) is .Saved { .. }
+        }
+        let b = Browser { list: marrow.inbox(root) ?? { fail NotFound {} }, wide: true }
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(800.0,480.0)
+        start_related(mut b,.None)
+        let _ = scene.step_host_with(b,mut sh,draw_inbox)
+        let tools = ui.key("shared").child("tools")
+        let next = scene.rect_of(tools.child("next")) ?? { fail NotFound {} }
+        assert next.bottom() <= 480.0
+        shared_input(mut b,sh,.Key { key: .PageDown, mods: ui.Mods {} },.None,.None)
+        assert b.shared is .Some(last) && last.cursor == 6 && last.hits.len() == 7
+        shared_input(mut b,sh,.Commit { text: "absent", composed: false },.None,.None)
+        shared_input(mut b,sh,.Key { key: .Enter, mods: ui.Mods {} },.None,.None)
+        assert b.shared is .Some(empty) && empty.cursor == 0 && empty.hits.is_empty()
+        shared_input(mut b,sh,.Key { key: .Escape, mods: ui.Mods {} },.None,.None)
+        assert b.shared.is_none() && b.cursor == 0 && b.trail.is_empty()
+    }
+}
+
+@target(os: "linux")
+@tag("desktop")
+test "Related combines Fibril IDs with links and words and rechecks the catalogue before jumping" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-related-tags")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let b = Browser { list: discovery_list(dir.join("profile")?) ?? { fail NotFound {} }, cursor: 3, wide: true }
+        let api = Picker { api: std.sys.Env.var("MARROW_FIBRIL") ?? { fail NotFound {} }, binary: "", store: dir.join("catalogue")? }
+        std.sys.Fs.make_dir_all(api.store)?
+        let init = std.sys.command(api.api)
+        init.args = ["--init",api.store.clone()]
+        let _ = std.sys.Process.run(init)?
+        let refs: Vec<str> = []
+        for id in [1u64,3,4] {
+            let binding = Binding { account: b.list.account_token(), draft: id }
+            refs.push(register(api,mut binding) ?? { fail NotFound {} })
+        }
+        let added = read_reply(api,"{\"version\":1,\"op\":\"create_tag\",\"revision\":3,\"id\":\"${refs[0]}\",\"name\":\"sea/pier\"}") ?? { fail NotFound {} }
+        let tag = added.objects[0].tags[0].id
+        for i in 1..3 {
+            assert read_reply(api,"{\"version\":1,\"op\":\"assign\",\"revision\":${3+i},\"id\":\"${refs[i]}\",\"tag\":\"$tag\"}") is .Some(ok) && ok.code == "ok"
+        }
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let config = Option.Some(api.clone())
+        start_related(mut b,config)
+        let .Some(data) = b.shared else { fail NotFound {} }
+        assert data.revision == 6 && [row.index for row in data.rows] == [1u64,0,2]
+        assert data.rows[0].label == "Backlink · 1 shared tag" && data.rows[1].label == "1 shared tag"
+        assert data.rows[2].label == "1 word"
+        shared_input(mut b,sh,.Key { key: .Down, mods: ui.Mods {} },.None,config)
+        let other = Binding { account: "other", draft: 1 }
+        assert register(api,mut other).is_some()
+        shared_input(mut b,sh,.Key { key: .Enter, mods: ui.Mods {} },.None,config)
+        assert b.notice.contains("changed") && b.cursor == 3 && b.trail.is_empty()
+    }
+}

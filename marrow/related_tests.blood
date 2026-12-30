@@ -1,0 +1,31 @@
+namespace marrow
+
+test "Related ranks distinct evidence once per visible note and keeps Inbox order on ties" {
+    provide { std.sys.MemFs, std.sys.Random.Live } {
+        assert create_profile("/lab")
+        for text in [
+            "Café\nHarbor, harbor! The [[draft:3]]", "Log\nCAFÉ harbor harbor",
+            "Beacon", "Pier [[draft:1]] [[draft:1]]\nHarbor", "Rooftop",
+            "The [[draft:01]] [[draft:88]]", "Harbor\nSouth", "Harbor\nNorth",
+        ] {
+            let s = open_session("/lab",false) ?? { fail NotFound {} }
+            assert s.sync(text,.Submit) is .Saved { .. }
+        }
+        let list = inbox("/lab") ?? { fail NotFound {} }
+        let before = inspect("/lab/marrow-lab.db")?
+        let ids: Vec<(u64,str)> = [(7,"7"),(7,"9"),(7,""),(4,"7"),(4,"7"),(3,"9"),(3,"7"),(2,"70"),(2,""),(8,"7")]
+        let notes = list.related(7,ids)
+        assert [n.index for n in notes] == [4u64,5,3,6,0,1]
+        assert notes[0] == RelatedNote { index: 4, backlink: true, outgoing: false, tags: 1, words: 1 }
+        assert notes[1] == RelatedNote { index: 5, backlink: false, outgoing: true, tags: 0, words: 0 }
+        assert notes[2].tags == 2 && notes[2].words == 0
+        assert notes[3].tags == 0 && notes[3].words == 2
+        assert list.related(8,ids).is_empty()
+        assert !list.matches_text(8,"") && list.matches_text(6,"CAFÉ HARBOR")
+        assert list.filter("Harbor",false,"")
+        assert [n.index for n in list.related(3,[])] == [2u64,0,1]
+        assert inspect("/lab/marrow-lab.db")? == before
+        assert list.change(0,.Archive) && list.show(.Archive)
+        assert list.related(0,ids).is_empty() && !list.matches_text(0,"North")
+    }
+}

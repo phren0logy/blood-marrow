@@ -293,7 +293,7 @@ test "Notes keeps links and append reviews reachable in all layouts at minimum d
             let scene = ui.Scene.new<u8>(800.0,480.0)
             let _ = scene.step_host_with(b,mut sh,draw_inbox)
             let right = 0.0f32
-            for (key,code) in [("edit",13u8),("links",108),("append",112),("proposal",109),("archive",97),("trash",127)] {
+            for (key,code) in [("edit",13u8),("links",108),("related",113),("history",104),("more",107)] {
                 let id = tools.child(key)
                 let area = scene.rect_of(id) ?? { fail NotFound {} }
                 assert area.x >= right && area.right() <= 800.0 && area.h >= 30.0 && area.bottom() <= 480.0
@@ -305,7 +305,7 @@ test "Notes keeps links and append reviews reachable in all layouts at minimum d
                 let row = panels.child("rows").child("row5")
                 assert scene.a11y.speak(row).contains("wing 1")
                 scene.input_with(mut b,.Activate { id: row },draw_inbox,inbox_button)
-                assert b.clicked == .Some(105)
+                assert b.clicked == .Some(185)
             }
             assert click_note(mut b,108) == .Stay && b.links == .Outgoing
             scene.invalidate()

@@ -27,11 +27,10 @@ priv fn note_tools(b: Browser, mut v: ui.View<u8>) {
             if !b.trail.is_empty() { v.button_box("back", "← Back", .Fixed(76.0), .Fill, button, 8) }
             v.button_box("edit", "Edit note", .Fixed(96.0), .Fill, primary, 13)
             v.button_box("links", if b.links != .Closed { "Hide links" } else { "Links…" }, .Fixed(108.0), .Fill, button, 108)
-            v.button_box("append", "Append Capture…", .Fixed(154.0), .Fill, button, 112)
-            v.button_box("proposal", "Proposal…", .Fixed(108.0), .Fill, button, 109)
+            v.button_box("related", "Related", .Fixed(98.0), .Fill, button, 113)
+            v.button_box("history", "History", .Fixed(98.0), .Fill, button, 104)
             v.rect("space", ui.Box { w: .Fill })
-            v.button_box("archive", "Archive", .Fixed(90.0), .Fill, button, 97)
-            v.button_box("trash", "Trash", .Fixed(76.0), .Fill, button, 127)
+            v.button_box("more", "Actions   ${modifier()}+K", .Fixed(160.0), .Fill, button, 107)
         }
     }
 }

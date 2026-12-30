@@ -6,6 +6,7 @@ pub struct Inbox {
     priv account: str,
     priv folder: Folder,
     priv rows: Vec<Row>,
+    priv links: Vec<Connections>,
     priv order: u64,
     priv pad: Option<str>,
     priv query: str,
@@ -100,7 +101,8 @@ priv fn snapshot(path: str, folder: Folder, query: str = "", flagged: bool = fal
         let body = owner.drafts[id-1].note.text
         if !empty_submission(body) { pad = .Some(note_title(body)) }
     }
-    .Some(Inbox { path: path.clone(), account: owner.account.clone(), folder, rows, order: ordering(owner),
+    let links = if folder == .Inbox { index_links(rows) } else { [] }
+    .Some(Inbox { path: path.clone(), account: owner.account.clone(), folder, rows, links, order: ordering(owner),
         pad, query: query.clone(), flagged, tag: tag.clone() })
 }
 
@@ -217,18 +219,28 @@ pub fn Inbox.locate(list: Inbox, id: u64) -> Option<u64> {
     .None
 }
 
-// Literal local references only. Never resolve a path, URL or another profile.
+// Keep derived positions separate from Row equality during automatic refresh.
+priv struct Connections { incoming: Vec<u64>, outgoing: Vec<u64> }
+
 pub fn Inbox.connections(list: Inbox, index: u64, incoming: bool) -> Vec<u64> {
-    let found: Vec<u64> = []
-    if index >= list.len() || list.folder != .Inbox { return found }
-    if incoming {
-        let token = "[[draft:${list.rows[index].id}]]"
-        for i in 0..list.len() {
-            if i != index && list.rows[i].note.text.contains(token) { found.push(i) }
-        }
-        return found
+    if index >= list.links.len() { return [] }
+    if incoming { list.links[index].incoming.clone() } else { list.links[index].outgoing.clone() }
+}
+
+// Only displayed rows participate. Visit sources in display order and targets
+// in text order, so a repeat always has this source last in its incoming list.
+priv fn index_links(rows: Vec<Row>) -> Vec<Connections> {
+    let positions: Map<u64,u64> = Map.new()
+    let links: Vec<Connections> = []
+    for i in 0..rows.len() {
+        positions.insert(rows[i].id,i)
+        links.push(Connections { incoming: [], outgoing: [] })
     }
-    let text = list.rows[index].note.text
+    for i in 0..rows.len() { scan_links(rows[i].note.text,i,positions,mut links) }
+    links
+}
+
+priv fn scan_links(text: str, source: u64, positions: Map<u64,u64>, mut links: Vec<Connections>) {
     let at = 0u64
     while at < text.len() {
         let start = text.find_from("[[draft:", at) ?? { break }
@@ -237,9 +249,13 @@ pub fn Inbox.connections(list: Inbox, index: u64, incoming: bool) -> Vec<u64> {
         while end < text.len() && end-at < 20 && text.byte(end) >= 48 && text.byte(end) <= 57 { end += 1 }
         if end == at || text.byte(at) == 48 || !text[end..].starts_with("]]") { continue }
         let id = std.num.parse_u64(text[at..end]) ?? { continue }
-        if list.locate(id) is .Some(i) && i != index && !found.contains(i) { found.push(i) }
+        let target = positions.lookup(id) ?? { continue }
+        if target == source { continue }
+        let n = links[target].incoming.len()
+        if n > 0 && links[target].incoming[n-1] == source { continue }
+        links[target].incoming.push(source)
+        links[source].outgoing.push(target)
     }
-    found
 }
 
 // A proposal copies only the local capture text. Keep the capture for recovery.

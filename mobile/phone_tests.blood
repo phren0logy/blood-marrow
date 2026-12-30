@@ -1,0 +1,101 @@
+namespace mobile
+
+test "iPhone creates and explicitly attaches a phone tag without disclosing note text or local labels" {
+    provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
+        std.sys.Fs.make_dir_all("/lab")?
+        assert marrow.create_profile("/lab")
+        let session = marrow.open_session("/lab",false) ?? { fail NotFound {} }
+        assert session.sync("Private pond Δ",.Submit) is .Saved { .. }
+        assert session.switch(false)
+        assert session.sync("Private cloud",.Submit) is .Saved { .. }
+        let list = session.inbox() ?? { fail NotFound {} }
+        let source = list.open(1) ?? { fail NotFound {} }
+        assert source.edit_label(.Add("excluded")) == .Some(.Current)
+        let c = Capture.new(move session,.Relay)
+        c.model.catalogue = "/lab/PhoneTags"
+        c.model.line_mode = true
+        c.route(wire(ui.engine.EV_RESIZE,360.0,420.0,1))
+        let root = ui.key("capture")
+        let tags = root.child("actions").child("tags")
+        let phone = root.child("phone")
+        let notes = root.child("Inbox-0")
+        let file = "/lab/PhoneTags/catalogue.fibril"
+        tap(mut c,root.child("tabs").child("notes"),10)
+        tap(mut c,notes.child("note-1"),20,360.0,420.0,true)
+        tap(mut c,tags,30)
+        assert !std.sys.Fs.exists(file)?
+        tap(mut c,phone,40)
+        assert c.model.phone is .Some(picker) && picker.draft == 1 && picker.options.choices.is_empty()
+        let registered = std.sys.Fs.read(file)?
+        tap(mut c,root.child("phone-tag"),50)
+        line_event(mut c,wire(ui.engine.EV_COMMIT,0.0,0.0,51),std.bytes.of_str("sky/air"))
+        tap(mut c,root.child("new"),60)
+        assert c.model.pick == .Some(.Create) && std.sys.Fs.read(file)? == registered
+        line_event(mut c,wire(ui.engine.EV_COMMIT,0.0,0.0,61),std.bytes.of_str("late"))
+        assert c.model.entry == "sky/air"
+        tap(mut c,root.child("attach"),70)
+        assert c.model.notice == "Attached on this phone"
+        tap(mut c,phone.child("back"),80)
+        tap(mut c,root.child("tool").child("back"),90)
+        tap(mut c,root.child("actions").child("done"),100)
+        tap(mut c,notes.child("note-2"),110,360.0,420.0,true)
+        tap(mut c,tags,120)
+        tap(mut c,phone,130)
+        let before = std.sys.Fs.read(file)?
+        let pick = root.child("choices-0").child("pick-0")
+        tap(mut c,pick,140)
+        assert c.model.pick == .Some(.Existing(0)) && std.sys.Fs.read(file)? == before
+        c.route(wire(ui.engine.EV_BLUR,0.0,0.0,142))
+        c.route(wire(ui.engine.EV_FOCUS,0.0,0.0,143))
+        assert c.model.pick.is_none() && std.sys.Fs.read(file)? == before
+        tap(mut c,pick,150)
+        tap(mut c,root.child("attach"),160)
+        assert c.model.notice == "Attached on this phone"
+        tap(mut c,phone.child("back"),170)
+        tap(mut c,phone,180)
+        assert c.model.phone is .Some(current) && current.object.tags.len() == 1 && current.object.tags[0].name == "sky/air"
+        let after = std.sys.Fs.read_text(file)?
+        assert !after.contains("Private") && !after.contains("excluded")
+        let saved = marrow.inbox("/lab") ?? { fail NotFound {} }
+        assert saved.len() == 2 && saved.labels(1) == (false,["excluded"]) && saved.labels(0) == (false,[])
+        assert saved.open(1) is .Some(first) && first.text() == "Private pond Δ"
+    }
+}
+
+test "iPhone rejects stale Fibril choices and changed drafts before creating a tag" {
+    provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
+        std.sys.Fs.make_dir_all("/lab")?
+        assert marrow.create_profile("/lab")
+        let session = marrow.open_session("/lab",false) ?? { fail NotFound {} }
+        assert session.sync("Pond",.Submit) is .Saved { .. }
+        let c = Capture.new(move session,.Sonar)
+        c.model.catalogue = "/lab/PhoneTags"
+        c.model.line_mode = true
+        c.route(wire(ui.engine.EV_RESIZE,360.0,420.0,1))
+        let root = ui.key("capture")
+        let phone = root.child("phone")
+        tap(mut c,root.child("tabs").child("notes"),10)
+        tap(mut c,root.child("Inbox-0").child("note-1"),20,360.0,420.0,true)
+        tap(mut c,root.child("actions").child("tags"),30)
+        let file = "/lab/PhoneTags/catalogue.fibril"
+        for i in 0..2 {
+            let at = 40+i*100
+            tap(mut c,phone,at)
+            tap(mut c,root.child("phone-tag"),at+10)
+            line_event(mut c,wire(ui.engine.EV_COMMIT,0.0,0.0,at+11),std.bytes.of_str("sky"))
+            tap(mut c,root.child("new"),at+20)
+            if i == 0 {
+                let _ = phone_picker(c.model.catalogue,"alternate",42) ?? { fail NotFound {} }
+            } else {
+                let list = marrow.inbox("/lab") ?? { fail NotFound {} }
+                let writer = list.open(0) ?? { fail NotFound {} }
+                assert writer.sync("Changed",.Flush) == .Current
+            }
+            let before = std.sys.Fs.read(file)?
+            tap(mut c,root.child("attach"),at+30)
+            assert std.sys.Fs.read(file)? == before && c.model.phone.is_none()
+            assert c.model.notice.contains(if i == 0 { "Tags changed" } else { "Note changed" })
+            tap(mut c,phone.child("back"),at+40)
+        }
+    }
+}

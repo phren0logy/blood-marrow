@@ -9,12 +9,19 @@ test "Actions exposes every Inbox operation at minimum width and rejects mixed c
         let scene = ui.Scene.new<u8>(800.0,480.0)
         assert click_note(mut b,107) == .Stay && b.actions
         let _ = scene.step_host_with(b,mut sh,draw_inbox)
-        let close = scene.rect_of(ui.key("actions").child("close")) ?? { fail NotFound {} }
+        let close = scene.rect_of(ui.key("actions").child("tools").child("close")) ?? { fail NotFound {} }
         assert close.bottom() <= 480.0
-        for (key,intent) in [(104u8,BrowserIntent.History),(115,.SharedTags),(120,.Exchange),(116,.Daily(.Today)),(106,.Daily(.Previous)),(103,.Daily(.Append))] {
-            b.actions = true
-            assert click_note(mut b,key) == intent && !b.actions
+        let enter = ui.Input.Key { key: .Enter, mods: ui.Mods {} }
+        for (term,intent) in [("HISTORY",BrowserIntent.History),("Fibril",.SharedTags),("import",.Exchange),("or create",.Daily(.Today)),("previous",.Daily(.Previous)),("for today",.Daily(.Append)),("related",.Related),("map",.Sonar),("layout · press",.SetLayout(.Press)),("scratchpad",.Switch(.Pad)),("wing 0",.Edit)] {
+            assert navigate(mut b,.Char('k'),ui.Mods { cmd: true }) == .Stay
+            assert action_input(mut b,sh,.Commit { text: term.clone(), composed: true },.None) == .Stay
+            assert action_input(mut b,sh,enter,.None) == intent && !b.actions
         }
+        assert b.list.row(b.cursor) == .Some((1,"wing 0"))
+        assert click_note(mut b,107) == .Stay
+        b.field.preedit = "編"
+        assert action_input(mut b,sh,enter,.Some(10)) == .Stay && b.actions
+        assert action_input(mut b,sh,.Cancel,.Some(1)) == .Stay && !b.actions
         let data = Shared { revision: 3 }
         let r = Response { version: 1, code: "ok", revision: 2, capabilities: [],
             objects: [Object { id: "", kind: "draft", tags: [Tag { id: "7", name: "water" }] }] }

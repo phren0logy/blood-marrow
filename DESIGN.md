@@ -19,6 +19,14 @@ tags narrow the Inbox without changing membership or creating copies.
 Use the first nonblank line as the title and keep the full text editable.
 Never match a note by its title. Two notes can have the same first line.
 
+Follow [Drafts](https://docs.getdrafts.com/gettingstarted/) in letting
+people type before deciding what to do with the text. Take the contextual
+shortcuts from [Dashtext](https://github.com/phren0logy/dashtext).
+Keep the same names and save outcomes across layouts. Show the destination
+where the user writes. Keep folder navigation separate from commands that
+move a note. Return to the edited note by ID and preserve matching filters.
+These are design choices to test with users, not usability findings.
+
 Relay, Sonar and Press change presentation. At full desktop size every
 layout offers the same filing, linking, append and proposal actions.
 An append keeps Capture intact. A proposal is an explicitly reviewed

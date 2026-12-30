@@ -1,0 +1,6 @@
+namespace desktop
+
+priv fn recovery_status(session: marrow.Session, text: str) -> str needs { std.sys.Fs } {
+    let .Some(key) = session.preserve_edit(text) else { return "Save unresolved   ·   Keep this window open" }
+    "Conflict copy   ·   review-edit   ·   ${key[0..10]}…"
+}

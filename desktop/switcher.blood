@@ -97,6 +97,10 @@ priv fn editor_button(mut p: Page, move msg: u8, move cmds: ui.Cmds<u8>) -> ui.C
             213 if retry_tags(p) => .Some(.RetryTags),
             _ => .None,
         }
+    } else if p.preview.is_some() {
+        reader_button(mut p,msg)
+    } else if msg == 214 || p.tools {
+        writing_button(mut p,msg)
     } else if mode_button(msg) is .Some(task) {
         p.action = .Some(.Go(task))
     } else if !p.writing {

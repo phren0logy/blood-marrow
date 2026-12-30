@@ -8,25 +8,42 @@ test "private Notes follows a backlink and edits only the referring note" {
 }
 
 priv fn backlink_trial(dir: str, display: str, ipc: str, binary: str) -> bool
-    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Random }
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Random, std.sys.Stdio }
     fails { std.sys.IoError, std.sys.Nonzero } {
     let profile = "$dir/backlinks"
+    let phase = "init"
+    defer { std.sys.Stdio.eprintln("Backlink trial · $phase") }
     let _ = std.sys.Process.run(isolated(binary, dir, display, ["--profile", profile.clone(), "init"]))?
-    for text in ["Pier", "Route [[draft:1]]", "Beacon", "A [[draft:1]]", "B [[draft:1]]",
-        "C [[draft:1]]", "D [[draft:1]]", "E [[draft:1]]", "F [[draft:1]]"] {
+    let notes = ["Pier", "Route [[draft:1]]", "Beacon", "A [[draft:1]]", "B [[draft:1]]",
+        "C [[draft:1]]", "D [[draft:1]]", "E [[draft:1]]", "F [[draft:1]]"]
+    for text in notes {
         let s = marrow.open_session(profile,false) ?? { return false }
         if !(s.sync(text,.Submit) is .Saved { .. }) { return false }
     }
+    phase = "map"
     let app = launch_child(isolated(binary, dir, display, ["--profile",profile.clone(),"inbox"]))?
     defer std.sys.IoChild.abort(move app)
     if !mapped(dir,display,ipc,"io.github.phren0logy.marrowlab")? { return false }
+    phase = "input"
+    // Keep K first in wtype's synthetic keymap. After End its second
+    // physical slot is reported as Ctrl+1, the Capture shortcut.
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype",dir,display,["-k","End"]))?
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype",dir,display,[
-        "-k","End","-k","b","-k","bracketright","-k","1","-k","Return"," [[bea","-k","Tab","-M","ctrl","-k","Return","-m","ctrl",
+        "-M","ctrl","k","-m","ctrl","linked from","-k","Return",
+        "-k","bracketright","-k","1","-k","Return"," [[bea","-k","Tab","-M","ctrl","-k","Return","-m","ctrl",
     ]))?
+    phase = "exit"
     if app.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+    phase = "readback"
     let list = marrow.inbox(profile) ?? { return false }
-    list.len() == 9 && list.row(6) == .Some((3,"Beacon")) &&
-        list.row(7) == .Some((2,"Route [[draft:1]] [[draft:3]]")) && list.row(8) == .Some((1,"Pier"))
+    if list.len() != notes.len() { return false }
+    for i in 0..notes.len() {
+        let row = notes.len()-1-i
+        let expected = if i == 1 { "Route [[draft:1]] [[draft:3]]" } else { notes[i].clone() }
+        let s = list.open(row) ?? { return false }
+        if list.row(row) != .Some((i+1,expected.clone())) || s.text() != expected { return false }
+    }
+    true
 }
 
 @target(os: "linux")

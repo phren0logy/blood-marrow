@@ -1,0 +1,44 @@
+namespace desktop
+
+@derive(Copy, Eq)
+priv enum TagCoverage { Off, Unavailable, Current }
+
+@derive(Copy)
+priv struct Discovery { source: u64, coverage: TagCoverage }
+
+priv fn related_reasons(note: marrow.RelatedNote) -> str {
+    let parts: Vec<str> = []
+    if note.backlink { parts.push("Backlink") }
+    if note.outgoing { parts.push("Linked") }
+    if note.tags > 0 { parts.push(if note.tags == 1 { "1 shared tag" } else { "${note.tags} shared tags" }) }
+    if note.words > 0 { parts.push(if note.words == 1 { "1 word" } else { "${note.words} words" }) }
+    std.text.join(parts," · ")
+}
+
+priv fn related_matches(mut data: Shared, list: marrow.Inbox, query: str) {
+    data.cursor = 0
+    data.hits = [i for i in 0..data.rows.len() if query.is_empty() || list.matches_text(data.rows[i].index,query)]
+}
+
+priv fn start_related(mut b: Browser, config: Option<Picker>) needs { std.sys.Process } {
+    if b.stale || b.list.folder() != .Inbox { return }
+    let .Some((source,_)) = b.list.row(b.cursor) else { return }
+    let coverage = TagCoverage.Off
+    let data = Shared { revision: 0 }
+    if config is .Some(api) {
+        if shared_snapshot(b.list,api) is .Some(snapshot) {
+            data = move snapshot
+            coverage = .Current
+        } else { coverage = .Unavailable }
+    }
+    let tags = [(row.index,row.id.clone()) for row in data.rows]
+    data.rows.clear()
+    data.discovery = .Some(Discovery { source, coverage })
+    for note in b.list.related(b.cursor,tags) {
+        let .Some((id,title)) = b.list.row(note.index) else { continue }
+        data.rows.push(SearchRow { index: note.index, title: "#$id   $title", label: related_reasons(note) })
+    }
+    related_matches(mut data,b.list,"")
+    b.field = page("",.Capture)
+    b.shared = .Some(move data)
+}

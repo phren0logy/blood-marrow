@@ -1,0 +1,80 @@
+namespace marrow
+
+// Indices, including those in the tag lookup, belong to one filtered Inbox.
+// Only counts and directions leave the matcher, never note passages.
+@derive(Copy, Eq)
+pub struct RelatedNote {
+    index: u64,
+    backlink: bool,
+    outgoing: bool,
+    tags: u64,
+    words: u64,
+}
+
+priv fn add_term(mut terms: Set<str>, word: str) {
+    if word.len() < 3 { return }
+    match word {
+        "the" | "and" | "for" | "from" | "with" | "that" | "this" | "are" | "was" | "draft" => (),
+        _ => { let _ = terms.insert(word.clone()) },
+    }
+}
+
+priv fn terms_of(text: str) -> Set<str> {
+    let terms: Set<str> = Set.new()
+    let word = ""
+    for c in text.chars() {
+        if std.text.is_alphabetic(c) { std.text.push_char(mut word,std.text.lower_char(c)) }
+        else if !word.is_empty() {
+            add_term(mut terms,word)
+            word = ""
+        }
+    }
+    add_term(mut terms,word)
+    terms
+}
+
+priv fn shared_tag_counts(count: u64, index: u64, tags: Vec<(u64,str)>) -> Vec<u64> {
+    let source: Set<str> = Set.new()
+    for (row,id) in tags {
+        if row == index && !id.is_empty() { let _ = source.insert(id.clone()) }
+    }
+    let shared = Vec.filled<u64>(count,0)
+    let seen: Set<(u64,str)> = Set.new()
+    for (row,id) in tags {
+        if row < count && source.contains(id) && seen.insert((row,id.clone())) { shared[row] += 1 }
+    }
+    shared
+}
+
+pub fn Inbox.related(list: Inbox, index: u64, tags: Vec<(u64,str)>) -> Vec<RelatedNote> {
+    if list.folder != .Inbox || index >= list.len() { return [] }
+    let shared = shared_tag_counts(list.len(),index,tags)
+    let incoming = list.connections(index,true)
+    let outgoing = list.connections(index,false)
+    let terms = terms_of(list.rows[index].note.text)
+    let results: Vec<RelatedNote> = []
+    for i in 0..list.len() {
+        if i == index { continue }
+        let words = 0u64
+        let candidate = terms_of(list.rows[i].note.text)
+        for term in candidate.items_view() { if terms.contains(term) { words += 1 } }
+        let back = incoming.contains(i)
+        let forward = outgoing.contains(i)
+        if back || forward || shared[i] > 0 || words > 0 {
+            results.push(RelatedNote { index: i, backlink: back, outgoing: forward, tags: shared[i], words })
+        }
+    }
+    // Authored references first, then distinct shared IDs and word overlap.
+    results.sort_by { a,b =>
+        if a.backlink != b.backlink { if a.backlink { .Less } else { .Greater } }
+        else if a.outgoing != b.outgoing { if a.outgoing { .Less } else { .Greater } }
+        else if a.tags != b.tags { b.tags.cmp(a.tags) }
+        else if a.words != b.words { b.words.cmp(a.words) }
+        else { a.index.cmp(b.index) }
+    }
+    results
+}
+
+pub fn Inbox.matches_text(list: Inbox, index: u64, query: str) -> bool {
+    list.folder == .Inbox && index < list.len() && std.text.lower(list.rows[index].note.text).contains(std.text.lower(query))
+}

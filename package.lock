@@ -9,6 +9,14 @@ Lock {
       path: "pkg/abi"
     }
     LockedDep {
+      name: "avidity"
+      url: "https://github.com/phren0logy/blood-avidity.git"
+      version: "0.1.0"
+      commit: "54189915e4a2747a6aef8a4a38c6ed2e92765b65"
+      hash: "blake3:009c0d3981a7a8d52065dc62ed7a0111cc6bab6708721f94a82c2166f00f01bb"
+      path: "avidity"
+    }
+    LockedDep {
       name: "bsqlite"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
@@ -19,6 +27,13 @@ Lock {
       caps: [.Clock, .Fs, .Stdio]
     }
     LockedDep {
+      name: "circulation"
+      url: "https://github.com/phren0logy/blood-circulation.git"
+      version: "0.1.0"
+      commit: "b86ec998d9ac41a7dd94657a63dd83b40b455048"
+      hash: "blake3:db605f3c4407284fa3af6a15f2a2cc844d3c269ef86fdaaab630772a6cf59ffe"
+    }
+    LockedDep {
       name: "color"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
@@ -26,6 +41,16 @@ Lock {
       commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
       hash: "blake3:484063e81d436a451d6068e93f7bda269d90cb1a928fab6ea83a7bfb465809d5"
       path: "pkg/color"
+    }
+    LockedDep {
+      name: "fibril"
+      url: "https://github.com/phren0logy/blood-fibril.git"
+      version: "0.1.0"
+      commit: "61443875f8f1b89343f75498a7469187eb69f0fd"
+      hash: "blake3:9fb7efda148f7b8516e4a3b885ea7ef7e1d3120aa3f33f7f1e649ade41d58297"
+      path: "fibril"
+      deps: ["avidity", "circulation"]
+      caps: [.Env, .Fs, .Random, .Stdio]
     }
     LockedDep {
       name: "gpu"

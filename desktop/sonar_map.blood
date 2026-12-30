@@ -1,0 +1,138 @@
+namespace desktop
+
+@derive(Copy)
+priv struct Spot { index: u64, action: u8, parent: u64, at: ui.canvas.Pt }
+
+priv fn sonar_spots(p: Sonar, rows: Vec<u64>, w: f32, h: f32) -> Vec<Spot> {
+    let z = p.zoom.to_f32()/100.0
+    let x = w/2.0 + p.x
+    let y = h/2.0 + p.y
+    let dx = w*0.33*z
+    let spots: Vec<Spot> = [Spot { index: p.center, action: 0, parent: 0, at: ui.canvas.Pt { x: x-dx,y } }]
+    let (start,end) = link_bounds(p.start,rows.len())
+    let step = h*z/std.num.max(1u64,end-start).to_f32()
+    for i in start..end {
+        let row = rows[i]
+        let slot = i-start
+        let cy = y + (slot.to_f32()+0.5)*step - h*z/2.0
+        let parent = spots.len()
+        spots.push(Spot { index: row, action: 10+slot.to_u8(), parent: 0, at: ui.canvas.Pt { x, y: cy } })
+        if onward(p,row) is .Some(next) {
+            spots.push(Spot { index: next, action: 16+slot.to_u8(), parent, at: ui.canvas.Pt { x: x+dx, y: cy } })
+        }
+    }
+    spots
+}
+
+priv fn sonar_map(p: Sonar, rows: Vec<u64>, mut v: ui.View<u8>) {
+    let l = p.look
+    let w = std.num.max(1.0f32,v.width())
+    let h = std.num.max(1.0f32,v.height()-114.0)
+    let spots = sonar_spots(p,rows,w,h)
+    let z = p.zoom.to_f32()/100.0
+    let cw = w*0.27*z
+    let ch = std.num.min(48.0f32,h/6.5)*z
+    let rule = ui.canvas.StrokeStyle { ink: ui.Color.mix_srgb(l.bg,l.accent,0.15), width: 1.0 }
+    let line = ui.canvas.StrokeStyle { ink: l.accent, width: 1.5, caps: ui.CAP_DASH, dash_period: 8.0, dash_duty: 0.55 }
+    v.stack("graph",ui.Box { h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+        v.canvas("water",ui.Size.new(w,h)) { mut ctx, _ =>
+            sonar_grid(mut ctx,w,h,rule)
+            for i in 1..spots.len() { ctx.line(spots[spots[i].parent].at,spots[i].at,line) }
+        }
+        for spot in spots {
+            let left = spot.at.x-cw/2.0
+            let top = spot.at.y-ch/2.0
+            if left+cw <= 0.0 || top+ch <= 0.0 || left >= w || top >= h { continue }
+            let .Some((id,title)) = p.list.row(spot.index) else { continue }
+            let label = if spot.action == 0 { "FOCUS" } else if spot.action < 16 { "${spot.action-9}" } else { "↳" }
+            let bg = if spot.action == 0 { l.selection } else { l.bg }
+            let box = v.style(ui.Style { bg: .Some(bg), hover_bg: .Some(l.selection), border: .Some(l.accent), border_w: 1.0, clip_children: true })
+            let pos = ui.Insets { left, top, right: 0.0, bottom: 0.0, specified: true }
+            v.col("spot${spot.action}",ui.Box { h: .Fill }.with_pad(pos)) { mut v =>
+                v.col("node",ui.Box { w: .Fixed(cw), h: .Fixed(ch), justify: .Center, style: box }.with_pad_xy(8.0*z,0.0)) { mut v =>
+                    if spot.action != 0 {
+                        v.on_click(spot.action)
+                        v.describe_click_label("Center #$id  $title")
+                    }
+                    v.text("id","$label   /   #$id",v.style(mono(l.accent,11.0*z)))
+                    v.text("title",title,v.style(mono(l.ink,13.0*z)))
+                }
+            }
+        }
+    }
+}
+
+priv fn sonar_targets(p: Sonar, rows: Vec<u64>, mut v: ui.View<u8>) {
+    let l = p.look
+    let style = mono(l.ink,14.0)
+    style.bg = .Some(l.selection)
+    let button = v.style(style)
+    let .Some((id,title)) = p.list.row(p.center) else { return }
+    v.col("targets",ui.Box { h: .Fill, gap: 6.0 }.with_pad_all(12.0)) { mut v =>
+        v.text("source","FROM    #$id   $title",v.style(mono(l.accent,14.0)))
+        if p.review is .Some(review) && p.list.row(p.target) is .Some((target,name)) {
+            v.text("target","TO      #$target   $name",v.style(mono(l.ink,14.0)))
+            divider(l,mut v,"rule")
+            v.text("change","Append exactly to #$id    ${std.json.encode(review.insertion())}",v.style(mono(l.accent,14.0)))
+            v.text("note","Only #$id changes. No copy or tag is created.",v.style(hint_style(l)))
+            v.rect("space",ui.Box { h: .Fill })
+            v.row("review",ui.Box { h: .Fixed(36.0), gap: 8.0 }) { mut v =>
+                v.button_box("cancel","Esc    Cancel",.Fill,.Fill,button,1)
+                v.button_box("confirm","Y    Save link",.Fixed(v.width()*0.22),.Fill,button,8)
+            }
+        } else {
+            v.text("choose","Choose a target to review",v.style(hint_style(l)))
+            let (start,end) = link_bounds(p.start,rows.len())
+            for i in start..end {
+                let .Some((target,name)) = p.list.row(rows[i]) else { continue }
+                v.button_box("target$i","${i-start+1}    #$target   $name",.Fixed(v.width()*0.72),.Fixed(36.0),button,10+(i-start).to_u8())
+            }
+        }
+    }
+}
+
+priv fn draw_sonar(p: Sonar, mut v: ui.View<u8>) {
+    let l = p.look
+    let paper = v.style(ui.Style { bg: .Some(l.bg) })
+    let style = mono(l.ink,12.0)
+    style.bg = .Some(l.selection)
+    let button = v.style(style)
+    if p.compact {
+        v.col("compact",ui.Box { h: .Fill, gap: 12.0, style: paper }.with_pad_all(12.0)) { mut v =>
+            v.text("title","Widen to 800 × 480 to explore Sonar.",v.style(mono(l.accent,14.0)))
+            v.button_box("close","Esc  Notes",.Fill,.Fixed(36.0),button,1)
+        }
+        return
+    }
+    let rows = sonar_rows(p)
+    let (start,end) = link_bounds(p.start,rows.len())
+    v.col("sonar",ui.Box { h: .Fill, style: paper }) { mut v =>
+        let title = if p.choosing { "LINK TO NOTE" } else if p.incoming { "BACKLINKS" } else { "OUTGOING" }
+        masthead(l,mut v,"SONAR   /   $title","Inbox    ·    ${p.trail.len()} hops")
+        v.row("nav",ui.Box { h: .Fixed(36.0), gap: 6.0 }.with_pad_xy(8.0,2.0)) { mut v =>
+            v.button_box("close",if p.choosing { "Esc  Back" } else { "Esc  Notes" },.Fixed(100.0),.Fill,button,1)
+            if !p.choosing {
+                if !p.trail.is_empty() { v.button_box("back","↤  Back",.Fixed(80.0),.Fill,button,6) }
+                v.button_box("switch",if p.incoming { "B   Outgoing" } else { "B   Backlinks" },.Fill,.Fill,button,4)
+                v.button_box("link","L   Add link…",.Fill,.Fill,button,5)
+                v.button_box("minus","−",.Fixed(40.0),.Fill,button,22)
+                v.button_box("fit","0   ${p.zoom}%",.Fixed(84.0),.Fill,button,7)
+                v.button_box("plus","+",.Fixed(40.0),.Fill,button,23)
+            }
+        }
+        if p.choosing { sonar_targets(p,rows,mut v) } else { sonar_map(p,rows,mut v) }
+        divider(l,mut v,"foot")
+        v.row("pager",ui.Box { h: .Fixed(36.0), gap: 8.0, align: .Center }.with_pad_xy(8.0,0.0)) { mut v =>
+            if p.review.is_none() {
+                if start > 0 { v.button_box("prev","[  Prev",.Fixed(80.0),.Fixed(30.0),button,2) }
+                if !rows.is_empty() { v.text("count","${start+1}–$end / ${rows.len()}",v.style(mono(l.accent))) }
+                if end < rows.len() { v.button_box("next","Next  ]",.Fixed(80.0),.Fixed(30.0),button,3) }
+                let hint = if !p.notice.is_empty() { p.notice.clone() }
+                    else if rows.is_empty() { "No matches in this view" }
+                    else if p.choosing { "1–${end-start}  Review" }
+                    else { "Click to center    Arrows / drag  Pan    + −  Zoom    0  Reset    ⌫  Back" }
+                v.text("hint",hint,v.style(mono(l.ink)))
+            }
+        }
+    }
+}

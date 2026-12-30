@@ -1,0 +1,92 @@
+namespace marrow
+
+test "a stale capture survives a simulated crash and review leaves the winner alone" {
+    provide { std.sim.SimDisk, std.sys.SimFs, std.sys.Random.Fixed, std.sys.Stdio.Capture } {
+        let path = "/lab/marrow-lab.db"
+        fixture_profile(path)?
+        let key = {
+            let s = open_session("/lab",false) ?? { fail NotFound {} }
+            assert s.preserve_edit("not pending").is_none()
+            let _ = transact(path,.Edit { base: .Capture(0), note: plain("outside") })?
+            assert s.sync("local",.Submit) == .Failed
+            let key = s.preserve_edit("local Δ  \r\n") ?? { fail NotFound {} }
+            assert s.preserve_edit("local Δ  \r\n") == .Some(key.clone())
+            assert std.sys.Stdio.Capture.stdout_text()? == ""
+            key
+        }
+        std.sim.Disk.crash(19)
+        let reopened = open_session("/lab",false) ?? { fail NotFound {} }
+        assert reopened.text() == "outside"
+        assert launch(["--profile","/lab","review-edit"])? == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == "[\"$key\"]\n"
+        std.sys.Stdio.Capture.clear_stdout()
+        assert launch(["--profile","/lab","review-edit",key])? == 0
+        assert std.sys.Stdio.Capture.stdout_text()?.trim() == r#"{"account":"00000000000000000000000000000001","base":{"Capture":{"generation":0}},"note":{"text":"local Δ  \r\n","tags":[],"flagged":false}}"#
+        let owner = inspect(path)?
+        assert capture(owner) == Buffer { version: .Capture(1), note: plain("outside") }
+        assert owner.drafts.is_empty() && owner.receipts.is_empty()
+    }
+}
+
+test "a changed recovery file and a replacement profile refuse review and overwrite" {
+    provide { std.sys.MemFs, std.sys.Random.Fixed, std.sys.Stdio.Capture } {
+        let path = "/lab/marrow-lab.db"
+        fixture_profile(path)?
+        let s = open_session("/lab",true) ?? { fail NotFound {} }
+        let _ = transact(path,.Edit { base: .Pad { id: 1, revision: 0 }, note: plain("winner") })?
+        let before = inspect(path)?
+        assert s.sync("mine",.Flush) == .Failed
+        let key = s.preserve_edit("mine") ?? { fail NotFound {} }
+        let file = "/lab/edit-$key.json"
+        let bytes = std.sys.Fs.read_text(file)?
+        std.sys.write_text(file,"partial")?
+        assert s.preserve_edit("mine").is_none()
+        assert std.sys.Fs.read_text(file)? == "partial"
+        assert run(path,["review-edit",key.clone()])? == 3
+        assert run(path,["review-edit","../outside"])? == 2
+        assert inspect(path)? == before
+        std.sys.write_text(file,bytes)?
+        {
+            let db = bsqlite.Database.open_rw(path)?
+            defer bsqlite.Database.close(move db)
+            let _ = db.exec("UPDATE profile SET token = '00000000000000000000000000000002'")?
+        }
+        assert run(path,["review-edit",key])? == 3
+        assert s.preserve_edit("mine").is_none()
+        assert std.sys.Fs.read_text(file)? == bytes
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+        assert s.text() == "mine"
+    }
+}
+
+@target(os: "linux")
+test "Inbox conflict copies retain local labels in a private file and reject symlinks" {
+    provide { std.sys.Host } {
+        let temp = std.r#test.TempDir.with_prefix("marrow-edit")?
+        defer std.r#test.TempDir.close(move temp) ?? ()
+        let path = temp.join("marrow-lab.db")?
+        let dir = std.path.parent(path)?
+        seed_transfer(path)?
+        let list = inbox(dir) ?? { fail NotFound {} }
+        let row = list.locate(1) ?? { fail NotFound {} }
+        let s = list.open(row) ?? { fail NotFound {} }
+        let _ = transact(path,.Edit { base: .Inbox { id: 1, revision: 0 }, note: plain("winner") })?
+        let before = inspect(path)?
+        assert s.sync("local",.Flush) == .Failed
+        let key = s.preserve_edit("local") ?? { fail NotFound {} }
+        let file = temp.join("edit-$key.json")?
+        assert (std.sys.Fs.lstat(file)?.mode & 511) == 384
+        let edit = read_edit(path,dir,key) ?? { fail NotFound {} }
+        assert edit.base == .Inbox { id: 1, revision: 0 }
+        assert edit.note == Note { text: "local", tags: ["lake"], flagged: true }
+        let outside = temp.join("outside")?
+        let bytes = std.sys.Fs.read_text(file)?
+        std.sys.write_text(outside,bytes)?
+        std.sys.Fs.remove_os(std.path.OsPath.from_str(file))?
+        std.sys.Fs.symlink(outside,file)?
+        assert read_edit(path,dir,key).is_none()
+        assert s.preserve_edit("local").is_none()
+        assert std.sys.Fs.read_text(outside)? == bytes
+        assert inspect(path)? == before
+    }
+}

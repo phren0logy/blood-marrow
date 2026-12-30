@@ -1,5 +1,15 @@
 namespace marrow
 
+// A fresh snapshot may already contain another writer's version of the
+// note on screen. Never offer that version as the user's selected export.
+pub fn Session.displayed_index(s: Session, list: Inbox) -> Option<u64> {
+    if !settled(s) || s.state.closed || s.path != list.path || s.account != list.account || list.folder != .Inbox { return .None }
+    let .Inbox { id, revision } = s.state.acknowledged.version else { return .None }
+    let index = list.locate(id)?
+    if list.rows[index].revision != revision || list.rows[index].note != s.state.visible { return .None }
+    .Some(index)
+}
+
 // Local labels are part of the saved note and share its revision and retry.
 pub enum LabelEdit { Flag, Add(str), Remove(u64) }
 

@@ -36,8 +36,8 @@ or press Return. A blank field clears that filter. **Back** cancels.
 reset them and show the Scratchpad again.
 
 * Open an Inbox note and tap **Tags**. **Add tag**, **Remove** and
-  **Flag** or **Unflag** save in place. These labels belong to the local
-  note. The iPhone trial has no shared Fibril tag picker.
+  **Flag** or **Unflag** save in place. These labels belong to the note,
+  appear in history and travel with an exported snapshot.
 * Tap **Links** to see **Links to** and **Backlinks**. Tap a result to
   open that note. The lists respect the active Inbox filters. If an edit
   removes the current note from those results, reset filters and reopen it.
@@ -50,6 +50,68 @@ reset them and show the Scratchpad again.
 The [touch tests](../mobile/tools_tests.blood) use an in-memory profile.
 Target validation happens before saving the source. A later change can
 leave an unresolved reference. The two notes are never locked together.
+
+### Fibril on this phone
+
+**Tags → Fibril · On this phone** opens a separate catalogue in this app
+container. Opening it registers the saved note with Fibril using the app
+name, profile token and note number. The app sends no note text, title,
+file path or local labels. Fibril runs inside Marrow without a subprocess.
+
+Choose an available tag, check the displayed note number and name, then
+tap **Attach**. For a new name, type a tag such as `sky/air`, tap **Review
+new tag**, then **Create and attach**. **Back** leaves the selection
+unattached. Reopen the picker to check membership after an uncertain
+outcome. If the note or catalogue changed, reopen and choose again.
+Never resubmit the note to retry tagging.
+
+These assignments stay on this phone. They do not change Marrow's local
+tag filter, travel in snapshots or connect to a computer's catalogue.
+The [phone tests](../mobile/phone_tests.blood) exercise the pinned
+[Fibril package](../mobile/package.blood) in memory.
+
+### Daily notes and history
+
+In **Notes** or an open Inbox note, tap **More**.
+
+* **Open Today** opens the same daily note for the local calendar day,
+  creating it once if needed. **Earlier day** looks back from the open
+  daily note or from today, skipping missing and filed days. Opening a
+  day clears the Inbox filters. A filed daily note needs restoring first.
+* **Append Capture to Today** requires an existing daily note and a
+  nonblank Capture. Review the date, target and exact insertion before
+  confirming. The original stays in Capture. Confirming another append
+  later will add that text again.
+* In an open note, **First line** and **Last line** jump across multiline
+  text. **Version history** compares earlier text, local tags and flag
+  with the current version. Use **Older** or **Newer**, then **Restore**
+  and **Confirm**. Restoring saves a new version under the same note
+  number and keeps the displaced version.
+
+### Review a local transfer
+
+This trial uses one fixed file, `Documents/Marrow.json`, inside each
+isolated app container. There is no device transfer service or Files
+picker. Use a disposable development container and invented notes only.
+
+1. On the receiving side, **Notes → More** shows the recipient profile
+   token. Verify the recipient independently.
+2. In one saved source note choose **More → Export this note** and enter
+   the other profile's 32 lowercase hexadecimal digits. Review the
+   snapshot and choose **Write local export → Confirm**. A different
+   existing file is never overwritten. Move it aside before a new export.
+3. Deliver those bytes separately to the recipient's container at the
+   same relative path. **Notes → More → Review Documents/Marrow.json**
+   shows the proposed Inbox copies, existing receipts and conflicts.
+   Check the sender independently. **Import reviewed notes → Confirm**
+   rechecks the file and local decisions. A conflict blocks the batch.
+
+Review pages escape control characters and non-ASCII text. Scroll each
+page and use **Next** to reach the final action. **Cancel** exits before
+writing. If the result is uncertain, inspect the Inbox and file before
+retrying. The [headless review tests](../mobile/review_tests.blood) cover
+these flows with invented dates, profiles and files. They do not establish
+physical-device keyboard, clock, file delivery or layout behavior.
 
 ## Host interface
 

@@ -34,6 +34,7 @@ priv struct Look {
 }
 
 priv struct Appearance {
+    return_view: Option<InboxView> = .None,
     return_note: Option<u64> = .None,
     optional_picker: Option<Picker> = .None,
     request: str = "",
@@ -114,13 +115,17 @@ priv fn layouts(path: str) -> Option<Layouts> needs { std.sys.Fs } {
 }
 
 priv fn choose(a: Appearance, task: Task, current: Layout, all: bool) -> Option<Layout> needs { std.sys.Fs } {
+    let next: Layout = match current { .Relay => .Sonar, .Sonar => .Press, .Press => .Relay }
+    save_layout(a,task,if all { current } else { next },all)
+}
+
+priv fn save_layout(a: Appearance, task: Task, next: Layout, all: bool) -> Option<Layout> needs { std.sys.Fs } {
     let lock = (std.sys.Fs.try_lock_path("${a.path}.lock") ?? { return .None })?
     defer std.sys.Fs.Lock.release(move lock)
     let l = layouts(a.path)?
     if all {
-        l = Layouts { capture: current, pad: current, browse: current, edit: current, review: current }
+        l = Layouts { capture: next, pad: next, browse: next, edit: next, review: next }
     } else {
-        let next: Layout = match current { .Relay => .Sonar, .Sonar => .Press, .Press => .Relay }
         match task {
             .Capture => l.capture = next, .Pad => l.pad = next, .Browse => l.browse = next,
             .Edit => l.edit = next, .Review => l.review = next,

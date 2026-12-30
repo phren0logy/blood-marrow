@@ -5,6 +5,37 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Returning to a note · sampled
+
+Based on `dcdbfc1`, Blood 0.0.26. The final serial workflow passed 189
+uncached headless tests, lint and the optimized desktop build. Five
+additional tests passed across two private Sway scenarios and three
+Fibril integrations, including [Related](desktop/related_tests.blood).
+Leaving a saved editor through Done
+should select that same ID. The [filter regression](desktop/notes_tests.blood)
+uses three notes and checks both a retained search and a changed title
+that falls out of the search. The [palette](desktop/shared_tests.blood)
+checks search, cancellation during composition and dispatch at 800 × 480.
+The [editor controls](desktop/editor_action_tests.blood) distinguish new,
+resumed and filed text. These checks establish behavior in the named
+cases. No usability study has been run.
+
+On private Sway with lavapipe, the first virtual keyboard assigned K
+the physical slot for 1 after End. A disposable diagnostic build observed
+Ctrl+1 and a tenth note. Assigning K first on a separate wtype keyboard
+produced Ctrl+K. The optimized uninstrumented [backlink trial](desktop/inbox_tests.blood)
+then opened Actions, searched for Linked from, paged, edited the referring
+note and verified the exact bodies and IDs of all nine notes. No assertion
+about physical keyboard removal or Blood #11641 follows from this run.
+
+The [Sonar](desktop/sonar_tests.blood), [writing](desktop/writing_tests.blood)
+and [phone picker](mobile/phone_tests.blood) scenarios used headless input.
+Phone catalogue tests used Fibril `6144387` in memory. Build 4 on the
+physical iPhone predates these features. See [performance](docs/performance.md)
+for the 1,024-note indexing tradeoff and [edit recovery](docs/edit-recovery.md)
+for conflict copy limits. No automatic cross-device sync or model-based
+similarity is claimed.
+
 ## Inbox actions and mobile tools · sampled
 
 At `82ffb0f` with the [batch boundary regressions](desktop/shared_boundary_tests.blood)

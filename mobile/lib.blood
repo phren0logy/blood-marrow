@@ -7,6 +7,8 @@ pub enum Layout { Relay, Sonar, Press }
 priv enum Action {
     Layout, Keep, Send, Retry, Resume, Previous, Next, Capture, Pad, Notes(marrow.Folder), Open(u64), OpenSaved,
     Tool(Tool), Apply, Flagged, Flag, RemoveTag(u64), Append(u64),
+    Daily(marrow.DailyAction), History, Import, Older, Newer, Confirm, Jump(bool),
+    Pick(PhoneTarget),
 }
 
 @derive(Copy, Eq)
@@ -27,6 +29,15 @@ priv struct Model {
     tool_start: u64 = 0,
     entry: str = "",
     notice: str = "",
+    today: Option<std.time.Date> = .None,
+    transfer: str = "",
+    review: Option<Review> = .None,
+    preview: str = "",
+    selected: u64 = 0,
+    armed: bool = false,
+    catalogue: str = "",
+    phone: Option<PhonePicker> = .None,
+    pick: Option<PhoneTarget> = .None,
     resume_failed: bool = false,
     line_start: Option<u64> = .None,
     session: marrow.Session,
@@ -74,6 +85,7 @@ pub fn Capture.commit(mut c: Capture, base: u64, move text: str, selection: ui.d
 }
 
 pub fn Capture.composition(mut c: Capture, active: bool) {
+    if active { c.model.pick = .None }
     c.model.composing = active
     c.surface.window.invalidate()
 }
@@ -133,6 +145,9 @@ priv fn draw_header(m: Model, mut v: ui.View<Action>, active: ui.StyleId, second
                 match m.editor { .Capture => "Capture", .Pad => "Scratchpad", .Draft(_) => "Inbox note" }
             }
             v.text("title", heading, v.style(ui.Style { font: ui.Font { face: ui.FACE_SEMIBOLD, size_pt: if m.mode == .Press { 21.0 } else { 16.0 } } }))
+            if m.inbox.is_some() {
+                v.button_box("more", "More", .Fixed(74.0), .Fixed(48.0), secondary, .Tool(.Menu))
+            }
             layout_button(m.mode, mut v, secondary)
         }
     }
@@ -210,6 +225,7 @@ priv fn draw_actions(m: Model, mut v: ui.View<Action>, active: ui.StyleId, secon
                 if m.line_mode {
                     v.button_box("tags", "Tags", .Fill, .Fixed(52.0), secondary, .Tool(.Tags))
                     v.button_box("links", "Links", .Fill, .Fixed(52.0), secondary, .Tool(.Outgoing))
+                    v.button_box("more", "More", .Fill, .Fixed(52.0), secondary, .Tool(.Menu))
                 }
                 v.button_box("done", "Done", .Fill, .Fixed(52.0), active, .Notes(.Inbox))
             } else {
@@ -227,6 +243,11 @@ priv fn on(mut m: Model, move action: Action, move cmds: ui.Cmds<Action>) -> ui.
 
 pub fn Capture.route(mut c: Capture, event: ui.engine.HostEvent) needs { std.sys.Fs, std.sys.Random } {
     if c.done() && !c.model.line_mode { return }
+    if event.kind == ui.engine.EV_BLUR || event.kind == ui.engine.EV_FOCUS {
+        c.model.armed = false
+        c.model.pick = .None
+        c.surface.window.invalidate()
+    }
     ui.ios.route_with(mut c.surface.window, mut c.model, event, draw, on)
     let .Some(action) = c.model.pending else { return }
     c.model.pending = .None

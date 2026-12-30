@@ -1,0 +1,113 @@
+namespace mobile
+
+priv enum Review { History(marrow.Versions), Append(marrow.AppendReview), Transfer(marrow.SnapshotReview, bool) }
+
+priv fn run_more(mut m: Model, action: Action) needs { std.sys.Fs } {
+    if m.tool == .Review { review_action(mut m, action); return }
+    if m.tool == .Result {
+        if action == .Notes(.Inbox) {
+            m.filters = Filters {}
+            navigate(mut m, action)
+            if !m.resume_failed { switch_tool(mut m, .Closed) }
+        }
+        return
+    }
+    if action is .Daily(kind) { daily_note(mut m, kind); return }
+    if action is .Jump(last) {
+        m.line_start = .Some(if last { last_line(m.text) } else { 0 })
+        let (_,caret) = current_line(m)
+        m.selection = ui.doc.Selection { anchor: caret, caret }
+        switch_tool(mut m, .Closed)
+        return
+    }
+    if action == .History || action == .Import || (m.tool == .Export && action == .Apply) { begin_review(mut m, action) }
+}
+
+priv fn draw_more(m: Model, mut v: ui.View<Action>, active: ui.StyleId, secondary: ui.StyleId) {
+    let scroll = ui.Box { h: .Fill, gap: 6.0, style: v.style(ui.Style { clip_children: true }) }
+    if m.tool == .Result {
+        v.scroll("receipt", scroll) { mut v =>
+            v.text("result", m.notice, ui.StyleId.none())
+            if m.resume_failed { v.text("failure", "Inbox unavailable · Retry", ui.StyleId.none()) }
+        }
+        v.button_box("inbox", "Return to Inbox", .Fill, .Fixed(48.0), active, .Notes(.Inbox))
+        return
+    }
+    v.row("more", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+        let title = match m.tool {
+            .Export => "Export one note",
+            .Review => if m.armed { "Confirm change" } else { "Review" },
+            _ => if m.inbox.is_some() { "More" } else { "Note actions" },
+        }
+        v.text("title", title, ui.StyleId.none())
+        v.button_box("back", if m.tool == .Review { "Cancel" } else { "Back" }, .Fixed(80.0), .Fixed(44.0), secondary, .Tool(.Closed))
+    }
+    if !m.notice.is_empty() { v.text("notice", m.notice, ui.StyleId.none()) }
+    if m.tool == .Review { draw_review(m, mut v, active, secondary, scroll); return }
+    if m.tool == .Export {
+        let end = ui.doc.Selection { anchor: m.entry.len(), caret: m.entry.len() }
+        v.platform_field_with_hint(line_key(m), "Recipient profile", "32 lowercase hex digits", m.entry, end, m.rev, false,
+            ui.FieldSpec { h: .Fixed(48.0), font: .Some(ui.Font { size_pt: 16.0 }) })
+        if !m.composing { v.button_box("inspect", "Review local export", .Fill, .Fixed(48.0), active, .Apply) }
+        v.text("hint", "Documents/Marrow.json · No delivery", ui.StyleId.none())
+        return
+    }
+    v.scroll("menu", scroll) { mut v =>
+        if m.inbox.is_none() {
+            v.button_box("history", "Version history", .Fill, .Fixed(48.0), active, .History)
+            v.button_box("export", "Export this note…", .Fill, .Fixed(48.0), secondary, .Tool(.Export))
+            if m.text.contains("\n") {
+                v.row("jump", ui.Box { gap: 6.0 }) { mut v =>
+                    v.button_box("first", "First line", .Fill, .Fixed(44.0), secondary, .Jump(false))
+                    v.button_box("last", "Last line", .Fill, .Fixed(44.0), secondary, .Jump(true))
+                }
+            }
+        }
+        v.row("daily", ui.Box { gap: 6.0 }) { mut v =>
+            v.button_box("today", "Open Today", .Fill, .Fixed(48.0), active, .Daily(.Today))
+            v.button_box("previous", "Earlier day", .Fill, .Fixed(48.0), secondary, .Daily(.Previous))
+        }
+        v.button_box("append", "Append Capture to Today…", .Fill, .Fixed(48.0), secondary, .Daily(.Append))
+        if m.inbox is .Some(list) {
+            v.button_box("import", "Review Documents/Marrow.json", .Fill, .Fixed(48.0), secondary, .Import)
+            v.text("account", "This profile\n${list.account_token()}", ui.StyleId.none())
+        }
+    }
+}
+
+priv fn draw_review(m: Model, mut v: ui.View<Action>, active: ui.StyleId, secondary: ui.StyleId, scroll: ui.Box) {
+    let .Some(review) = m.review else { return }
+    let label = match review {
+        .History(_) => "Restore v${m.selected+1} with labels",
+        .Append(_) => "Append and keep Capture",
+        .Transfer(_,incoming) => if incoming { "Import reviewed notes" } else { "Write local export" },
+    }
+    if review is .History(versions) && versions.latest() > 1 {
+        v.row("versions", ui.Box { gap: 6.0 }) { mut v =>
+            if m.selected > 0 { v.button_box("older", "Older", .Fill, .Fixed(44.0), secondary, .Older) }
+            if m.selected+1 < versions.latest() { v.button_box("newer", "Newer", .Fill, .Fixed(44.0), secondary, .Newer) }
+        }
+    }
+    let start = m.tool_start
+    let end = std.num.min(start+CHUNK, m.preview.len())
+    v.scroll("review-${m.selected}-$start", scroll) { mut v =>
+        v.text("content", m.preview[start..end], ui.StyleId.none())
+    }
+    if m.preview.len() > CHUNK {
+        v.row("chunks", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+            if start > 0 { v.button_box("prev", "Previous", .Fill, .Fixed(44.0), secondary, .Previous) }
+            v.text("count", "${start/CHUNK+1} / ${(m.preview.len()+CHUNK-1)/CHUNK}", ui.StyleId.none())
+            if end < m.preview.len() { v.button_box("next", "Next", .Fill, .Fixed(44.0), secondary, .Next) }
+        }
+    }
+    if end == m.preview.len() && m.notice.is_empty() {
+        if !m.armed {
+            v.button_box("apply", label, .Fill, .Fixed(48.0), active, .Apply)
+        } else {
+            v.row("confirm", ui.Box { gap: 6.0 }) { mut v =>
+                v.button_box("cancel", "Cancel", .Fill, .Fixed(48.0), secondary, .Tool(.Closed))
+                v.button_box("yes", "Confirm", .Fill, .Fixed(48.0), active, .Confirm)
+            }
+        }
+    }
+}

@@ -1,0 +1,150 @@
+namespace desktop
+
+priv struct Reader { rows: Vec<ReadLine>, visible: Vec<u64> = [], cursor: u64 = 0 }
+
+@derive(Copy)
+priv struct ReadLine {
+    start: u64, end: u64, heading: u64 = 0,
+    check: Option<u64> = .None, code: bool = false, folded: bool = false,
+}
+priv fn list_bullet(s: str) -> bool { s.starts_with("- ") || s.starts_with("* ") || s.starts_with("+ ") }
+
+priv fn reading_line(text: str,start: u64,end: u64,code: bool) -> ReadLine {
+    let row = ReadLine { start, end, code }
+    if code { return row }
+    let s = text[start..end].trim_start()
+    while row.heading < 6 && row.heading < s.len() && s.byte(row.heading) == '#' { row.heading += 1 }
+    if row.heading == s.len() || s.byte(row.heading) != ' ' { row.heading = 0 }
+    if list_bullet(s) && s.len() >= 5 && s.byte(2) == '[' && s.byte(4) == ']' &&
+        (s.byte(3) == ' ' || s.byte(3) == 'x' || s.byte(3) == 'X') && (s.len() == 5 || s.byte(5) == ' ') {
+        row.check = .Some(end-s.len()+3)
+    }
+    row
+}
+
+priv fn reader(text: str) -> Reader {
+    let rows: Vec<ReadLine> = []
+    let at = 0u64
+    let fence = ""
+    while at < text.len() {
+        let end = line_end(text,at)
+        let line = text[at..end].trim()
+        if fence.is_empty() && (line.starts_with("```") || line.starts_with("~~~")) {
+            fence = line[..3].clone()
+        } else if !fence.is_empty() && line == fence { fence = "" }
+        else { rows.push(reading_line(text,at,end,!fence.is_empty())) }
+        at = end + if end < text.len() && text.byte(end) == '\r' { 2u64 } else { 1u64 }
+    }
+    let r = Reader { rows: move rows }
+    visible_lines(mut r)
+    r
+}
+
+priv fn visible_lines(mut r: Reader) {
+    r.visible.clear()
+    let hidden = 0u64
+    for i in 0..r.rows.len() {
+        let row = r.rows[i]
+        if hidden > 0 && (row.heading == 0 || row.heading > hidden) { continue }
+        hidden = if row.folded { row.heading } else { 0 }
+        r.visible.push(i)
+    }
+}
+
+// One replacement preserves undo. Leave the original range inside the marks.
+priv fn surround(mut p: Page,mark: str) {
+    let a = p.selection.start()
+    let b = p.selection.end()
+    let backwards = p.selection.caret < p.selection.anchor
+    let text = p.doc.text()
+    let n = mark.len()
+    let remove = text[..a].ends_with(mark) && text[b..].starts_with(mark) &&
+        ui.doc.boundary(text,a-n,.After) == a-n && ui.doc.boundary(text,b+n,.After) == b+n
+    let start = if remove { a-n } else { a+n }
+    let body = text[a..b].clone()
+    let revision = p.doc.rev()
+    let selection = if remove { ui.doc.Selection { anchor: a-n, caret: b+n } } else { p.selection }
+    edit(mut p,.Replace { selection, text: if remove { body.clone() } else { "$mark$body$mark" } })
+    if p.doc.rev() == revision { return }
+    let lo = ui.doc.boundary(p.doc.text(),start,.After)
+    let hi = ui.doc.boundary(p.doc.text(),start+body.len(),.After)
+    p.selection = if backwards { ui.doc.Selection { anchor: hi, caret: lo } }
+        else { ui.doc.Selection { anchor: lo, caret: hi } }
+}
+
+priv fn toggle_task(mut p: Page,at: u64) {
+    let saved = p.selection
+    let mark = if p.doc.text().byte(at) == ' ' { "x" } else { " " }
+    p.selection = ui.doc.Selection { anchor: at, caret: at+1 }
+    insert(mut p,mark)
+    p.selection = saved
+}
+
+priv fn task_line(mut p: Page) {
+    let at = line_start(p.doc.text(),p.selection.caret)
+    let row = reading_line(p.doc.text(),at,line_end(p.doc.text(),at),false)
+    if row.check is .Some(mark) { toggle_task(mut p,mark); return }
+    let trimmed = p.doc.text()[at..row.end].trim_start()
+    let bullet = list_bullet(trimmed)
+    let start = row.end-trimmed.len()+if bullet { 2u64 } else { 0u64 }
+    let saved = p.selection
+    let prefix = if bullet { "[ ] " } else { "- [ ] " }
+    let revision = p.doc.rev()
+    if ui.doc.boundary(p.doc.text(),start,.After) != start { return }
+    edit(mut p,.Replace { selection: ui.doc.Selection { anchor: start, caret: start }, text: prefix.clone() })
+    if p.doc.rev() == revision { return }
+    p.selection.anchor = if saved.anchor >= start { saved.anchor+prefix.len() } else { saved.anchor }
+    p.selection.caret = if saved.caret >= start { saved.caret+prefix.len() } else { saved.caret }
+}
+
+priv fn writing_button(mut p: Page,msg: u8) {
+    p.tools = false
+    match msg {
+        214 => { p.tools = true },
+        215 => { p.preview = .Some(reader(p.doc.text())) },
+        216 => surround(mut p,"**"),
+        217 => surround(mut p,"*"),
+        218 => surround(mut p,"`"),
+        219 => task_line(mut p),
+        220 => { p.writing = !p.writing },
+        _ => (),
+    }
+}
+
+priv fn writing_key(mut p: Page,input: ui.Input) -> bool {
+    if !p.focused || !p.preedit.is_empty() || p.save != .Current { return false }
+    let .Key { key, mods } = input else { return false }
+    if key == .Escape && p.tools { p.tools = false; return true }
+    if !mods.cmd || mods.shift || mods.opt { return false }
+    let msg: u8 = match key {
+        .Char('m') => if p.tools { 221 } else { 214 },
+        .Char('p') => 215,
+        .Char('b') => 216,
+        .Char('i') => 217,
+        .Char('e') => 218,
+        .Char('d') => 219,
+        .Char('j') => 220,
+        _ => { return false },
+    }
+    writing_button(mut p,msg)
+    true
+}
+
+priv fn writing_tools(p: Page,mut v: ui.View<u8>) {
+    let style = mono(p.look.ink,12.0)
+    style.bg = .Some(p.look.selection)
+    style.hover_bg = .Some(ui.Color.mix_srgb(p.look.bg,p.look.ink,0.18))
+    let button = v.style(style)
+    let chord = modifier()
+    v.row("format",ui.Box { h: .Fixed(36.0), gap: 6.0 }) { mut v =>
+        v.button_box("bold","Bold  $chord+B",.Fill,.Fill,button,216)
+        v.button_box("italic","Italic  $chord+I",.Fill,.Fill,button,217)
+        v.button_box("code","Code  $chord+E",.Fill,.Fill,button,218)
+    }
+    v.row("writing",ui.Box { h: .Fixed(36.0), gap: 6.0 }) { mut v =>
+        v.button_box("task","Task  $chord+D",.Fill,.Fill,button,219)
+        v.button_box("focus",if p.writing { "Exit  $chord+J" } else { "Focus  $chord+J" },.Fill,.Fill,button,220)
+        v.button_box("preview","Preview  $chord+P",.Fill,.Fill,button,215)
+    }
+    v.button_box("dismiss","Esc   Back to writing",.Fill,.Fixed(32.0),button,221)
+}

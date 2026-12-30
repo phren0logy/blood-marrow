@@ -1,0 +1,122 @@
+namespace mobile
+
+priv const CHUNK: u64 = 384
+
+// The preview is ASCII so paging cannot split a UTF-8 scalar. Escaped
+// control characters also keep note content distinct from action labels.
+priv fn quoted(text: str) -> str {
+    std.json.encode_pretty_with(text, std.json.PrettyOptions { escape_non_ascii: true }).replace("\x7f","\\u007f")
+}
+
+priv fn describe_version(note: marrow.Revision, revision: u64) -> str {
+    let tags = std.json.encode_pretty_with(note.tags, std.json.PrettyOptions { escape_non_ascii: true }).replace("\x7f","\\u007f")
+    "v${revision+1}\n${quoted(note.text)}\nLocal tags $tags\nFlagged: ${note.flagged}"
+}
+
+priv fn compare_versions(mut m: Model, selected: u64) {
+    let .Some(.History(versions)) = m.review else { return }
+    let latest = versions.latest()
+    let old = versions.at(selected) ?? { return }
+    let now = versions.at(latest) ?? { return }
+    m.tool_start = 0
+    m.selected = selected
+    m.armed = false
+    m.preview = "Current ${describe_version(now, latest)}"
+    if latest == 0 { m.notice = "No earlier versions"; return }
+    m.preview = "Earlier ${describe_version(old, selected)}\n\n${m.preview}"
+    m.notice = if old == now { "Identical versions" } else { "" }
+}
+
+priv fn begin_review(mut m: Model, action: Action) needs { std.sys.Fs } {
+    let list = m.session.inbox() ?? { m.notice = "Profile unavailable"; return }
+    let index = if action == .Import { 0u64 } else {
+        m.session.displayed_index(list) ?? { m.notice = "Note changed · Reopen from Inbox"; return }
+    }
+    if action == .History {
+        let versions = list.versions(index) ?? { m.notice = "History unavailable"; return }
+        let selected = versions.latest().saturating_sub(1)
+        switch_tool(mut m, .Review)
+        m.review = .Some(.History(move versions))
+        compare_versions(mut m, selected)
+        return
+    }
+    let incoming = action == .Import
+    let packet = if incoming { list.review_import(m.transfer) } else { list.review_export([index], m.entry, m.transfer) }
+    let .Some(review) = packet else {
+        m.notice = if incoming { "Check Marrow.json and recipient" } else { "Check the other profile’s token" }
+        return
+    }
+    switch_tool(mut m, .Review)
+    m.preview = review.preview()
+    if review.blocked() { m.notice = "Conflict · Import blocked" }
+    m.review = .Some(.Transfer(move review, incoming))
+}
+
+priv fn daily_note(mut m: Model, action: marrow.DailyAction) needs { std.sys.Fs } {
+    let day = m.today ?? { m.notice = "Local date unavailable"; return }
+    let list = m.session.inbox() ?? { m.notice = "Profile unavailable"; return }
+    let cursor = if m.inbox.is_some() { list.len() } else {
+        m.session.displayed_index(list) ?? { m.notice = "Reopen the note from Inbox"; return }
+    }
+    let index = list.daily(day,action,cursor) catch {
+        marrow.DailyError.Missing => {
+            m.notice = if action == .Previous { "No earlier daily note" } else { "Open Today first" }
+            return
+        },
+        marrow.DailyError.Filed => { m.notice = "Today is in Archive or Trash"; return },
+        marrow.DailyError.Unavailable => { m.notice = "Daily note unavailable"; return },
+    }
+    let (id,_) = list.row(index) ?? { return }
+    if action == .Append {
+        let preview = list.propose(index) ?? { m.notice = "Check Capture and try again"; return }
+        let target = list.open(index) ?? { m.notice = "Today changed · Try again"; return }
+        switch_tool(mut m, .Review)
+        m.preview = "Today ${std.time.format_date(day)} #$id\n${quoted(target.text())}\n\nAppend from Capture (original stays):\n${quoted(preview.insertion())}"
+        m.review = .Some(.Append(move preview))
+        return
+    }
+    switch_tool(mut m, .Closed)
+    m.filters = Filters {}
+    m.index = index
+    m.inbox = .Some(move list)
+    navigate(mut m, .Open(id))
+}
+
+priv fn apply_review(review: Review, selected: u64) -> str needs { std.sys.Fs } {
+    match review {
+        .Append(change) => if change.apply() { "Saved to the daily note. Capture kept." } else { "Unconfirmed. Check both notes before retrying." },
+        .History(versions) => match versions.restore(selected) {
+            .Saved => "Restored as v${versions.latest()+2}. All earlier versions kept.",
+            .Unavailable => "Restore refused. Reopen the note for a fresh comparison.",
+            .Uncertain => "Unconfirmed. Check history before retrying.",
+        },
+        .Transfer(packet,_) => match packet.apply() {
+            .FileVerified => "Verified Documents/Marrow.json. Nothing sent.",
+            .InboxCopies(ids) => "Verified Inbox IDs in file order: ${std.json.encode(ids)}",
+            .Refused => "Refused. Review the notes and file again.",
+            .Unknown => "Unconfirmed. Check Inbox and file before retrying.",
+        },
+    }
+}
+
+priv fn review_action(mut m: Model, action: Action) needs { std.sys.Fs } {
+    let armed = m.armed
+    m.armed = false
+    let .Some(review) = m.review else { return }
+    if review is .History(v) {
+        if action == .Older && m.selected > 0 { compare_versions(mut m, m.selected-1); return }
+        if action == .Newer && m.selected+1 < v.latest() { compare_versions(mut m, m.selected+1); return }
+    }
+    if action == .Previous && m.tool_start >= CHUNK { m.tool_start -= CHUNK; return }
+    if m.tool_start + CHUNK < m.preview.len() {
+        if action == .Next { m.tool_start += CHUNK }
+        return
+    }
+    if !m.notice.is_empty() { return }
+    if action == .Apply { m.armed = true; return }
+    if action == .Confirm && armed {
+        let result = apply_review(review, m.selected)
+        switch_tool(mut m, .Result)
+        m.notice = move result
+    }
+}

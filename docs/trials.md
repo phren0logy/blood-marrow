@@ -226,14 +226,16 @@ In the isolated session below, open `--profile DIR inbox`. At 800 × 480
 or larger, choose **Inbox**, **Archive** or **Trash** in Notes. A nonempty
 Scratchpad has a **Resume** shortcut with its title. Click a row in Relay
 or move with the arrows. The preview shows up to 420 graphemes.
-Enter edits an Inbox note. **Done** returns to it in the full Inbox.
+Enter edits an Inbox note. **Done** returns to that note with the same
+filters. If the edit no longer matches, Marrow shows the note in the
+full Inbox and explains why.
 To edit an archived or trashed note, restore it to Inbox first.
 
 **Search Inbox** (Ctrl+F) matches exact, case-sensitive text. **Tag**
 matches one local tag name. Combine either with **Flagged**. Click
-**Inbox** to clear all filters. To reorder, clear filters first and use
+**Clear filters** to see the full Inbox. To reorder, clear filters first and use
 Shift+Up or Shift+Down. A changed selection requires a refresh with **R**.
-Choose **Archive** or **Trash** in the bottom action row to move a note,
+Choose **Actions** and search for **Move to Archive** or **Move to Trash**,
 then confirm the destination. The top folder buttons only change views.
 
 Relay keeps a snapshot of the six-row index beside the editor.
@@ -249,7 +251,23 @@ Open **Links** (L) in any full layout. **Links to** shows distinct
 destinations in order of appearance. Sonar draws them on its map.
 Use **[** and **]** to page through six connections at a time.
 
-In the full Inbox, choose **Actions** (K) or use a shortcut directly.
+In the full Inbox, choose **Actions** (Ctrl+K, Cmd+K on Mac, or K).
+Type an action, layout, note ID such as `#7`, or words from a note.
+Matching ignores case and includes only notes in the current view.
+Use ↑ and ↓ to select a result, Enter to run it or Esc to go back.
+**Open** rows edit the indicated note, even if the title names an action.
+Layout choices affect Notes alone. Use the shortcuts below directly
+from the list, outside the search field.
+
+* **Q** opens **Related**. Results prioritize backlinks, outgoing links,
+  shared Fibril tag IDs and local words, with Inbox order breaking ties.
+  Type to filter by note text. Enter selects the result and Left returns.
+  If Fibril is unavailable, links and words still work locally.
+* **N** opens the interactive Sonar map. Click a neighbor or its next
+  connection to recenter. Drag to pan, scroll to zoom, press 0 to reset
+  or Backspace to retrace a hop. B switches direction. Use [ and ] for
+  more branches. L lets you choose a target in this view. Review the
+  link before pressing Y to append it to the source. Esc backs out.
 
 * **T** selects today's note by local date, creating it once. Restore
   a filed day from Archive or Trash to use it again. **J** selects the
@@ -279,14 +297,14 @@ examples and code as plain text too. References are profile-local and
 can point to different notes when text is copied between profiles.
 No link opens an external document or grants access.
 
-In any wide layout, select an Inbox note and choose **Append Capture**
+In any wide layout, select an Inbox note and choose **Actions → Append Capture**
 (P). Read the proposed text and two leading line breaks in the right
 column. **Esc** keeps the
 original. **Y** appends to the selected draft and leaves Quick Capture
 intact. Review again if either has changed. If the result is uncertain,
 refresh with **R** and check the draft before proposing another append.
 
-For a new Markdown draft choose **Proposal…** (M), enter an absolute
+For a new Markdown draft choose **Actions → Review proposal…** (M), enter an absolute
 path under an existing `Proposals/` directory and choose **Preview**.
 Opening the preview writes nothing. You can also start Marrow with
 `--profile DIR review 42 /absolute/disposable/Proposals/Pond.md`.

@@ -1,0 +1,133 @@
+namespace desktop
+
+priv fn sonar_rows(p: Sonar) -> Vec<u64> {
+    if p.choosing { return p.list.link_matches(p.center,"") }
+    p.list.connections(p.center,p.incoming)
+}
+
+// One onward route per visible branch. Each branch can itself be centered
+// and paged to see all its links, including cycles back to the origin.
+priv fn onward(p: Sonar, branch: u64) -> Option<u64> {
+    for next in p.list.connections(branch,p.incoming) {
+        if next != p.center { return .Some(next) }
+    }
+    .None
+}
+
+priv fn sonar_reset(mut p: Sonar) {
+    p.x = 0.0
+    p.y = 0.0
+    p.zoom = 100
+    p.drag = .None
+}
+
+priv fn sonar_pick(mut p: Sonar, action: u8) {
+    let rows = sonar_rows(p)
+    let slot = (action.to_u64()-10)%6
+    if p.start+slot >= rows.len() { return }
+    let at = rows[p.start+slot]
+    if p.choosing {
+        if action >= 16 { return }
+        p.target = at
+        p.review = p.list.review_link(p.center,at)
+        if p.review.is_none() { p.notice = "Already linked or note too large." }
+        return
+    }
+    let next = if action >= 16 { onward(p,at) ?? { return } } else { at }
+    p.trail.push(p.center)
+    if action >= 16 { p.trail.push(at) }
+    p.center = next
+    p.start = 0
+    sonar_reset(mut p)
+}
+
+priv fn sonar_action(mut p: Sonar, action: u8) -> bool needs { std.sys.Fs } {
+    p.notice = ""
+    if p.compact { return action != 1 }
+    if p.review is .Some(review) {
+        if action == 8 {
+            p.notice = if review.apply() { "Link saved · target unchanged" } else { "Link unconfirmed · check both notes" }
+            return false
+        }
+        p.review = .None
+        return true
+    }
+    if action == 1 {
+        if !p.choosing { return false }
+        p.choosing = false
+        p.start = 0
+        return true
+    }
+    if action == 2 { p.start = p.start.saturating_sub(6); return true }
+    if action == 3 {
+        if p.start+6 < sonar_rows(p).len() { p.start += 6 }
+        return true
+    }
+    if action >= 10 && action <= 21 { sonar_pick(mut p,action); return true }
+    if p.choosing { return true }
+    match action {
+        4 => { p.incoming = !p.incoming; p.start = 0 },
+        5 => { p.choosing = true; p.start = 0 },
+        6 => { p.center = p.trail.pop() ?? { return true }; p.start = 0 },
+        7 => (),
+        22 => { p.zoom = std.num.max(60u64,p.zoom-20); return true },
+        23 => { p.zoom = std.num.min(240u64,p.zoom+20); return true },
+        24 => { p.x -= 48.0; return true },
+        25 => { p.x += 48.0; return true },
+        26 => { p.y -= 48.0; return true },
+        27 => { p.y += 48.0; return true },
+        _ => { return true },
+    }
+    sonar_reset(mut p)
+    true
+}
+
+priv fn sonar_key(key: ui.KeyIn, mods: ui.Mods) -> u8 {
+    if mods.cmd || mods.ctrl || mods.opt { return 0 }
+    if key == .Char('+') { return 23 }
+    if mods.shift { return 0 }
+    match key {
+        .Escape => 1, .Char('[') | .PageUp => 2, .Char(']') | .PageDown => 3,
+        .Char('b') => 4, .Char('l') => 5, .Backspace => 6, .Char('0') => 7, .Char('y') => 8,
+        .Char(c) if c >= '1' && c <= '6' => (c-49).to_u8()+10,
+        .Char('-') => 22, .Char('=') => 23,
+        .Left => 24, .Right => 25, .Up => 26, .Down => 27,
+        _ => 0,
+    }
+}
+
+priv fn sonar_click(mut p: Sonar, move msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> {
+    p.clicked = .Some(msg)
+    cmds
+}
+
+priv fn sonar_input(mut p: Sonar, mut scene: ui.Scene<u8>, input: ui.Input) -> bool needs { std.sys.Fs } {
+    if input is .Resize { width,height } { p.compact = width < 800.0 || height < 480.0 }
+    if input is .Cancel || input is .Resize { .. } || input is .Preedit { .. } {
+        p.drag = .None
+        p.review = .None
+        scene.input_with(mut p,.Cancel,draw_sonar,sonar_click)
+    }
+    if input is .Key { key, mods } { return sonar_action(mut p,sonar_key(key,mods)) }
+    if !p.choosing && !p.compact {
+        match input {
+            .Down { x,y } => { p.drag = .Some((x,y)) },
+            .Move { x,y } => {
+                if p.drag is .Some((a,b)) && (x != a || y != b) {
+                    p.x += x-a
+                    p.y += y-b
+                    p.drag = .Some((x,y))
+                    scene.input_with(mut p,.Cancel,draw_sonar,sonar_click)
+                    return true
+                }
+            },
+            .Up { .. } => { p.drag = .None },
+            .Wheel { dy, .. } if dy != 0.0 => { return sonar_action(mut p,if dy > 0.0 { 22 } else { 23 }) },
+            .Pan { dy, .. } => { p.y -= dy; return true },
+            _ => (),
+        }
+    }
+    scene.input_with(mut p,input,draw_sonar,sonar_click)
+    if std.mem.replace(mut p.clicked,.None) is .Some(msg) { return sonar_action(mut p,msg) }
+    true
+}

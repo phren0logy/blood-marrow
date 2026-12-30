@@ -1,7 +1,7 @@
 namespace mobile
 
 @derive(Copy, Eq)
-priv enum Tool { Closed, Search, ByTag, Tags, Outgoing, Incoming, Insert }
+priv enum Tool { Closed, Search, ByTag, Tags, Outgoing, Incoming, Insert, Menu, Export, Review, Result, Phone }
 
 priv struct Filters { query: str = "", tag: str = "", flagged: bool = false }
 
@@ -13,7 +13,8 @@ priv fn apply_filters(f: Filters, mut list: marrow.Inbox) -> bool needs { std.sy
 
 priv fn field_key(tool: Tool) -> str {
     match tool {
-        .Search => "query", .ByTag => "tag-query", .Tags => "local-tag", .Insert => "link-query", _ => "",
+        .Search => "query", .ByTag => "tag-query", .Tags => "local-tag", .Insert => "link-query",
+        .Export => "recipient", .Phone => "phone-tag", _ => "",
     }
 }
 
@@ -29,6 +30,12 @@ priv fn switch_tool(mut m: Model, tool: Tool) needs { std.sys.Fs } {
     }
     if links(m.tool) && tool == .Closed { m.inbox = .None }
     m.tool = tool
+    m.review = .None
+    m.phone = .None
+    m.pick = .None
+    m.armed = false
+    m.preview = ""
+    m.selected = 0
     m.tool_start = 0
     m.entry = match tool { .Search => m.filters.query.clone(), .ByTag => m.filters.tag.clone(), _ => "" }
     m.resume_failed = false
@@ -50,7 +57,16 @@ priv fn filter_notes(mut m: Model, action: Action) needs { std.sys.Fs } {
 }
 
 priv fn run_tool(mut m: Model, action: Action) needs { std.sys.Fs, std.sys.Random } {
-    if action is .Tool(tool) { switch_tool(mut m, tool); return }
+    if action is .Tool(tool) {
+        switch_tool(mut m, tool)
+        if tool == .Phone { open_phone(mut m) }
+        return
+    }
+    if m.tool == .Phone { phone_action(mut m, action); return }
+    if m.tool == .Menu || m.tool == .Export || m.tool == .Review || m.tool == .Result {
+        run_more(mut m, action)
+        return
+    }
     if action == .Previous && m.tool_start >= PAGE { m.tool_start -= PAGE; return }
     if action == .Next { m.tool_start += PAGE; return }
     if action == .Flagged || (action == .Apply && (m.tool == .Search || m.tool == .ByTag)) {
@@ -89,6 +105,11 @@ priv fn run_tool(mut m: Model, action: Action) needs { std.sys.Fs, std.sys.Rando
 }
 
 priv fn draw_tool(m: Model, mut v: ui.View<Action>, active: ui.StyleId, secondary: ui.StyleId) {
+    if m.tool == .Phone { draw_phone(m, mut v, active, secondary); return }
+    if m.tool == .Menu || m.tool == .Export || m.tool == .Review || m.tool == .Result {
+        draw_more(m, mut v, active, secondary)
+        return
+    }
     let title = match m.tool {
         .Search => "Search Inbox", .ByTag => "Exact local tag", .Tags => "Local tags",
         .Insert => "Append to current line", _ => if filtered(m.filters) { "Filtered links" } else { "Inbox links" },
@@ -122,6 +143,7 @@ priv fn draw_tool(m: Model, mut v: ui.View<Action>, active: ui.StyleId, secondar
             v.button_box("add", "Add tag", .Fill, .Fixed(44.0), active, .Apply)
             v.button_box("flag", if flagged { "Unflag" } else { "Flag" }, .Fill, .Fixed(44.0), secondary, .Flag)
         }
+        v.button_box("phone", "Fibril · On this phone", .Fill, .Fixed(44.0), secondary, .Tool(.Phone))
         v.scroll("tags-$first", scroll) { mut v =>
             for i in first..std.num.min(tags.len(), first+PAGE) {
                 v.button_box("remove-$i", "Remove #${tags[i]}", .Fill, .Fixed(48.0), secondary, .RemoveTag(i))

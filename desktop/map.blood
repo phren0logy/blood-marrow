@@ -137,7 +137,7 @@ priv fn index_panel(b: Browser, mut v: ui.View<u8>, name: str, h: f32) {
             let fill = if active { l.selection } else { idle }
             let row = v.style(ui.Style { bg: .Some(fill), hover_bg: .Some(l.selection), clip_children: true })
             v.row("row$i", ui.Box { style: row, h: .Fixed(std.num.min(66.0f32, (h-50.0)/6.0)), align: .Center }) { mut v =>
-                v.on_click((100+i-start).to_u8())
+                v.on_click((180+i-start).to_u8())
                 v.describe_click_label(if active { "$label, selected" } else { label.clone() })
                 v.rect("bar", ui.Box { w: .Fixed(3.0), h: .Fill, style: v.style(ui.Style { bg: .Some(if active { l.accent } else { fill }) }) })
                 v.col("label", ui.Box { gap: 3.0 }.with_pad_xy(12.0,0.0)) { mut v =>
@@ -237,20 +237,24 @@ priv fn note_details(b: Browser, mut v: ui.View<u8>) {
     }
 }
 
+priv fn sonar_grid(mut ctx: ui.canvas.Ctx, w: f32, h: f32, rule: ui.canvas.StrokeStyle) {
+    for i in 0..(w/32.0).to_u64() {
+        let x = 32.0f32*i.to_f32()
+        ctx.line(ui.canvas.Pt { x, y: 0.0 }, ui.canvas.Pt { x, y: h }, rule)
+    }
+    for i in 0..(h/32.0).to_u64() {
+        let y = 32.0f32*i.to_f32()
+        ctx.line(ui.canvas.Pt { x: 0.0, y }, ui.canvas.Pt { x: w, y }, rule)
+    }
+}
+
 priv fn chart(b: Browser, mut v: ui.View<u8>, w: f32, h: f32, links: Vec<u64>, outgoing: Vec<u64>) {
     let l = b.look
     let rule = ui.canvas.StrokeStyle { ink: ui.Color.mix_srgb(l.bg,l.ink,0.16), width: 1.0 }
     let wave = ui.canvas.StrokeStyle { ink: ui.Color.mix_srgb(l.bg,l.accent,0.37), width: 1.0 }
     v.stack("panels", ui.Box { h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
         v.canvas("water", ui.Size.new(w,h)) { mut ctx, _ =>
-            for i in 0..(w/32.0).to_u64() {
-                let x = 32.0f32*i.to_f32()
-                ctx.line(ui.canvas.Pt { x, y: 0.0 }, ui.canvas.Pt { x, y: h }, rule)
-            }
-            for i in 0..(h/32.0).to_u64() {
-                let y = 32.0f32*i.to_f32()
-                ctx.line(ui.canvas.Pt { x: 0.0, y }, ui.canvas.Pt { x: w, y }, rule)
-            }
+            sonar_grid(mut ctx,w,h,rule)
             for i in 0..30 {
                 let t = i.to_f32()/29.0
                 let y = h*t
@@ -270,7 +274,12 @@ priv fn chart(b: Browser, mut v: ui.View<u8>, w: f32, h: f32, links: Vec<u64>, o
         v.row("islands", ui.Box { h: .Fill, align: .Center }.with_pad_xy(12.0,0.0)) { mut v =>
             for side in 0..2 {
                 if side == 1 {
-                    v.col("center", ui.Box { h: .Fill }.with_pad_xy(48.0,35.0)) { mut v =>
+                    v.col("center", ui.Box { h: .Fill }.with_pad_xy(48.0,16.0)) { mut v =>
+                        if b.list.folder() == .Inbox {
+                            let explore = mono(l.accent,12.0)
+                            explore.bg = .Some(l.selection)
+                            v.button_box("explore","N    Explore & link",.Fill,.Fixed(32.0),v.style(explore),110)
+                        }
                         article(b, mut v, outgoing)
                     }
                 }

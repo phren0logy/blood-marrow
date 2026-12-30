@@ -44,8 +44,11 @@ Ctrl+Enter shortcut saves to Inbox and closes immediately.
 
 Type `[[` and part of a title in the desktop editor, then press Tab to link
 the selected note. **Links → Linked from** shows which notes refer back.
-In **Notes → Inbox → Actions**, open today's note, compare earlier versions,
-find notes with the same Fibril tag or [review a copy for another profile](docs/transfer.md).
+Select **Related** for connections or **History** to compare versions.
+In the full Inbox, press **Ctrl+K** (**Cmd+K** on Mac) to search
+notes and actions together. Try a phrase from a note, `today`,
+`shared tags` or `layout`. Use **Actions** to
+[review a copy for another profile](docs/transfer.md).
 Archive and Trash keep notes available for recovery.
 
 See the [desktop walkthrough](docs/trials.md#browse-linked-drafts-and-review-a-proposal)

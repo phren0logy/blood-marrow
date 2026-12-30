@@ -1,0 +1,55 @@
+namespace desktop
+
+priv struct Sonar {
+    list: marrow.Inbox,
+    center: u64,
+    look: Look = Look {},
+    trail: Vec<u64> = [],
+    incoming: bool = false,
+    choosing: bool = false,
+    compact: bool = false,
+    start: u64 = 0,
+    zoom: u64 = 100,
+    x: f32 = 0.0,
+    y: f32 = 0.0,
+    drag: Option<(f32,f32)> = .None,
+    clicked: Option<u8> = .None,
+    review: Option<marrow.LinkReview> = .None,
+    target: u64 = 0,
+    notice: str = "",
+}
+
+priv fn sonar(mut sh: ui.Window, mut b: Browser, mut appearance: Appearance) -> bool
+    needs { ui.WindowHost, std.sys.Fs, std.sys.Clock } {
+    if b.list.row(b.cursor).is_none() { return true }
+    let p = Sonar { list: b.list.clone(), center: b.cursor }
+    appearance.next = 0
+    let scene = ui.Scene.new<u8>(920.0,520.0)
+    let focused = true
+    let events: [ui.engine.HostEvent;1] = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }]
+    loop {
+        if update_look(mut appearance,mut p.look,.Browse,std.sys.Clock.now()) {
+            p.review = .None
+            scene.invalidate()
+        }
+        let kind = scene.step_host_with(p,mut sh,draw_sonar)
+        let active = scene.wants_frame()
+        if !(kind is .Idle) || sh.has_pending_submit() { let _ = sh.present(mut scene,kind,active) }
+        if sh.poll_window(16,mut events,mut scene,ui.OutlineText {}) == 0 { continue }
+        let event = events[0]
+        if event.kind == ui.engine.EV_QUIT { return false }
+        if event.kind == ui.engine.EV_BLUR || event.kind == ui.engine.EV_FOCUS {
+            focused = event.kind == ui.engine.EV_FOCUS
+            let _ = sonar_input(mut p,mut scene,.Cancel)
+        } else if sh.event_input(event,0.0,0.0) is .Some(input) && (focused || input is .Resize { .. }) {
+            if !sonar_input(mut p,mut scene,input) {
+                b.cursor = p.center
+                b.link_start = 0
+                b.links = .Closed
+                b.notice = p.notice.clone()
+                return true
+            }
+        }
+        scene.invalidate()
+    }
+}

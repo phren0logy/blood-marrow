@@ -14,7 +14,6 @@ priv struct Page {
     action: Option<EditorAction> = .None,
     receipt: Option<u64> = .None,
     look: Look = Look {},
-    opening_size: u64,
     context: Vec<(u64, str)> = [],
     link_scope: Option<marrow.Inbox> = .None,
     completion: Option<Completion> = .None,
@@ -24,6 +23,8 @@ priv struct Page {
     column: Option<u64> = .None,
     focused: bool = false,
     writing: bool = false,
+    tools: bool = false,
+    preview: Option<Reader> = .None,
     scroll: f32 = 0.0,
     status: str,
     preedit: str = "",
@@ -31,15 +32,18 @@ priv struct Page {
     tagging: Option<TagState> = .None,
 }
 
-priv fn saved_in(surface: Surface) -> str {
-    match surface { .Capture => "Saved in Capture", .Pad => "Saved in Scratchpad", .Saved(_) => "Saved in Inbox" }
+priv fn saved_in(surface: Surface, empty: bool) -> str {
+    match surface {
+        .Capture => if empty { "New · Type to autosave" } else { "Saved in Quick Capture" },
+        .Pad => if empty { "Empty Scratchpad" } else { "Saved in Scratchpad" },
+        .Saved(_) => "Saved in Inbox",
+    }
 }
 
 priv fn page(text: str, surface: Surface) -> Page {
     Page {
         surface,
-        status: saved_in(surface),
-        opening_size: text.len(),
+        status: saved_in(surface,text.is_empty()),
         // Enter in the Inbox transfers the already focused window.
         focused: surface is .Saved(_),
         doc: ui.doc.Document.new(text.clone(), ui.doc.HistoryLimit {}),
@@ -108,7 +112,7 @@ priv fn editor_controls(p: Page, mut v: ui.View<u8>) {
     v.row("bar", ui.Box { align: .Center, justify: .SpaceBetween, gap: 8.0 }) { mut v =>
         let close = if compact { "Close" } else if p.surface is .Saved(_) { "Close  Esc / $submit" } else { "Close  Esc" }
         editor_control(p.look, mut v, "close", close, 210, false)
-        if !compact { v.text("focus", "${modifier()}+J   Focus", v.style(hint_style(p.look))) }
+        editor_control(p.look,mut v,"tools",if compact { "Writing" } else { "Writing   ${modifier()}+M" },214,false)
         editor_control(p.look, mut v, "send", if compact || p.surface is .Saved(_) { label.clone() } else { "$label  $submit" }, 211, true)
     }
 }
@@ -141,6 +145,7 @@ priv fn editor_body(p: Page, mut v: ui.View<u8>) {
     let paper = v.style(ui.Style { bg: .Some(p.look.bg), border: .Some(p.look.accent), border_w: 1.0 })
     v.col("capture", ui.Box { h: .Fill, gap: 12.0, style: paper }.with_pad_all(16.0)) { mut v =>
         if p.receipt.is_some() { confirmation(p, mut v); return }
+        if p.preview is .Some(reader) && p.save == .Current { draw_reader(p,reader,mut v); return }
         let heading = match p.surface {
             .Capture => "Quick Capture",
             .Pad => "Scratchpad",
@@ -150,12 +155,12 @@ priv fn editor_body(p: Page, mut v: ui.View<u8>) {
         let muted = v.style(hint_style(p.look))
         let accent = v.style(ui.Style { color: .Some(p.look.accent), font: ui.Font { face: ui.FACE_SEMIBOLD, size_pt: 13.0 } })
         let completing = p.completion.is_some() && p.save == .Current && p.focused && p.preedit.is_empty()
-        let writing = (p.writing || completing) && p.save == .Current
+        let writing = (p.writing || completing || p.tools) && p.save == .Current
         let press = p.look.mode == .Press
         let tray = !writing && p.surface is .Capture && p.save == .Current
         if tray {
-            let title = match p.look.mode { .Relay => "QUICK CAPTURE", .Sonar => "LINKED CAPTURE", .Press => "QUICK PROOF" }
-            masthead(p.look, mut v, title, if p.look.warning { "Layout not saved" } else { "${modifier()}+L  Layout" })
+            let hint = if p.look.warning { "Layout not saved" } else if v.width() < 400.0 { "${modifier()}+L" } else { "${modifier()}+L  Layout" }
+            masthead(p.look,mut v,heading,hint)
         } else if !writing {
             v.row("header", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
                 match p.look.mode {
@@ -185,31 +190,27 @@ priv fn editor_body(p: Page, mut v: ui.View<u8>) {
             v.text("status", p.status, muted)
             return
         }
+        if p.tools && p.save == .Current && p.preedit.is_empty() {
+            writing_tools(p,mut v)
+            v.text("status",p.status,muted)
+            return
+        }
         if tray {
             if !p.preedit.is_empty() { v.text("composition", p.preedit, strong) }
-            let meta = match p.look.mode {
-                .Relay => "›_    Close to resume later",
-                .Sonar => "◆   Type [[ to link a note",
-                .Press => "LOCAL BUFFER    /    ${p.doc.len()} B",
-            }
-            let hint = if p.can_tag { "${modifier()}+Shift+Enter   Save and tag" } else { meta.clone() }
+            let hint = if p.can_tag { "${modifier()}+Shift+Enter   Save and tag" }
+                else if p.look.mode == .Sonar { "Type [[ to link a note" } else { "Close to resume later" }
+            let show_hint = v.measure_text(p.status,ui.Font.sized(11.0,ui.FACE_MONO)) +
+                v.measure_text(hint,ui.Font.sized(12.0,ui.FACE_MONO)) + 52.0 <= v.width()
             v.row("info", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
                 v.text("status", p.status, v.style(mono(p.look.ink)))
-                if v.width() >= 480.0 { v.text("hint", hint, v.style(mono(p.look.accent,12.0))) }
+                if show_hint { v.text("hint", hint, v.style(mono(p.look.accent,12.0))) }
             }
             divider(p.look, mut v, "foot-rule")
             editor_controls(p, mut v)
             return
         }
         let status = if writing { "$heading   /   ${p.status}      ${modifier()}+J   Exit focus" } else { p.status.clone() }
-        if !writing && press && p.save == .Current {
-            v.row("proof", ui.Box { justify: .SpaceBetween }) { mut v =>
-                v.text("status", status, strong)
-                v.text("measure", "Opened  ${p.opening_size} B      Now  ${p.doc.len()} B", muted)
-            }
-        } else {
-            v.text("status", status, if p.save == .Current { muted } else { strong })
-        }
+        v.text("status", status, if p.save == .Current { muted } else { strong })
         if !p.preedit.is_empty() { v.text("composition", p.preedit, strong) }
         if writing { return }
         if p.save == .Current { editor_controls(p, mut v); return }

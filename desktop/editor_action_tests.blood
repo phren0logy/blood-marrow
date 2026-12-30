@@ -1,5 +1,26 @@
 namespace desktop
 
+test "editor distinguishes a new capture from the Scratchpad and preserves conflicting post-submit text" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture } {
+        assert page("",.Capture).status == "New · Type to autosave"
+        assert page("",.Pad).status == "Empty Scratchpad"
+        assert marrow.create_profile("/writing")
+        let s = marrow.open_session("/writing",false) ?? { fail NotFound {} }
+        let .Saved { account,id } = s.sync("Initial",.Submit) else { fail NotFound {} }
+        let other = marrow.open_session("/writing",false) ?? { fail NotFound {} }
+        assert other.sync("Other capture",.Flush) == .Current
+        let p = page("Initial + late text",.Capture)
+        let route = TagRoute { required: .None, optional: .None, active: .None }
+        assert after_submit(mut s,mut p,mut route,EditorBatch {},account,id,"Initial")?.is_none()
+        assert p.save == .Failed && p.status.starts_with("Inbox saved") && p.status.contains("Conflict copy")
+        assert p.doc.text() == "Initial + late text" && !route.launch
+        let key = s.preserve_edit(p.doc.to_str()) ?? { fail NotFound {} }
+        assert p.status.contains(key[..10])
+        assert marrow.open_session("/writing",false) is .Some(active) && active.text() == "Other capture"
+        assert marrow.inbox("/writing") is .Some(list) && list.len() == 1 && list.row(0) == .Some((id,"Initial"))
+    }
+}
+
 test "editor buttons name each destination and accept pointer and accessibility activation" {
     provide { ui.WindowHost } {
         let sh = ui.Window.headless(.Dark)
@@ -8,9 +29,9 @@ test "editor buttons name each destination and accept pointer and accessibility 
         let bar = root.child("bar")
         let send = bar.child("send")
         let close = bar.child("close")
-        for width in [400.0f32, 560.0] {
+        for width in [320.0f32, 400.0, 480.0, 560.0] {
             let scene = ui.Scene.new<u8>(width, 340.0)
-            for (surface, label, status) in [(Surface.Capture, "Add to Inbox", "Saved in Capture"),
+            for (surface, label, status) in [(Surface.Capture, "Add to Inbox", "Saved in Quick Capture"),
                 (.Pad, "Move to Inbox", "Saved in Scratchpad"), (.Saved(7), "Done", "Saved in Inbox")] {
                 let p = page("River walk\nLeave at six", surface)
                 editor_focus(mut p, mut scene, true)
@@ -20,6 +41,18 @@ test "editor buttons name each destination and accept pointer and accessibility 
                     assert p.status == status && scene.a11y.speak(send).contains(label)
                     let area = scene.rect_of(send) ?? { fail NotFound {} }
                     assert area.h >= 34.0 && area.bottom() <= 340.0 && area.right() <= width
+                    let tools = bar.child("tools")
+                    assert scene.a11y.speak(tools).contains("Writing")
+                    let middle = scene.rect_of(tools) ?? { fail NotFound {} }
+                    let first = scene.rect_of(close) ?? { fail NotFound {} }
+                    assert first.x >= 0.0 && first.right() <= middle.x && middle.right() <= area.x
+                    if surface is .Capture {
+                        let title = root.child("header").child("heading")
+                        assert scene.a11y.speak(title).contains("Quick Capture")
+                        let heading = scene.rect_of(title) ?? { fail NotFound {} }
+                        let hint = scene.rect_of(root.child("header").child("layout")) ?? { fail NotFound {} }
+                        assert heading.right() <= hint.x && hint.right() <= width
+                    }
                     let x = area.x + area.w / 2.0
                     let y = area.y + area.h / 2.0
                     let action: EditorAction = if surface is .Saved(_) { .Go(.Browse) } else { .Submit }

@@ -1,0 +1,117 @@
+namespace desktop
+
+// Only offsets into the live source are cached. A checkbox changes one
+// ASCII byte. Other edits first leave preview, invalidating all offsets.
+priv fn reader_button(mut p: Page,msg: u8) {
+    let .Some(r) = std.mem.replace(mut p.preview,.None) else { return }
+    if msg == 222 { return }
+    let end = r.visible.len().saturating_sub(1)
+    match msg {
+        223 => { r.cursor = r.cursor.saturating_sub(12) },
+        224 => { r.cursor = std.num.min(end,r.cursor+12) },
+        225 => { r.cursor = r.cursor.saturating_sub(1) },
+        226 => { r.cursor = std.num.min(end,r.cursor+1) },
+        227 => { r.cursor = 0 },
+        228 => { r.cursor = end },
+        _ if msg >= 1 && msg <= 12 && r.cursor+msg.to_u64() <= r.visible.len() => {
+            let i = r.visible[r.cursor+msg.to_u64()-1]
+            if r.rows[i].heading > 0 {
+                r.rows[i].folded = !r.rows[i].folded
+                visible_lines(mut r)
+            } else if r.rows[i].check is .Some(at) { toggle_task(mut p,at) }
+        },
+        _ => (),
+    }
+    p.preview = .Some(move r)
+}
+
+priv fn reader_input(mut p: Page,input: ui.Input) {
+    let .Key { key, mods } = input else { return }
+    if mods.cmd && key == .Char('z') {
+        p.preview = .None
+        edit(mut p,if mods.shift { .Redo } else { .Undo })
+        return
+    }
+    let msg: u8 = match key {
+        .Escape => 222,
+        .Char('p') if mods.cmd => 222,
+        _ if mods.cmd || mods.ctrl || mods.opt => { return },
+        .PageUp => 223,
+        .PageDown => 224,
+        .Up => 225,
+        .Down => 226,
+        .Home => 227,
+        .End => 228,
+        .Space => 1,
+        _ => { return },
+    }
+    reader_button(mut p,msg)
+}
+
+priv fn read_row(p: Page,row: ReadLine,index: u64,offset: u64,mut v: ui.View<u8>) {
+    let raw = p.doc.text()[row.start..row.end]
+    let s = raw.trim_start()
+    let l = p.look
+    let style = ui.Style { color: .Some(l.ink), font: ui.Font { size_pt: 15.0 } }
+    let label = s.clone()
+    if row.code || s.starts_with("|") {
+        style = mono(l.ink,13.0)
+        style.bg = .Some(l.selection)
+        label = raw.clone()
+    } else if row.heading > 0 {
+        let marker = if row.folded { "▸" } else { "▾" }
+        label = "$marker  ${s[row.heading+1..]}"
+        style.color = .Some(l.accent)
+        style.font = ui.Font.sized(if row.heading == 1 { 23.0 } else if row.heading == 2 { 19.0 } else { 16.0 },ui.FACE_SEMIBOLD)
+    } else if row.check is .Some(at) {
+        let done = p.doc.text().byte(at) != ' '
+        let marker = if done { "☑" } else { "☐" }
+        label = "$marker  ${s[5..].trim_start()}"
+        if done { style.color = .Some(ui.Color.mix_srgb(l.ink,l.bg,0.35)) }
+    } else if list_bullet(s) { label = "•  ${s[2..]}" }
+    else if s.starts_with("> ") { label = "│  ${s[2..]}"; style.color = .Some(l.accent) }
+    else if s.len() > 4 && s.starts_with("**") && s.ends_with("**") {
+        label = s[2..s.len()-2].clone()
+        style.font = ui.Font.sized(15.0,ui.FACE_SEMIBOLD)
+    } else if s.len() > 2 && s.starts_with("`") && s.ends_with("`") {
+        label = s[1..s.len()-1].clone()
+        style = mono(l.accent,14.0)
+    } else if s.len() > 2 && s.starts_with("*") && s.ends_with("*") {
+        label = s[1..s.len()-1].clone()
+        style.color = .Some(l.accent)
+    }
+    let control = row.heading > 0 || row.check.is_some()
+    let box = ui.Style {}
+    if offset == 0 { box.bg = .Some(l.selection) }
+    if control { box.hover_bg = .Some(ui.Color.mix_srgb(l.bg,l.ink,0.15)) }
+    v.col("line$index",ui.Box { style: v.style(box) }.with_pad_all(5.0)) { mut v =>
+        if control {
+            v.on_click((offset+1).to_u8())
+            v.describe_click_label(label)
+        }
+        v.text("text",label,v.style(style))
+    }
+}
+
+priv fn draw_reader(p: Page,r: Reader,mut v: ui.View<u8>) {
+    let count = r.visible.len()
+    let end = std.num.min(r.cursor+12,count)
+    let l = p.look
+    v.row("read",ui.Box { h: .Fixed(36.0), align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.text("heading","PREVIEW    $end / $count",v.style(mono(l.accent,12.0)))
+        editor_control(l,mut v,"source","Esc   Source",222,true)
+    }
+    v.scroll("paper${r.cursor}",ui.Box { h: .Fill, gap: 3.0 }) { mut v =>
+        if count == 0 { v.text("empty","No text to preview",v.style(hint_style(l))) }
+        for i in r.cursor..end {
+            let index = r.visible[i]
+            read_row(p,r.rows[index],index,i-r.cursor,mut v)
+        }
+    }
+    v.row("pages",ui.Box { h: .Fixed(36.0), gap: 6.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+        if r.cursor > 0 { editor_control(l,mut v,"prev","Prev",223,false) }
+        v.text("keys","↑ ↓   Space  Fold or check",v.style(hint_style(l)))
+        if end < count { editor_control(l,mut v,"next","Next",224,false) }
+    }
+    v.text("status",p.status,v.style(hint_style(l)))
+}

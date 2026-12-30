@@ -11,8 +11,7 @@ test "Daily selects today outside filters and uses the existing cancel, stale an
         let _ = b.list.daily(std.time.date(1969,12,30)?,.Today,0)?
         select_folder(mut b,.Inbox,"pine")
         assert b.list.len() == 0
-        press_list(mut b,.Char('k'))
-        assert b.actions && click_note(mut b,116) == .Daily(.Today) && !b.actions
+        assert navigate(mut b,.Char('t'),ui.Mods {}) == .Daily(.Today)
         daily(mut b,.Today)
         assert !filtered(b) && b.list.row(b.cursor) == .Some((2,"1970-01-01"))
         daily(mut b,.Append)

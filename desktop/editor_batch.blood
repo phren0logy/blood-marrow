@@ -104,7 +104,12 @@ priv fn editor_input(mut batch: EditorBatch, mut p: Page, mut scene: ui.Scene<u8
     if input is .Resize { .. } {
         scene.input_with(mut p,input,paint,ignore)
     } else if p.receipt.is_some() { return false }
-    else if p.focused && p.preedit.is_empty() &&
+    else if p.preview.is_some() && p.save == .Current {
+        if p.focused && p.preedit.is_empty() {
+            if input is .Wheel { .. } || input is .Pan { .. } { scene.input_with(mut p,input,paint,ignore) }
+            else { reader_input(mut p,input) }
+        }
+    } else if p.focused && p.preedit.is_empty() &&
         layout_key(mut appearance,mut p.look,task_for(p.surface),input) {
         scene.invalidate()
         return false
@@ -116,6 +121,7 @@ priv fn editor_input(mut batch: EditorBatch, mut p: Page, mut scene: ui.Scene<u8
         p.status = "Not saved   ·   Check Scratchpad before trying again"
     } else {
         if completion_key(mut p,input) { scene.invalidate(); return false }
+        if batch.intent.is_none() && writing_key(mut p,input) { scene.invalidate(); return false }
         let before = p.doc.rev()
         typing(mut batch,mut p,sh,input,mut route,resident)?
         if p.doc.rev() != before && batch.intent.is_none() { suggest_links(mut p,session,input) }
@@ -183,7 +189,11 @@ priv fn after_submit(mut session: marrow.Session, mut p: Page, mut route: TagRou
         p.surface = .Capture
         let next = session.keep_later(p.doc.to_str())
         p.save = if next == .Current { .Current } else if next == .TooLarge { .TooLarge } else { .Failed }
-        p.status = if p.save != .Current { "Inbox saved   ·   Later text not saved" } else { "Inbox saved   ·   Later text kept in Quick Capture" }
+        p.status = match p.save {
+            .Failed => "Inbox saved · Later text: ${recovery_status(session,p.doc.to_str())}",
+            .TooLarge => "Inbox saved · Later text too large to save",
+            .Current => "Inbox saved · Later text kept in Quick Capture",
+        }
     } else if route.active.is_some() {
         p.receipt = .Some(id)
         route.binding = .Some(Binding { account: account.clone(), draft: id })
@@ -203,6 +213,7 @@ priv fn save_batch(mut session: marrow.Session, mut p: Page, mut sh: ui.Window, 
     let result = session.sync(snapshot, batch.intent ?? .Flush)
     // A refused blank submit must still flush later input in this batch.
     if result == .Empty && snapshot != p.doc.text() { result = session.sync(p.doc.to_str(), .Flush) }
+    if result == .TooLarge || result == .Failed { p.preview = .None; p.tools = false }
     match result {
         .Current => {
             if batch.switch_to is .Some(task) && task != task_for(p.surface) {
@@ -211,13 +222,13 @@ priv fn save_batch(mut session: marrow.Session, mut p: Page, mut sh: ui.Window, 
                 return .Some(0)
             }
             p.save = .Current
-            p.status = saved_in(p.surface)
+            p.status = saved_in(p.surface,p.doc.len()==0)
         },
         .Empty => { p.save = .Current; p.status = "Enter text before sending" },
         .TooLarge => { p.save = .TooLarge; p.status = "Not saved   ·   Note too large" },
         .Failed => {
             p.save = .Failed
-            p.status = "Save unresolved   ·   Keep this window open"
+            p.status = recovery_status(session,p.doc.to_str())
             if resident { std.sys.Stdio.write_out("unresolved\n")? }
         },
         .Hidden => { return hide_editor(mut sh,mut session,mut p,mut appearance,resident,batch.quit,route.required.is_some())? },

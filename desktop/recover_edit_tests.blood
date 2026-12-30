@@ -1,0 +1,21 @@
+namespace desktop
+
+test "desktop identifies a verified conflict copy without emitting a save receipt" {
+    provide { std.sys.MemFs, std.sys.Random.Fixed, std.sys.Stdio.Capture } {
+        assert marrow.create_profile("/lab")
+        let first = marrow.open_session("/lab",false) ?? { fail NotFound {} }
+        let other = marrow.open_session("/lab",false) ?? { fail NotFound {} }
+        assert first.sync("winner",.Flush) == .Current
+        assert other.sync("mine",.Flush) == .Failed
+        let status = recovery_status(other,"mine")
+        assert status.starts_with("Conflict copy   ·   review-edit")
+        let key = other.preserve_edit("mine") ?? { fail NotFound {} }
+        assert status.contains(key[0..10])
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+        assert std.sys.Stdio.Capture.stderr_text()? == ""
+        assert other.sync("mine",.Retry) == .Failed
+        assert other.text() == "mine" && !other.switch(true)
+        let reopened = marrow.open_session("/lab",false) ?? { fail NotFound {} }
+        assert reopened.text() == "winner"
+    }
+}

@@ -1,0 +1,97 @@
+namespace marrow
+
+// One transaction for setup only. Reopen through the normal journal reader.
+priv fn scale_library() -> Inbox needs { std.sys.Fs } fails { bsqlite.Error, Rejection } {
+    let path = "/scale/marrow-lab.db"
+    initialize(path, "00000000000000000000000000000001")?
+    {
+        let db = bsqlite.Database.open_rw(path)?
+        defer bsqlite.Database.close(move db)
+        let _ = db.exec("BEGIN IMMEDIATE")?
+        let owner = recover(mut db)?
+        for i in 0..1024 {
+            let next = (i+1)%1024+1
+            let note = plain("Field record ${i+1} — moss\n[[draft:$next]] [[draft:1]] [[draft:$next]] [[draft:99999]]")
+            let _ = record(mut db, mut owner, .Edit { base: .Capture(2*i), note: move note })?
+            let _ = record(mut db, mut owner, .Submit { request: i+1, displayed: capture(owner) })?
+        }
+        let _ = db.exec("COMMIT")?
+    }
+    inbox("/scale") ?? { fail .Corrupt }
+}
+
+test "scale links preserve first mention and display order across filtered snapshots" {
+    provide { std.sys.MemFs } {
+        let list = scale_library()?
+        assert list.len() == 1024
+        assert list.connections(0,false) == [1023u64]
+        assert list.connections(1,false) == [0u64,1023]
+        assert list.connections(1023,false) == [1022u64]
+        assert list.connections(1023,true) == [i for i in 0..1023]
+        assert list.connections(1024,true).is_empty()
+        assert list.filter("record 102",false,"")
+        assert list.len() == 6 && list.locate(1).is_none()
+        assert list.connections(0,false).is_empty()
+        assert list.connections(0,true) == [1u64]
+        assert list.connections(5,false).is_empty()
+    }
+}
+
+priv fn scale_scan(mut b: std.perf.Bencher, incoming: bool) -> u64 {
+    provide { std.sys.MemFs } {
+        let list = scale_library() ?? { return 0 }
+        let sum = 0u64
+        while b.step() {
+            for i in 0..list.len() { sum += list.connections(i,incoming).len() }
+        }
+        sum
+    }
+}
+
+pub fn bench_scale_incoming(mut b: std.perf.Bencher) -> u64 { scale_scan(mut b,true) }
+pub fn bench_scale_outgoing(mut b: std.perf.Bencher) -> u64 { scale_scan(mut b,false) }
+
+pub fn bench_scale_reopen(mut b: std.perf.Bencher) -> u64 {
+    provide { std.sys.MemFs } {
+        let _ = scale_library() ?? { return 0 }
+        let sum = 0u64
+        while b.step() {
+            let list = inbox("/scale") ?? { return 0 }
+            sum += list.len()
+        }
+        sum
+    }
+}
+
+test "scale links reject malformed targets and update only on accepted refresh" {
+    provide { std.sys.MemFs } {
+        let path = "/lab/marrow-lab.db"
+        seed_transfer(path)?
+        let list = inbox("/lab") ?? { fail NotFound {} }
+        let note = plain("🌲[[draft:01]] [[draft:1x]] [[draft:18446744073709551617]] [[draft:3]] [[draft:[[draft:2]]")
+        let _ = transact(path,.Edit { base: .Inbox { id: 3, revision: 0 }, note })?
+        assert list.refresh(0,true).is_none()
+        assert list.connections(0,false).is_empty() && list.connections(1,true).is_empty()
+        assert list.refresh(1,true) == .Some(1)
+        assert list.connections(0,false) == [1u64]
+        assert list.connections(1,true) == [0u64] && list.connections(2,true).is_empty()
+        assert list.change(1,.Archive) && list.show(.Inbox)
+        assert list.connections(0,false).is_empty()
+        assert list.show(.Archive) && list.connections(0,true).is_empty()
+    }
+}
+
+// Include setup and both traversals in the allocation profile.
+pub fn scale_profile() -> u8 {
+    provide { std.sys.MemFs } {
+        let list = scale_library() ?? { return 1 }
+        if list.len() != 1024 { return 2 }
+        for incoming in [false,true] {
+            let edges = 0u64
+            for i in 0..list.len() { edges += list.connections(i,incoming).len() }
+            // The first row wraps to the hub and the last row is the hub.
+            if edges != 2046 { return 3 }
+        }
+        0
+    }
+}
