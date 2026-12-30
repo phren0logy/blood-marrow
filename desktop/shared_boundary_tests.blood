@@ -1,0 +1,119 @@
+namespace desktop
+
+priv fn beacon_inbox(root: str) -> Option<marrow.Inbox> needs { std.sys.Fs, std.sys.Random } {
+    assert marrow.create_profile(root)
+    // The two beacons occupy the last key of page one and the only key of page two.
+    for id in 1..258 {
+        let s = marrow.open_session(root,false)?
+        let title = if id == 1 { "Far beacon" } else if id == 2 { "Near beacon" } else { "Log $id" }
+        assert s.sync(title,.Submit) is .Saved { id: saved, .. } && saved == id
+    }
+    marrow.inbox(root)
+}
+
+@timeout(ms: 120000)
+test "Fibril joins 257 notes only when both lookup pages have the same catalogue revision" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-mixed-pages")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let binary = build_picker(dir)?
+        let list = beacon_inbox(dir.join("profile")?) ?? { fail NotFound {} }
+        let first: Vec<str> = []
+        for i in 0..256 { first.push("${257-i}") }
+        let prefix = "{\"version\":1,\"op\":\"lookup\",\"app\":\"marrow\",\"account\":\"${list.account_token()}\",\"keys\":"
+        for mode in ["stable-pages","mixed-pages"] {
+            let api = Picker { api: binary.clone(), binary: "", store: dir.join(mode)? }
+            std.sys.Fs.make_dir_all(api.store)?
+            let result = shared_snapshot(list,api)
+            assert std.sys.Fs.read_text("${api.store}/request-256")? == "$prefix${std.json.encode(first)}}"
+            assert std.sys.Fs.read_text("${api.store}/request-1")? == "$prefix[\"1\"]}"
+            if mode == "mixed-pages" { assert result.is_none() }
+            else {
+                let .Some(data) = result else { fail NotFound {} }
+                assert data.revision == 4 && data.rows.len() == 2
+                assert data.rows[0].index == 255 && data.rows[1].index == 256
+            }
+        }
+    }
+}
+
+@target(os: "linux")
+@tag("desktop")
+test "Fibril joins 257 Inbox notes across pages and rechecks the selected note before jumping" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-shared-boundary")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let root = dir.join("profile")?
+        let b = Browser { list: beacon_inbox(root) ?? { fail NotFound {} }, wide: true }
+        assert b.list.len() == 257 && b.list.row(255) == .Some((2,"Near beacon")) && b.list.row(256) == .Some((1,"Far beacon"))
+        let api = Picker { api: std.sys.Env.var("MARROW_FIBRIL") ?? { fail NotFound {} }, binary: "", store: dir.join("catalogue")? }
+        std.sys.Fs.make_dir_all(api.store)?
+        let init = std.sys.command(api.api)
+        init.args = ["--init",api.store.clone()]
+        let _ = std.sys.Process.run(init)?
+        let refs: Vec<str> = []
+        for id in [1u64,2,257] {
+            let binding = Binding { account: b.list.account_token(), draft: id }
+            refs.push(register(api,mut binding) ?? { fail NotFound {} })
+        }
+        let added = read_reply(api,"{\"version\":1,\"op\":\"create_tag\",\"revision\":3,\"id\":\"${refs[0]}\",\"name\":\"sea/pier\"}") ?? { fail NotFound {} }
+        assert added.code == "ok"
+        let tag = added.objects[0].tags[0].id
+        assert read_reply(api,"{\"version\":1,\"op\":\"assign\",\"revision\":4,\"id\":\"${refs[1]}\",\"tag\":\"$tag\"}") is .Some(assigned) && assigned.code == "ok"
+        assert read_reply(api,"{\"version\":1,\"op\":\"create_tag\",\"revision\":5,\"id\":\"${refs[2]}\",\"name\":\"sea/piers\"}") is .Some(other) && other.code == "ok"
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let config = Option.Some(api)
+        let tab = ui.Input.Key { key: .Tab, mods: ui.Mods {} }
+        let down = ui.Input.Key { key: .Down, mods: ui.Mods {} }
+        let enter = ui.Input.Key { key: .Enter, mods: ui.Mods {} }
+        assert navigate(mut b,.Char('s'),ui.Mods {}) == .SharedTags
+        start_shared(mut b,config)
+        assert b.shared is .Some(all) && all.rows.len() == 3 && all.revision == 6
+        shared_input(mut b,sh,.Commit { text: "Far", composed: false },.None,config)
+        assert b.shared is .Some(far) && far.hits.len() == 1 && far.rows[far.hits[0]].index == 256
+        shared_input(mut b,sh,tab,.None,config)
+        assert b.shared is .Some(pair) && pair.related == tag && pair.hits.len() == 2
+        let scene = ui.Scene.new<u8>(800.0,480.0)
+        let _ = scene.step_host_with(b,mut sh,draw_inbox)
+        let panel = ui.key("shared")
+        assert scene.a11y.speak(panel.child("hit0")).contains("#2   Near beacon")
+        assert scene.a11y.speak(panel.child("hit1")).contains("#1   Far beacon")
+        assert scene.rect_of(panel.child("hit2")).is_none()
+
+        // Reordering alone keeps the chosen ID valid. The next refresh follows it.
+        shared_input(mut b,sh,down,.None,config)
+        assert b.list.change(256,.Up)
+        shared_input(mut b,sh,enter,.None,config)
+        assert b.cursor == 256 && b.list.row(b.cursor) == .Some((1,"Far beacon"))
+        refresh(mut b,true)
+        assert !b.stale && b.cursor == 255 && b.list.row(b.cursor) == .Some((1,"Far beacon"))
+        select_folder(mut b,.Inbox,"Far")
+        start_shared(mut b,config)
+        shared_input(mut b,sh,tab,.None,config)
+        assert b.shared is .Some(only) && only.related == tag && only.hits.len() == 1 && only.rows.len() == 1
+        shared_input(mut b,sh,enter,.None,config)
+        assert b.list.row(b.cursor) == .Some((1,"Far beacon"))
+
+        select_folder(mut b,.Inbox,"beacon")
+        for archive in [false,true] {
+            assert b.list.len() == 2 && b.list.locate(2) == .Some(1)
+            start_shared(mut b,config)
+            shared_input(mut b,sh,down,.None,config)
+            assert b.shared is .Some(selected) && selected.cursor == 1
+            if archive { assert b.list.change(1,.Archive) }
+            else {
+                let editor = b.list.open(1) ?? { fail NotFound {} }
+                assert editor.sync("Near beacon\nNew signal",.Flush) == .Current
+            }
+            shared_input(mut b,sh,enter,.None,config)
+            assert b.shared.is_none() && b.notice.contains("changed")
+            assert b.list.row(b.cursor) == .Some((1,"Far beacon"))
+            press_list(mut b,.Char('r'))
+            assert !b.stale && b.list.row(b.cursor) == .Some((1,"Far beacon"))
+        }
+        assert b.list.len() == 1 && b.list.locate(2).is_none()
+        let .Some(tool) = config else { fail NotFound {} }
+        assert catalogue_revision(tool) == .Some(6)
+    }
+}

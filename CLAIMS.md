@@ -7,6 +7,17 @@ for tested bounds. Desktop rollout remains on hold.
 
 ## Inbox actions and mobile tools · sampled
 
+At `82ffb0f` with the [batch boundary regressions](desktop/shared_boundary_tests.blood)
+added, Blood 0.0.26 passed 168 uncached headless tests and two isolated
+Fibril integrations. Both lookup batches must describe one catalogue
+revision, and a jump must preserve the selected note ID. The test CLI
+recorded 256 keys and one last key. Revisions 4 and 4 succeeded, while
+4 and 6 rejected the entire snapshot. With real Fibril `5cc4d22` and
+257 invented notes, Same tag excluded a similar tag name, followed the
+ID across a reorder and refresh, respected the filter and refused jumps
+after a body edit or archive. These checks use headless input. They do
+not establish atomicity between separate stores or test live transport.
+
 On the change based on `d855b36`, Blood 0.0.26 passed 167 uncached
 headless tests and built desktop.main at `--opt 1`. The invariant for
 these cases is that a displayed choice stays bound to its saved note.
