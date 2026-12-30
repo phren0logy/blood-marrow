@@ -1,0 +1,61 @@
+namespace desktop
+
+@target(os: "linux")
+@tag("desktop")
+test "Bring in and Send out carry one note through Circulation and leave Fibril local" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-flow")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let link = std.sys.Env.var("MARROW_LINK") ?? { fail NotFound {} }
+        let desk = dir.join("desk")?
+        let laptop = dir.join("laptop")?
+        assert marrow.create_profile(desk) && marrow.create_profile(laptop)
+        let source = marrow.inbox(desk) ?? { fail NotFound {} }
+        let target = marrow.inbox(laptop) ?? { fail NotFound {} }
+        assert source.paste("Private memo")? == 1
+        assert source.paste("Studio Δ\r\n  ")? == 2
+        let b = Browser { list: marrow.inbox(desk) ?? { fail NotFound {} }, wide: true }
+        let api = Picker { api: std.sys.Env.var("MARROW_FIBRIL") ?? { fail NotFound {} }, binary: "", store: dir.join("catalogue")? }
+        std.sys.Fs.make_dir_all(api.store)?
+        let _ = std.sys.Process.run(isolated(api.api,dir.path(),"",["--init",api.store.clone()]))?
+        let binding = Binding { account: b.list.account_token(), draft: 2 }
+        let id = register(api,mut binding) ?? { fail NotFound {} }
+        assert read_reply(api,"{\"version\":1,\"op\":\"create_tag\",\"revision\":1,\"id\":\"$id\",\"name\":\"private/radio\"}") is .Some(r) && r.code == "ok"
+        let catalogue = dir.join("catalogue/catalogue.fibril")?
+        let before = std.sys.Fs.read(catalogue)?
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        for (key,menu) in [(158u8,Menu.Bring),(159,.Send)] {
+            assert click_note(mut b,key) == .Stay && b.actions == menu
+            assert action_input(mut b,sh,.Cancel,.Some(1)) == .Stay && b.actions == .Closed
+            assert std.sys.Fs.read(catalogue)? == before
+        }
+        assert click_note(mut b,162) == .TagNote
+        let file = dir.join("one.json")?
+        let send = b.list.review_export([0],target.account_token(),file) ?? { fail NotFound {} }
+        assert send.apply() == .FileVerified
+        let raw = std.sys.Fs.read_text(file)?
+        assert !raw.contains("private/radio") && !raw.contains("Private memo")
+        let digest = query(isolated(link,dir.path(),"",["offline-digest","marrow-01"]),raw)?.trim()
+        assert digest.len() == 64 && std.enc.is_lower_hex(digest)
+        let envelope = query(isolated(link,dir.path(),"",["stage","marrow-01","desk","laptop",digest.clone()]),raw)?
+        assert !envelope.is_empty()
+        let released = dir.join("released.json")?
+        for (device,status) in [("other",3u8),("laptop",0)] {
+            let accept = isolated(link,dir.path(),"",["accept","marrow-01","desk",device.clone(),digest.clone(),released.clone()])
+            let result = query_result(accept,envelope)?
+            assert result.status == .Code(status) && result.stdout.is_empty()
+            assert std.sys.Fs.exists(released)? == (status == 0)
+        }
+        assert std.sys.Fs.read_text(released)? == raw
+        for _ in 0..2 {
+            let list = marrow.inbox(laptop) ?? { fail NotFound {} }
+            let review = list.review_import(released) ?? { fail NotFound {} }
+            assert review.apply() == .InboxCopies([1])
+        }
+        let received = marrow.inbox(laptop) ?? { fail NotFound {} }
+        assert received.len() == 1 && received.open(0) is .Some(note) && note.text() == "Studio Δ\r\n  "
+        assert shared_snapshot(received,api) is .Some(clean) && clean.rows.is_empty()
+        assert std.sys.Fs.read(catalogue)? == before
+    }
+}

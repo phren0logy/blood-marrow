@@ -3,21 +3,48 @@ namespace desktop
 @derive(Copy, Eq)
 priv enum Command { Shortcut(u8), Open(u64), Go(BrowserIntent) }
 
+@derive(Copy, Eq)
+priv enum Menu { Closed, All, Bring, Send }
+
+priv fn open_menu(mut b: Browser, menu: Menu) {
+    b.actions = menu
+    b.action_cursor = 0
+    b.field = page("",.Capture)
+}
+
+priv fn note_commands(b: Browser, needle: str) -> Vec<(str,Command)> {
+    let rows: Vec<(str,Command)> = []
+    if b.actions == .Bring { return rows }
+    let (id,_) = b.list.row(b.cursor) ?? { return rows }
+    for (menu,name,cmd) in [(Menu.All,"Related notes",Command.Go(.Related)),
+        (.All,"Add a Fibril tag…",.Go(.TagNote)),
+        (Menu.Send,"Copy note text for email or agent",.Go(.CopyNote)),
+        (.Send,"Review proposal…   /   Obsidian",.Shortcut(109)),
+        (.Send,"Export this note for Circulation…",.Go(.SendFile)),
+        (.All,"Explore Sonar map",.Go(.Sonar)),(.All,"Version history",.Go(.History)),
+        (.All,"Shared tags with Fibril",.Go(.SharedTags)),(.All,"Linked from",.Shortcut(98)),
+        (.All,"Outgoing links",.Shortcut(108)),(.All,"Append Capture…",.Shortcut(112)),
+        (.All,"Move to Archive…",.Shortcut(97)),(.All,"Move to Trash…",.Shortcut(127))] {
+        if b.actions != .All && b.actions != menu { continue }
+        if std.text.lower(name).contains(needle) { rows.push(("$name   ·   #$id",cmd)) }
+    }
+    rows
+}
+
 priv fn commands(b: Browser) -> Vec<(str,Command)> {
     let needle = std.text.lower(b.field.doc.text())
-    let rows: Vec<(str,Command)> = []
-    if b.list.row(b.cursor) is .Some((id,_)) {
-        for (key,name) in [(113u8,"Related notes"),(110,"Explore Sonar map"),(104,"Version history"),(115,"Shared tags with Fibril"),
-            (98,"Linked from"),(108,"Outgoing links"),(112,"Append Capture…"),(109,"Review proposal…"),
-            (97,"Move to Archive…"),(127,"Move to Trash…")] {
-            if std.text.lower(name).contains(needle) { rows.push(("$name   ·   #$id",.Shortcut(key))) }
-        }
+    let rows = note_commands(b,needle)
+    if b.actions == .Send { return rows }
+    for (name,intent) in [("Open Capture for typing or system dictation",BrowserIntent.Switch(.Capture)),
+        ("Paste as new Inbox note",.PasteNote),("Import a file accepted by Circulation…",.BringFile)] {
+        if std.text.lower(name).contains(needle) { rows.push((name.clone(),.Go(intent))) }
     }
+    if b.actions == .Bring { return rows }
     for (key,name) in [(120u8,"Export or import notes…"),(116,"Open or create today's note"),(106,"Previous daily note"),
         (103,"Review Capture for today's note…"),(155,"Search note text"),(154,"Filter by tag"),(153,"Toggle flagged"),(150,"Clear filters")] {
         if std.text.lower(name).contains(needle) { rows.push((name.clone(),.Shortcut(key))) }
     }
-    for (name,action) in [("Resume Capture",BrowserIntent.Switch(.Capture)),("Resume Scratchpad",.Switch(.Pad)),
+    for (name,action) in [("Resume Scratchpad",BrowserIntent.Switch(.Pad)),
         ("Layout · Relay",.SetLayout(.Relay)),("Layout · Sonar",.SetLayout(.Sonar)),("Layout · Press",.SetLayout(.Press))] {
         if std.text.lower(name).contains(needle) { rows.push((name.clone(),.Go(action))) }
     }
@@ -30,7 +57,7 @@ priv fn commands(b: Browser) -> Vec<(str,Command)> {
 }
 
 priv fn action_input(mut b: Browser, sh: ui.Window, input: ui.Input, click: Option<u8>) -> BrowserIntent needs { ui.WindowHost, std.sys.Fs } {
-    if click == .Some(1) || input is .Key { key: .Escape, .. } { b.actions = false; return .Stay }
+    if click == .Some(1) || input is .Key { key: .Escape, .. } { b.actions = .Closed; return .Stay }
     if !b.field.preedit.is_empty() {
         let _ = handle(mut b.field,sh,input)
         b.action_cursor = 0
@@ -45,7 +72,7 @@ priv fn action_input(mut b: Browser, sh: ui.Window, input: ui.Input, click: Opti
     else if input is .Key { key: .Enter, .. } || (click is .Some(n) && n >= 10 && n < 16) {
         let i = if click is .Some(slot) { start + slot.to_u64() - 10 } else { b.action_cursor }
         if i >= end || b.stale { return .Stay }
-        b.actions = false
+        b.actions = .Closed
         match rows[i].1 {
             .Shortcut(key) => { return click_note(mut b,key) },
             .Go(intent) => { return intent },
@@ -65,10 +92,16 @@ priv fn draw_actions(b: Browser, mut v: ui.View<u8>) {
     v.col("actions",ui.Box { h: .Fill, gap: 7.0, style: paper }.with_pad_all(20.0)) { mut v =>
         let rows = commands(b)
         let (start,end) = page_bounds(b.action_cursor,rows.len())
-        masthead(l,mut v,"INBOX   /   ACTIONS","↑ ↓   Select     Enter   Run     $end / ${rows.len()}")
+        let title = match b.actions { .Bring => "BRING IN", .Send => "SEND OUT", _ => "ACTIONS" }
+        masthead(l,mut v,"INBOX   /   $title","↑ ↓   Select     Enter   Run     $end / ${rows.len()}")
         let q = b.field.doc.text()
         let at = b.field.selection.caret
-        v.text("query",if q.is_empty() && b.field.preedit.is_empty() { "Find an action, layout or note in this view…" } else { "${q[..at]}${b.field.preedit}▏${q[at..]}" },v.style(heading_style(l)))
+        let prompt = match b.actions {
+            .Bring => "Paste selected text or review a file. Capture stays separate.",
+            .Send => "Keep the original. Only the selected note goes out.",
+            _ => "Find an action, layout or note in this view…",
+        }
+        v.text("query",if q.is_empty() && b.field.preedit.is_empty() { prompt } else { "${q[..at]}${b.field.preedit}▏${q[at..]}" },v.style(heading_style(l)))
         let style = mono(l.ink,14.0)
         style.hover_bg = .Some(l.selection)
         style.clip_children = true
@@ -85,4 +118,32 @@ priv fn draw_actions(b: Browser, mut v: ui.View<u8>) {
             if end < rows.len() { v.button_box("next","Next",.Fill,.Fill,plain,3) }
         }
     }
+}
+
+priv fn copy_note(mut b: Browser, sh: ui.Window) needs { ui.WindowHost, std.sys.Fs } {
+    let note = b.list.open(b.cursor) ?? { b.notice = "Note changed · Refresh before copying"; return }
+    b.notice = if sh.clipboard_write(note.text()) { "Note copied · Paste into your destination" } else { "Clipboard unavailable" }
+}
+
+priv fn paste_note(mut b: Browser, sh: ui.Window) needs { ui.WindowHost, std.sys.Fs, std.sys.Random } {
+    let text = sh.clipboard_read() ?? { b.notice = "No clipboard text available"; return }
+    let id = b.list.paste(text) catch {
+        marrow.ReceiveError.Blank => { b.notice = "Clipboard is blank"; return },
+        marrow.ReceiveError.TooLarge => { b.notice = "Too much text · Paste a shorter selection"; return },
+        marrow.ReceiveError.Conflict | marrow.ReceiveError.Uncertain => {
+            b.notice = "Check Inbox before pasting again"; b.stale = true; return
+        },
+    }
+    select_folder(mut b,.Inbox)
+    if b.stale { return }
+    resume_view(mut b,id,.None)
+    if !b.stale { b.notice = "Saved as Inbox note #$id" }
+}
+
+priv fn tag_note(mut b: Browser, config: Option<Picker>) needs { std.sys.Fs, std.sys.Process } {
+    let api = config ?? { b.notice = "Configure Fibril to add a shared tag"; return }
+    let (id,_) = b.list.row(b.cursor) ?? { return }
+    if b.list.open(b.cursor).is_none() { b.notice = "Note changed · Refresh before tagging"; return }
+    let binding = Binding { account: b.list.account_token(), draft: id }
+    b.notice = feedback(pick(api,mut binding,.Pending))
 }

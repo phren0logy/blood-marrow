@@ -18,6 +18,15 @@ around deciding what to do next. Make the Obsidian handoff easy to find
 and show which Markdown file will be written and what stays in Marrow.
 Archive only sets a note aside locally. It never sends it to Obsidian.
 
+Bring in and Send out are actions on the Inbox. Pasting is an explicit
+new note. Automated deliveries can supply a stable numeric request so a
+retry finds the same note even after an edit. Neither path takes over
+unfinished Capture or Scratchpad text. Tagging follows the save and
+refers to the same ID. Fibril owns shared context. Copy and plain text
+output contain only the selected body. A reviewed snapshot can also
+include local metadata. Circulation handles the separate file handoff.
+Only the receiver decides whether to import it.
+
 The three navigation choices answer “Where will I find this again?”
 Capture and Scratchpad each resume their own text. Notes opens Inbox,
 Archive and Trash. Filing changes a note's location. Search, flags and

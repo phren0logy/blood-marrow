@@ -14,7 +14,7 @@ priv fn catalogue(tool: str, dir: str, display: str, store: str, input: str) -> 
     query(isolated(tool, dir, display, ["--store", store.clone()]), input)?
 }
 
-priv fn query(cmd: std.sys.Command, input: str) -> str needs { std.sys.Process } fails { std.sys.IoError } {
+priv fn query_result(cmd: std.sys.Command, input: str) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
     let child = launch_child(cmd)?
     child.write_all(std.bytes.of_str(input)) catch {
         std.sys.IoError { path, kind } => {
@@ -23,7 +23,11 @@ priv fn query(cmd: std.sys.Command, input: str) -> str needs { std.sys.Process }
         },
     }
     child.close_stdin()
-    let result = std.sys.IoChild.close(move child)?
+    std.sys.IoChild.close(move child)?
+}
+
+priv fn query(cmd: std.sys.Command, input: str) -> str needs { std.sys.Process } fails { std.sys.IoError } {
+    let result = query_result(cmd,input)?
     if result.status != .Code(0) { return "" }
     result.stdout.clone()
 }

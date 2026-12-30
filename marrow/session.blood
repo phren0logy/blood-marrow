@@ -145,9 +145,7 @@ pub fn Session.sync(mut s: Session, text: str, gesture: Gesture) -> Outcome need
         .Submit if s.state.acknowledged.version is .Inbox { .. } => press(mut s.state, .Escape),
         .Submit if blank => advance(mut s.state),
         .Submit => {
-            let bytes = std.sys.Random.bytes(8) ?? { return .Failed }
-            let reader = std.bytes.Reader.new(bytes.view_of())
-            let request = reader.u64_le() ?? { return .Failed }
+            let request = new_request() ?? { return .Failed }
             press(mut s.state, .CtrlEnter(request))
         },
         .Escape => press(mut s.state, .Escape),

@@ -65,6 +65,9 @@ priv fn empty_notes(b: Browser, mut v: ui.View<u8>) {
             style.bg = .Some(l.accent)
             let id: u8 = if b.stale { 114 } else if filtered(b) || b.list.folder() != .Inbox { 150 } else { 201 }
             v.button_box("action",label,.Fixed(210.0),.Fixed(36.0),v.style(style),id)
+            if !b.stale && b.wide && b.list.folder() == .Inbox {
+                v.button_box("bring","Bring in…",.Fixed(210.0),.Fixed(36.0),v.style(style),158)
+            }
             v.text("notice",b.notice,v.style(hint_style(l)))
         }
     }
@@ -147,6 +150,9 @@ priv fn click_note(mut b: Browser, msg: u8) -> BrowserIntent needs { std.sys.Fs 
         },
         154 => begin_prompt(mut b,.Tag),
         155 => begin_prompt(mut b,.Search),
+        158 if b.wide && b.list.folder() == .Inbox => open_menu(mut b,.Bring),
+        159 if b.wide && b.list.folder() == .Inbox && b.list.len() > 0 => open_menu(mut b,.Send),
+        162 if b.wide && b.list.folder() == .Inbox && b.list.len() > 0 => { return .TagNote },
         _ if msg >= 180 && msg <= 185 => {
             let (start,end) = page_bounds(b.cursor,b.list.len())
             let index = start + (msg.to_u64()-180)

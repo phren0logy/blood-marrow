@@ -1,0 +1,48 @@
+namespace marrow
+
+// Like daily notes, independent deliveries use a local receipt namespace
+// that cannot be supplied by a transferred bundle.
+priv const INPUT_SOURCE: str = "input"
+
+@derive(Copy)
+pub enum ReceiveError { Blank, TooLarge, Conflict, Uncertain }
+
+priv fn new_request() -> Option<u64> needs { std.sys.Random } {
+    let bytes = std.sys.Random.bytes(8) ?? { return .None }
+    let reader = std.bytes.Reader.new(bytes.view_of())
+    .Some(reader.u64_le() ?? { return .None })
+}
+
+priv fn receive(path: str, account: str, text: str, request: u64) -> u64
+    needs { std.sys.Fs } fails { ReceiveError } {
+    if empty_submission(text) { fail .Blank }
+    if text.len() > NOTE_LIMIT || std.json.encode(plain(text)).len() > NOTE_LIMIT { fail .TooLarge }
+    let item = Selected { destination: account.clone(), account: INPUT_SOURCE, id: request, revision: 0, note: plain(text) }
+    let reply = transact(path,.Import(move item),.Some(account.clone())) catch {
+        Rejection.ReusedRequest | Rejection.Stale => { fail ReceiveError.Conflict },
+        _ => { fail ReceiveError.Uncertain },
+    }
+    let .Saved(id) = reply else { fail .Uncertain }
+    id
+}
+
+pub fn Inbox.paste(list: Inbox, text: str) -> u64 needs { std.sys.Fs, std.sys.Random } fails { ReceiveError } {
+    let request = new_request() ?? { fail ReceiveError.Uncertain }
+    receive(list.path,list.account,text,request)?
+}
+
+priv fn receive_cli(path: str, args: Vec<str>) -> u8
+    needs { std.sys.Stdio, std.sys.Fs, std.sys.Random } fails { std.sys.IoError, bsqlite.Error } {
+    let request = if args.len() == 3 { new_request() ?? { return report(4,"random","Cannot create a request ID.") } }
+        else { std.num.parse_u64(args[3]) ?? { return report(2,"invalid_request","Use a numeric request ID.") } }
+    let account = inspect(path)?.account
+    let text = std.sys.Stdio.read_all_bytes(INPUT_LIMIT)?.to_str() ?? { return report(2,"invalid_utf8","Use UTF-8 input.") }
+    let id = receive(path,account,text,request) catch {
+        ReceiveError.Blank => { return report(2,"empty","Supply nonblank text on stdin.") },
+        ReceiveError.TooLarge => { return report(2,"too_large","Shorten the input.") },
+        ReceiveError.Conflict => { return report(3,"conflict","Check the profile and previous delivery before retrying.") },
+        ReceiveError.Uncertain => { return report(4,"unknown","Check Inbox before retrying.") },
+    }
+    std.sys.Stdio.write_out("${std.json.encode(Reply.Saved(id))}\n")?
+    0
+}

@@ -32,14 +32,20 @@ priv fn add_matches(mut data: Shared, list: marrow.Inbox, start: u64, count: u64
     true
 }
 
+priv fn folded_text(text: str) -> str {
+    let result = ""
+    for c in text.chars() { std.text.push_char(mut result,std.text.fold_char(c)) }
+    result
+}
+
 priv fn shared_matches(mut data: Shared, query: str) {
     data.cursor = 0
     data.hits.clear()
-    let needle = std.text.lower(query)
+    let needle = folded_text(query)
     for i in 0..data.rows.len() {
         let row = data.rows[i]
         if !data.related.is_empty() && row.id != data.related { continue }
-        if needle.is_empty() || std.text.lower(row.label).contains(needle) || std.text.lower(row.title).contains(needle) { data.hits.push(i) }
+        if needle.is_empty() || folded_text(row.label).contains(needle) || folded_text(row.title).contains(needle) { data.hits.push(i) }
     }
 }
 

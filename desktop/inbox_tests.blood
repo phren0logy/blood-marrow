@@ -260,3 +260,27 @@ priv fn inbox_trial(dir: str, display: str, ipc: str, binary: str, cli: str, rou
     }
     false
 }
+
+priv fn clipboard_trial(dir: str, display: str, ipc: str, binary: str) -> bool
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio }
+    fails { std.sys.IoError, std.sys.Nonzero } {
+    let profile = "$dir/clipboard"
+    let _ = std.sys.Process.run(isolated(binary,dir,display,["--profile",profile.clone(),"init"]))?
+    let text = "Voice memo Δ\nEmail the studio.  "
+    let delivery = isolated(binary,dir,display,["--profile",profile.clone(),"receive","72"])
+    if query(delivery,text)? != "{\"Saved\":{\"id\":1}}\n" { return false }
+    let app = launch_child(isolated(binary,dir,display,["--profile",profile.clone(),"inbox"]))?
+    defer std.sys.IoChild.abort(move app)
+    if !mapped(dir,display,ipc,"io.github.phren0logy.marrowlab")? { return false }
+    for action in ["copy note","paste as new"] {
+        let _ = std.sys.Process.run(isolated("/usr/bin/wtype",dir,display,["-M","ctrl","k","-m","ctrl",action.clone(),"-k","Return"]))?
+        std.sys.Clock.sleep(std.time.millis(350))
+    }
+    let list = marrow.inbox(profile) ?? { return false }
+    if list.len() != 2 { std.sys.Stdio.eprintln("Expected a separate pasted note"); return false }
+    for id in ["1","2"] {
+        let output = std.sys.Process.run(isolated(binary,dir,display,["--profile",profile.clone(),"text",id.clone(),"0"]))?
+        if output.stdout != text { return false }
+    }
+    true
+}

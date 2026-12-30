@@ -19,7 +19,7 @@ priv fn resume_view(mut b: Browser, id: u64, view: Option<InboxView>) needs { st
 }
 
 priv struct Browser {
-    actions: bool = false,
+    actions: Menu = .Closed,
     action_cursor: u64 = 0,
     shared: Option<Shared> = .None,
     prompt: Option<Prompt> = .None,
@@ -72,7 +72,7 @@ priv fn destination(action: marrow.InboxAction) -> str {
 }
 
 @derive(Copy, Eq)
-priv enum BrowserIntent { Stay, Close, Edit, Preview, History, Exchange, SharedTags, Related, Sonar, Switch(Task), SetLayout(Layout), Daily(marrow.DailyAction) }
+priv enum BrowserIntent { Stay, Close, Edit, CopyNote, PasteNote, TagNote, BringFile, SendFile, Preview, History, Exchange, SharedTags, Related, Sonar, Switch(Task), SetLayout(Layout), Daily(marrow.DailyAction) }
 
 priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent needs { std.sys.Fs } {
     let plain = !mods.cmd && !mods.ctrl && !mods.opt && !mods.shift
@@ -94,9 +94,7 @@ priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent 
     }
     let folder = b.list.folder()
     if key == .Char('k') && !mods.shift && !mods.opt && !b.stale && b.wide && folder == .Inbox {
-        b.actions = true
-        b.action_cursor = 0
-        b.field = page("",.Capture)
+        open_menu(mut b,.All)
         return .Stay
     }
     if !plain {
@@ -176,7 +174,7 @@ priv fn page_bounds(cursor: u64, count: u64) -> (u64,u64) {
 }
 
 priv fn draw_inbox(b: Browser, mut v: ui.View<u8>) {
-    if b.actions { draw_actions(b,mut v); return }
+    if b.actions != .Closed { draw_actions(b,mut v); return }
     if b.shared is .Some(data) { draw_shared(b,data,mut v); return }
     if b.prompt is .Some(kind) { draw_prompt(b,kind,mut v); return }
     if v.width() >= 800.0 && v.height() >= 480.0 {
@@ -278,7 +276,7 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
             return 0
         }
         if update_look(mut appearance, mut b.look, .Browse, std.sys.Clock.now()) { b.review = .None; scene.invalidate() }
-        if focused && !b.stale && !b.actions && b.shared.is_none() && b.pending.is_none() && b.review.is_none() && b.prompt.is_none() && std.sys.Clock.now() >= next_refresh {
+        if focused && !b.stale && b.actions == .Closed && b.shared.is_none() && b.pending.is_none() && b.review.is_none() && b.prompt.is_none() && std.sys.Clock.now() >= next_refresh {
             refresh(mut b, true)
             next_refresh = std.sys.Clock.now() + 1000000000
             scene.invalidate()
@@ -289,7 +287,7 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
         if sh.poll_window(16, mut events, mut scene, ui.OutlineText {}) == 0 { continue }
         let event = events[0]
         if event.kind == ui.engine.EV_QUIT { return 0 }
-        if event.kind == ui.engine.EV_BLUR { focused = false; b.actions = false; b.shared = .None; b.pending = .None; b.review = .None; b.prompt = .None; b.notice = ""; scene.invalidate() }
+        if event.kind == ui.engine.EV_BLUR { focused = false; b.actions = .Closed; b.shared = .None; b.pending = .None; b.review = .None; b.prompt = .None; b.notice = ""; scene.invalidate() }
         if event.kind == ui.engine.EV_FOCUS {
             focused = true
             next_refresh = 0
@@ -307,9 +305,9 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
         } else if input is .Resize { width, height } {
             b.review = .None
             b.wide = width >= 800.0 && height >= 480.0
-            if !b.wide { b.links = .Closed; b.link_start = 0; b.actions = false; b.shared = .None }
+            if !b.wide { b.links = .Closed; b.link_start = 0; b.actions = .Closed; b.shared = .None }
             scene.input_with(mut b, input, draw_inbox, ignore_list)
-        } else if focused && b.actions {
+        } else if focused && b.actions != .Closed {
             intent = action_input(mut b,sh,input,click)
         } else if focused && b.shared.is_some() {
             shared_input(mut b,sh,input,click,appearance.optional_picker)
@@ -326,6 +324,9 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
         }
         match intent {
                 .Daily(action) => daily(mut b,action),
+                .CopyNote => copy_note(mut b,sh),
+                .TagNote => tag_note(mut b,appearance.optional_picker),
+                .PasteNote => paste_note(mut b,sh),
                 .SharedTags => start_shared(mut b,appearance.optional_picker),
                 .Related => start_related(mut b,appearance.optional_picker),
                 .Switch(task) => { appearance.destination = .Some(task); return 0 },
@@ -333,10 +334,10 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
                     b.look.warning = save_layout(appearance,.Browse,mode,false).is_none()
                     if !b.look.warning { b.look.mode = mode }
                 },
-                .History | .Exchange | .Sonar => {
+                .History | .Exchange | .BringFile | .SendFile | .Sonar => {
                     let back = if intent == .Sonar { sonar(mut sh,mut b,mut appearance) }
                         else if intent == .History { versions(mut sh,b.list,b.cursor,mut appearance) }
-                        else { exchange_notes(mut sh,b.list,b.cursor,mut appearance) }
+                        else { exchange_notes(mut sh,b.list,b.cursor,mut appearance,intent) }
                     if !back { return 0 }
                     refresh(mut b)
                     appearance.next = 0

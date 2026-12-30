@@ -170,9 +170,11 @@ priv fn draw_exchange(x: Exchange, mut v: ui.View<u8>) {
 
 priv fn ignore_exchange(mut _x: Exchange, move _msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> { cmds }
 
-priv fn exchange_notes(mut sh: ui.Window, list: marrow.Inbox, index: u64, mut appearance: Appearance) -> bool
+priv fn exchange_notes(mut sh: ui.Window, list: marrow.Inbox, index: u64, mut appearance: Appearance, intent: BrowserIntent) -> bool
     needs { ui.WindowHost, std.sys.Fs, std.sys.Clock } {
     let x = Exchange { look: Look {}, account: list.account_token(), cursor: if index < list.len() { index } else { 0 } }
+    if intent == .BringFile { x.step = .File; x.notice = "Receiving account   ${x.account}" }
+    if intent == .SendFile { x.step = .Recipient; x.selected = [index] }
     appearance.next = 0
     let scene = ui.Scene.new<u8>(920.0,520.0)
     let focused = true

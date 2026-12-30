@@ -13,8 +13,9 @@ plan by its **Fibril** tag. The two-device animation illustrates
 
 [Download the tour with sound (MP4, 24 seconds, 3.6 MB)](docs/media/marrow.mp4?raw=true)
 
-Marrow is a local workspace for quick thoughts and drafts. It saves as
-you type and keeps earlier versions of your notes. In our current workflow,
+Marrow is a scratchpad and launch pad for text. Start writing before
+you decide where it belongs. Marrow saves locally as you type and keeps
+earlier versions of your notes. In our current workflow,
 anything worth keeping long term goes to Obsidian. Archiving a note in
 Marrow keeps it local. Once built, Marrow needs no account, server or
 network connection.
@@ -47,18 +48,52 @@ Ctrl+Enter shortcut saves to Inbox and closes immediately.
 
 Type `[[` and part of a title in the desktop editor, then press Tab to link
 the selected note. **Links → Linked from** shows which notes refer back.
-Select **Related** for connections or **History** to compare versions.
+Select **Related** for connections or **Actions → Version history** to compare versions.
 In the full Inbox, press **Ctrl+K** (**Cmd+K** on Mac) to search
 notes and actions together. Try a phrase from a note, `today`,
 `shared tags` or `layout`. Use **Actions** to
 [review a copy for another profile](docs/transfer.md).
 Archive and Trash keep notes available for recovery.
 
+### Bring in → Tag → Send out
+
+In the full desktop **Notes → Inbox**, try this with an invented message.
+
+1. Copy the part of an email you need. Choose **Bring in → Paste as new
+   Inbox note**. Marrow selects the new note and leaves Capture and
+   Scratchpad alone. For spoken input, open Capture and use system dictation
+   where available, then choose **Add to Inbox**.
+2. Optionally choose **Tag…** to add context with [Fibril](#if-a-test-copy-is-already-installed).
+   Cancelling keeps the saved note. **Related** finds connections and
+   **Actions → Shared tags** lets you narrow them to one tag with Tab.
+3. Select **Send out**. Copy just the note text to paste into an email
+   draft or coding agent, review a Markdown proposal for Obsidian, or
+   [prepare a file for Circulation](docs/transfer.md#in-the-desktop-app).
+   The original stays in Inbox. Check the text and recipient before you
+   send or run anything. Clipboard history may retain a copy.
+
+Marrow doesn't monitor your mailbox, record audio or submit prompts.
+For a shortcut or an adapter, use an initialized disposable profile and
+UTF-8 plain text. For example, in an empty profile:
+
+```sh
+marrow --profile "$PROFILE" receive 42 < selected-message.txt
+marrow --profile "$PROFILE" text 1 0
+```
+
+`receive` returns the saved ID. Use a unique numeric request per delivery
+in this profile. Repeating the same request and bytes returns the original
+ID. Changing the bytes under that request fails. Omit the number for a
+new note each time. Use `draft ID` to review the current revision.
+`text ID REVISION` writes the exact Inbox text without adding a newline,
+tags or history. A stale revision fails with no text. Check for exit zero
+before using the output elsewhere.
+
 ### Keep a note in Obsidian
 
 Try this on desktop with an invented note and a disposable vault.
 
-1. In **Notes**, select the Inbox note and choose **Actions → Review proposal…**.
+1. In **Notes**, select the Inbox note and choose **Send out → Review proposal…**.
 2. Enter a new Markdown file’s full path inside an existing `Proposals/`
    folder in your vault, such as `/mnt/Vault/Proposals/Antenna.md`.
 3. Choose **Preview**. Check the destination and text, then press

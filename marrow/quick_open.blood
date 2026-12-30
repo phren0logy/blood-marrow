@@ -1,7 +1,7 @@
 namespace marrow
 
 @derive(Copy)
-priv enum View { Text, Markdown, Origin }
+priv enum View { Text, Plain, Markdown, Origin }
 
 @derive(std.Json)
 priv struct Origin { account: str, id: u64, revision: u64 }
@@ -9,7 +9,7 @@ priv struct Origin { account: str, id: u64, revision: u64 }
 // The receipt identifies the imported snapshot, even after a local edit.
 priv fn origin(owner: Owner, id: u64) -> str {
     for receipt in owner.imports {
-        if receipt.local == id && receipt.account != DAILY_SOURCE {
+        if receipt.local == id && receipt.account != DAILY_SOURCE && receipt.account != INPUT_SOURCE {
             let source = Origin { account: receipt.account.clone(), id: receipt.source, revision: receipt.revision }
             return "${std.json.encode(source)}\n"
         }
@@ -27,6 +27,7 @@ priv fn quick_open(path: str, id: u64, revision: u64, view: View) -> u8
         return report(3, "stale", "Review the current draft before opening.")
     }
     let body = match view {
+        .Plain => buffer.note.text.clone(),
         .Text => "${std.json.encode(buffer.note.text)}\n",
         .Markdown => markdown_preview(buffer.note.text),
         .Origin => origin(owner, id),

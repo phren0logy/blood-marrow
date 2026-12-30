@@ -382,10 +382,17 @@ set `MARROW_RELEASE_DIR` to the trusted absolute directory containing
 `marrow` printed by `blood run workflow.main -- desktop /private`.
 
 ```sh
+MARROW_LINK="$PWD/../blood-circulation/build/circulation-link" \
 MARROW_FIBRIL="$PWD/../blood-fibril/build/fibril" \
 MARROW_PICKER="$PWD/../blood-fibril/build/fibril-picker" \
 BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop --show-output
 ```
+
+For the [offline handoff](../desktop/flow_tests.blood), build
+`blood build link_lab.main -o build/circulation-link` in the sibling
+Circulation checkout first. Use `-k "Bring in and Send out"` to run only
+that test. The wrong recipient should print `offline handoff refused`.
+The private Inbox test also exercises clipboard copy and paste under Sway.
 
 Append a filter to isolate a [picker trial](../desktop/tagging_tests.blood).
 

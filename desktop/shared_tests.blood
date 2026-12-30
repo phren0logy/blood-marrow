@@ -1,5 +1,17 @@
 namespace desktop
 
+test "Same tag folds Greek final sigma in labels and titles while preserving the chosen ID" {
+    for (field,query) in [("ΟΔΟΣ","οδος"),("οδος","ΟΔΟΣ"),("ΟΔΟΣ","ΟΔΟΣ")] {
+        let data = Shared { revision: 1, related: "7", rows: [
+            SearchRow { index: 0, id: "7", label: field.clone(), title: "Pier" },
+            SearchRow { index: 1, id: "7", label: "Radio", title: "At $field" },
+            SearchRow { index: 2, id: "8", label: query.clone(), title: query.clone() },
+        ] }
+        shared_matches(mut data,query)
+        assert data.hits == [0u64,1]
+    }
+}
+
 test "Actions exposes every Inbox operation at minimum width and rejects mixed catalogue pages" {
     provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
         assert marrow.create_profile("/lab")
@@ -7,21 +19,30 @@ test "Actions exposes every Inbox operation at minimum width and rejects mixed c
         let sh = ui.Window.headless(.Dark)
         defer sh.close()
         let scene = ui.Scene.new<u8>(800.0,480.0)
-        assert click_note(mut b,107) == .Stay && b.actions
+        assert click_note(mut b,107) == .Stay && b.actions == .All
         let _ = scene.step_host_with(b,mut sh,draw_inbox)
         let close = scene.rect_of(ui.key("actions").child("tools").child("close")) ?? { fail NotFound {} }
         assert close.bottom() <= 480.0
         let enter = ui.Input.Key { key: .Enter, mods: ui.Mods {} }
-        for (term,intent) in [("HISTORY",BrowserIntent.History),("Fibril",.SharedTags),("import",.Exchange),("or create",.Daily(.Today)),("previous",.Daily(.Previous)),("for today",.Daily(.Append)),("related",.Related),("map",.Sonar),("layout · press",.SetLayout(.Press)),("scratchpad",.Switch(.Pad)),("wing 0",.Edit)] {
+        assert action_input(mut b,sh,enter,.None) == .Related
+        for (button,term,intent) in [(158u8,"paste",BrowserIntent.PasteNote),(158,"circulation",.BringFile),
+            (159,"circulation",.SendFile),(159,"email",.CopyNote),(159,"obsidian",.Stay)] {
+            assert click_note(mut b,button) == .Stay
+            assert action_input(mut b,sh,.Commit { text: term.clone(), composed: true },.None) == .Stay
+            assert action_input(mut b,sh,enter,.None) == intent
+        }
+        assert b.prompt == .Some(.Proposal)
+        b.prompt = .None
+        for (term,intent) in [("HISTORY",BrowserIntent.History),("shared tags",.SharedTags),("add a fibril",.TagNote),("import",.BringFile),("or create",.Daily(.Today)),("previous",.Daily(.Previous)),("for today",.Daily(.Append)),("related",.Related),("map",.Sonar),("layout · press",.SetLayout(.Press)),("scratchpad",.Switch(.Pad)),("wing 0",.Edit)] {
             assert navigate(mut b,.Char('k'),ui.Mods { cmd: true }) == .Stay
             assert action_input(mut b,sh,.Commit { text: term.clone(), composed: true },.None) == .Stay
-            assert action_input(mut b,sh,enter,.None) == intent && !b.actions
+            assert action_input(mut b,sh,enter,.None) == intent && b.actions == .Closed
         }
         assert b.list.row(b.cursor) == .Some((1,"wing 0"))
         assert click_note(mut b,107) == .Stay
         b.field.preedit = "編"
-        assert action_input(mut b,sh,enter,.Some(10)) == .Stay && b.actions
-        assert action_input(mut b,sh,.Cancel,.Some(1)) == .Stay && !b.actions
+        assert action_input(mut b,sh,enter,.Some(10)) == .Stay && b.actions == .All
+        assert action_input(mut b,sh,.Cancel,.Some(1)) == .Stay && b.actions == .Closed
         let data = Shared { revision: 3 }
         let r = Response { version: 1, code: "ok", revision: 2, capabilities: [],
             objects: [Object { id: "", kind: "draft", tags: [Tag { id: "7", name: "water" }] }] }

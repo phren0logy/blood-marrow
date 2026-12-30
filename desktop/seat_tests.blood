@@ -292,7 +292,7 @@ priv fn exercise_seat(trial: Trial) -> bool
             for i in 0..5 {
                 if !inbox_trial(dir, display, ipc, binary, cli, i)? { return false }
             }
-            return true
+            return clipboard_trial(dir,display,ipc,binary)?
         }
         if trial is .Launcher { return shortcut_trial(dir, display, ipc, cli)? }
         if trial is .Switch { return switch_trial(dir, display, ipc, binary)? }

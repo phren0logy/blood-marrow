@@ -14,7 +14,21 @@ which can use Circulation, a library for exchanging records between devices.
 
 ## In the desktop app
 
-Open **Notes → Inbox → Actions → Export or import notes** (X).
+For one note, select it in **Notes → Inbox** and choose **Send out →
+Export this note for Circulation**. Enter the receiving account and a new
+absolute JSON path. Review and confirm as in step 2 below. The file stays
+on this device until you move it.
+
+For an offline handoff, follow [Circulation's file instructions](https://github.com/phren0logy/blood-circulation/blob/main/docs/paired-link.md#carry-a-marrow-or-fibril-file).
+Use its separate command line tool to stage the verified JSON. Move the
+plaintext envelope privately and agree on the digest and device labels
+through a separate trusted channel. After Circulation accepts and releases
+the file, choose **Bring in → Import a file accepted by Circulation** and
+enter the released JSON path. Marrow checks the destination account and
+shows the contents for a separate decision. It cannot verify how you
+obtained that file. Reimporting the same snapshot keeps the same local ID.
+
+For multiple notes, open **Notes → Inbox → Actions → Export or import notes** (X).
 The opening screen shows this profile's account. Give the receiving
 account to the sender privately.
 

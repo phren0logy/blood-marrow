@@ -5,6 +5,33 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Bring in and Send out · observed locally
+
+Based on `bb3722b` with Blood 0.0.26. The [CLI case](marrow/receive_tests.blood)
+kept unfinished Capture and Scratchpad text, reused a numeric delivery ID
+after a local edit and rejected changed input, blank text, an oversized
+encoded note and an archived replay. A stale revision emitted no note text.
+The [menu tests](desktop/shared_tests.blood) checked the two directions
+and Greek final sigma in titles and labels under an exact tag ID restriction.
+
+Linux private Sway, optimized Marrow, Fibril CLI SHA-256 prefix
+`da176432ea96` and picker `c277563624fb`. The [editor trial](desktop/seat_tests.blood)
+covered cancellation, stale and fresh retries, a repeated launch, an edit
+and an archive during selection. The [clipboard trial](desktop/inbox_tests.blood)
+copied and pasted within Marrow and read both notes through the CLI,
+including the final two spaces. No live email client or dictation service
+was involved.
+
+The [offline test](desktop/flow_tests.blood) used Circulation's
+`link_lab.main` from `e8868f2` with two disposable profiles. It exported
+one of two notes, refused another device label with exit 3 and no output
+file, then released the exact JSON for the intended label. Two reviews
+and imports produced one local ID. Fibril's catalogue bytes matched before
+and after cancelling both menus and after looking up the receiving profile.
+The test supplied the digest independently of the envelope on one host.
+This covers local file handoff only. Network delivery, sender identity,
+mobile integration and real mailbox or agent submission remain untested.
+
 ## Related and Same tag · sampled
 
 Based on `b00223b`, Blood 0.0.26. The [filtered Inbox case](marrow/related_tests.blood)

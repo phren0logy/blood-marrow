@@ -48,6 +48,7 @@ priv fn run(path: str, args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs }
     let view: Option<View> = match args.get_view(0) ?? "" {
         "preview-markdown" => .Some(.Markdown),
         "quick-open" => .Some(.Text),
+        "text" => .Some(.Plain),
         "origin" => .Some(.Origin),
         _ => .None,
     }
@@ -105,7 +106,7 @@ priv fn run(path: str, args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs }
         let id = std.num.parse_u64(args[1]) ?? { return report(2, "invalid_id", "Use a numeric draft ID.") }
         return proposal_edit(path, id, args[2], args[0] == "publish-edit")?
     }
-    report(2, "usage", "Use --profile /absolute/lab-dir with init, fork, backup, restore, status, apply, draft, library, archive, trash, return-to-inbox, search, quick-open, origin, preview-markdown, preview-passage, apply-passage, preview, publish, preview-edit, publish-edit or review-edit.")
+    report(2, "usage", "Use --profile /absolute/lab-dir with init, fork, backup, restore, status, apply, draft, library, archive, trash, return-to-inbox, search, receive, text, quick-open, origin, preview-markdown, preview-passage, apply-passage, preview, publish, preview-edit, publish-edit or review-edit.")
 }
 
 priv fn launch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Random } fails { std.sys.IoError, bsqlite.Error, std.os.Errno } {
@@ -133,6 +134,7 @@ priv fn launch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.
     if !std.sys.Fs.exists(path)? {
         return report(3, "missing_profile", "Check --profile or use init for a new profile.")
     }
+    if args[2] == "receive" && args.len() <= 4 { return receive_cli(path,args)? }
     run(path, args.slice(2, args.len()))?
 }
 

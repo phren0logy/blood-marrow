@@ -1,0 +1,47 @@
+namespace marrow
+
+test "receive keeps unfinished writing, retries one delivery and sends only the reviewed text" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Live } {
+        let path = "/lab/marrow-lab.db"
+        assert create_profile("/lab")
+        let capture = open_session("/lab",false) ?? { fail NotFound {} }
+        let pad = open_session("/lab",true) ?? { fail NotFound {} }
+        assert capture.sync("unsent",.Flush) == .Current && pad.sync("outline",.Flush) == .Current
+        let before = inspect(path)?
+        let body = "From: studio\r\n\r\nΔ  $(do nothing)\n"
+        for _ in 0..2 {
+            std.sys.Stdio.Capture.feed_text(body)
+            assert launch(["--profile","/lab","receive","42"])? == 0
+            assert std.sys.Stdio.Capture.stdout_text()? == "{\"Saved\":{\"id\":2}}\n"
+            std.sys.Stdio.Capture.clear_stdout()
+        }
+        let saved = inspect(path)?
+        assert saved.inbox == [2u64] && saved.stash == before.stash && active_pad(saved) == active_pad(before)
+        assert run(path,["text","2","0"])? == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == body
+        std.sys.Stdio.Capture.clear_stdout()
+        assert run(path,["origin","2","0"])? == 0 && std.sys.Stdio.Capture.stdout_text()? == "null\n"
+        std.sys.Stdio.Capture.clear_stdout()
+        for (input,code) in [("other",3u8),(" \t\n",2)] {
+            std.sys.Stdio.Capture.feed_text(input)
+            assert launch(["--profile","/lab","receive","42"])? == code
+        }
+        assert inspect(path)? == saved
+        let list = inbox("/lab") ?? { fail NotFound {} }
+        let s = list.open(0) ?? { fail NotFound {} }
+        assert s.sync("revised",.Flush) == .Current
+        assert run(path,["text","2","0"])? == 3 && std.sys.Stdio.Capture.stdout_text()? == ""
+        std.sys.Stdio.Capture.feed_text(body)
+        assert launch(["--profile","/lab","receive","42"])? == 0
+        let after = inspect(path)?
+        assert after.inbox == [2u64] && after.drafts[1].note.text == "revised"
+        let current = inbox("/lab") ?? { fail NotFound {} }
+        assert current.change(0,.Archive)
+        let archived = inspect(path)?
+        std.sys.Stdio.Capture.feed_text(body)
+        assert launch(["--profile","/lab","receive","42"])? == 3
+        std.sys.Stdio.Capture.feed_text("x".repeat(NOTE_LIMIT))
+        assert launch(["--profile","/lab","receive"])? == 2
+        assert inspect(path)? == archived
+    }
+}
