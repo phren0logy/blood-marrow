@@ -109,3 +109,69 @@ test "Fibril lookup groups by exact tag and refuses a stale jump without registe
         assert b.notice.contains("changed") && b.list.row(b.cursor) == .Some((2,"Radio"))
     }
 }
+
+priv fn carry_tag(api: Picker, dir: str, source: str, name: str, expected: str) -> bool
+    needs { std.sys.Process } fails { std.sys.IoError } {
+    let offer = query(isolated(api.api,dir,"",["--share",source.clone(),name.clone()]),"")?.trim().split("\ncode ")
+    if offer.len() != 2 { return false }
+    let file = query(isolated(api.api,dir,"",["--send",source.clone(),offer[1].clone(),name.clone()]),"")?
+    let review = query(isolated(api.api,dir,"",["--receive",api.store.clone()]),file)?.trim().split("\ncode ")
+    if review.len() != 2 || review[0] != expected { return false }
+    query(isolated(api.api,dir,"",["--accept",api.store.clone(),review[1].clone()]),file)? == "saved\n"
+}
+
+@target(os: "linux")
+@tag("desktop")
+test "Same tag closes a stale selection after a carried merge and rename" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-carry")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let root = dir.join("profile")?
+        assert marrow.create_profile(root)
+        for title in ["Local pier","Local chart"] {
+            let s = marrow.open_session(root,false) ?? { fail NotFound {} }
+            assert s.sync(title,.Submit) is .Saved { .. }
+        }
+        let b = Browser { list: marrow.inbox(root) ?? { fail NotFound {} }, wide: true }
+        let account = b.list.account_token()
+        let api = Picker { api: std.sys.Env.var("MARROW_FIBRIL") ?? { fail NotFound {} }, binary: "", store: dir.join("local")? }
+        let desk = dir.join("desk")?
+        for store in [desk.clone(),api.store.clone()] {
+            std.sys.Fs.make_dir_all(store)?
+            let _ = std.sys.Process.run(isolated(api.api,dir.path(),"",["--init",store.clone()]))?
+        }
+        // The sender's key 2 also exists locally. Only the tag travels.
+        let _ = catalogue(api.api,dir.path(),"",desk,"create 0 draft marrow $account 2\ncreate-tag 1 0 harbor\ncreate-tag 2 0 private\nquit\n")?
+        assert carry_tag(api,dir.path(),desk,"harbor","new tag harbor")?
+        let _ = catalogue(api.api,dir.path(),"",api.store,"create 1 draft marrow $account 1\nassign 2 0 harbor\nquit\n")?
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let config = Option.Some(api)
+        let tab = ui.Input.Key { key: .Tab, mods: ui.Mods {} }
+        let enter = ui.Input.Key { key: .Enter, mods: ui.Mods {} }
+        start_shared(mut b,config)
+        shared_input(mut b,sh,tab,.None,config)
+        let old = b.shared ?? { fail NotFound {} }
+        assert old.hits == [0u64] && !old.related.is_empty() && old.rows[0].index == 1
+        let retired = old.related.clone()
+        let api = config ?? { fail NotFound {} }
+        let _ = catalogue(api.api,dir.path(),"",desk,"create-tag 3 0 sea\nmerge 4 harbor sea\nrename 5 sea ocean\nquit\n")?
+        assert carry_tag(api,dir.path(),desk,"ocean","harbor becomes ocean (also harbor, sea)\nitem #0 changes from [harbor] to [ocean]")?
+        shared_input(mut b,sh,enter,.None,config)
+        assert b.shared.is_none() && b.cursor == 0 && b.notice.contains("changed")
+        press_list(mut b,.Char('r'))
+        assert !b.stale && b.shared.is_none() && b.list.row(b.cursor) == .Some((2,"Local chart"))
+        assert navigate(mut b,.Char('s'),ui.Mods {}) == .SharedTags
+        start_shared(mut b,config)
+        assert b.shared is .Some(fresh) && fresh.related.is_empty() && fresh.rows.len() == 1
+        shared_input(mut b,sh,tab,.None,config)
+        assert b.shared is .Some(now) && !now.related.is_empty() && now.related != retired && now.rows.len() == 1 &&
+            now.hits == [0u64] && now.rows[0].label == "\"ocean\"" && now.rows[0].index == 1
+        let scene = ui.Scene.new<u8>(800.0,480.0)
+        let _ = scene.step_host_with(b,mut sh,draw_inbox)
+        let hit = scene.a11y.speak(ui.key("shared").child("hit0"))
+        assert hit.contains("Local pier") && hit.contains("ocean")
+        shared_input(mut b,sh,enter,.None,config)
+        assert b.list.row(b.cursor) == .Some((1,"Local pier"))
+    }
+}

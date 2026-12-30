@@ -29,3 +29,20 @@ test "Related ranks distinct evidence once per visible note and keeps Inbox orde
         assert list.related(0,ids).is_empty() && !list.matches_text(0,"North")
     }
 }
+
+test "Related folds final sigma within the visible Inbox and excludes short ASCII terms and digits" {
+    provide { std.sys.MemFs, std.sys.Random.Live } {
+        assert create_profile("/lab")
+        for text in ["Train ΟΔΟΣ B12 AI 東京","οδος 12","AI 12","東京 12","B12","ΟΔΟΣ 東京"] {
+            let s = open_session("/lab",false) ?? { fail NotFound {} }
+            assert s.sync(text,.Submit) is .Saved { .. }
+        }
+        let list = inbox("/lab") ?? { fail NotFound {} }
+        let before = inspect("/lab/marrow-lab.db")?
+        assert list.filter("12",false,"")
+        let notes = list.related(4,[])
+        assert [n.index for n in notes] == [1u64,3]
+        assert notes[0].words == 1 && notes[1].words == 1
+        assert inspect("/lab/marrow-lab.db")? == before
+    }
+}

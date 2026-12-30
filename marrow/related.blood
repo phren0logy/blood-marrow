@@ -23,7 +23,7 @@ priv fn terms_of(text: str) -> Set<str> {
     let terms: Set<str> = Set.new()
     let word = ""
     for c in text.chars() {
-        if std.text.is_alphabetic(c) { std.text.push_char(mut word,std.text.lower_char(c)) }
+        if std.text.is_alphabetic(c) { std.text.push_char(mut word,std.text.fold_char(c)) }
         else if !word.is_empty() {
             add_term(mut terms,word)
             word = ""

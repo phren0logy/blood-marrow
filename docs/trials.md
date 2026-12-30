@@ -261,7 +261,10 @@ from the list, outside the search field.
 
 * **Q** opens **Related**. Results prioritize backlinks, outgoing links,
   shared Fibril tag IDs and local words, with Inbox order breaking ties.
-  Type to filter by note text. Enter selects the result and Left returns.
+  Word matching ignores case, including Greek final sigma in `ΟΔΟΣ` and
+  `οδος`. It counts each shared word once, skips common words such as
+  `the`, and ignores digits and words shorter than three UTF-8 bytes.
+  Type to filter the results by note text. Enter selects the result and Left returns.
   If Fibril is unavailable, links and words still work locally.
 * **N** opens the interactive Sonar map. Click a neighbor or its next
   connection to recenter. Drag to pan, scroll to zoom, press 0 to reset
@@ -282,7 +285,10 @@ from the list, outside the search field.
   Select a row and press Tab to see notes with that exact tag. Enter
   selects the note in Notes. Browsing sends profile and note IDs to
   the configured local Fibril CLI, without note text or new registrations.
-  The CLI must advertise `lookup`. Refresh and reopen after a change.
+  The CLI must advertise `lookup`. If a tag changes while **Same tag**
+  is open, Enter closes the stale results and leaves your selection in
+  place. Press **R** to refresh, then **S** to browse the current tags.
+  Select the new name and press **Tab** to narrow the list again.
 * **X** opens [reviewed export and import](transfer.md). Export creates a
   local file. Import can create independent notes.
 

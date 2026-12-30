@@ -5,6 +5,19 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Related and Same tag · sampled
+
+Based on `b00223b`, Blood 0.0.26. The [filtered Inbox case](marrow/related_tests.blood)
+missed Greek final sigma before case folding. It now finds both the Japanese
+and Greek matches in Inbox order and leaves the database unchanged.
+The [desktop test](desktop/shared_tests.blood) used a headless window and
+two disposable catalogues with the installed Fibril CLI from `d9c3ed5`,
+following the [carried merge drill](https://github.com/phren0logy/blood-fibril/blob/737063b/workflow/share.blood).
+With Same tag active, Enter rejected the stale selection. Refresh stayed
+in Notes. Reopening and choosing the replacement tag showed only the local
+note, even though a sender key matched another local ID. This covers one
+merge and rename, not a live device transfer or concurrent editing.
+
 ## Tour handoff to a vault folder · observed
 
 At `55ecce1` with Blood 0.0.26, an isolated Linux Sway session appended
