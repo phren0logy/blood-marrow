@@ -4,7 +4,10 @@ namespace mobile
 pub enum Layout { Relay, Sonar, Press }
 
 @derive(Copy, Eq)
-priv enum Action { Layout, Keep, Send, Retry, Resume, Previous, Next, Capture, Pad, Notes(marrow.Folder), Open(u64), OpenSaved }
+priv enum Action {
+    Layout, Keep, Send, Retry, Resume, Previous, Next, Capture, Pad, Notes(marrow.Folder), Open(u64), OpenSaved,
+    Tool(Tool), Apply, Flagged, Flag, RemoveTag(u64), Append(u64),
+}
 
 @derive(Copy, Eq)
 priv enum Editor { Capture, Pad, Draft(u64) }
@@ -19,6 +22,11 @@ priv struct Model {
     editor: Editor = .Capture,
     inbox: Option<marrow.Inbox> = .None,
     index: u64 = 0,
+    filters: Filters = Filters {},
+    tool: Tool = .Closed,
+    tool_start: u64 = 0,
+    entry: str = "",
+    notice: str = "",
     resume_failed: bool = false,
     line_start: Option<u64> = .None,
     session: marrow.Session,
@@ -50,7 +58,7 @@ pub fn Capture.done(c: Capture) -> bool { c.model.outcome is .Saved { .. } || c.
 // snapshot based on the current revision, with UTF-8 byte offsets.
 pub fn Capture.commit(mut c: Capture, base: u64, move text: str, selection: ui.doc.Selection) -> bool
     needs { std.sys.Fs, std.sys.Random } {
-    if c.model.inbox.is_some() || c.done() || c.model.outcome == .Failed || base != c.model.rev { return false }
+    if c.model.tool != .Closed || c.model.inbox.is_some() || c.done() || c.model.outcome == .Failed || base != c.model.rev { return false }
     for offset in [selection.anchor, selection.caret] {
         if offset > text.len() || ui.doc.boundary(text, offset, .Before) != offset { return false }
     }
@@ -98,9 +106,13 @@ priv fn draw(m: Model, mut v: ui.View<Action>) {
     let gap: f32 = if tight { 4.0 } else { 10.0 }
     let pad: f32 = if tight { 6.0 } else { 14.0 }
     v.col("capture", ui.Box { h: .Fill, gap, style: paper }.with_pad_all(pad)) { mut v =>
+        if m.tool != .Closed {
+            draw_tool(m, mut v, active, secondary)
+            return
+        }
         draw_header(m, mut v, active, secondary, compact)
         if m.inbox is .Some(list) {
-            draw_notes(list, m.index, m.resume_failed, mut v, active, secondary)
+            draw_notes(list, m.index, m.resume_failed, m.filters, mut v, active, secondary)
             return
         }
         if !compact { draw_marker(m, mut v, active, secondary) }
@@ -195,6 +207,10 @@ priv fn draw_actions(m: Model, mut v: ui.View<Action>, active: ui.StyleId, secon
                 layout_button(m.mode, mut v, secondary)
             }
             if m.editor is .Draft(_) {
+                if m.line_mode {
+                    v.button_box("tags", "Tags", .Fill, .Fixed(52.0), secondary, .Tool(.Tags))
+                    v.button_box("links", "Links", .Fill, .Fixed(52.0), secondary, .Tool(.Outgoing))
+                }
                 v.button_box("done", "Done", .Fill, .Fixed(52.0), active, .Notes(.Inbox))
             } else {
                 v.button_box("keep", "Keep for later", .Fill, .Fixed(52.0), secondary, .Keep)
@@ -216,6 +232,10 @@ pub fn Capture.route(mut c: Capture, event: ui.engine.HostEvent) needs { std.sys
     c.model.pending = .None
     c.surface.window.invalidate()
     if c.model.composing { return }
+    if c.model.tool != .Closed || action is .Tool(_) || action == .Flagged {
+        if navigable(c.model) { run_tool(mut c.model, action) }
+        return
+    }
     if action == .Layout {
         c.model.mode = match c.model.mode { .Relay => .Sonar, .Sonar => .Press, .Press => .Relay }
         return

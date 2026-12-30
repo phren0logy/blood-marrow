@@ -239,11 +239,36 @@ then confirm the destination. The top folder buttons only change views.
 Relay keeps a snapshot of the six-row index beside the editor.
 Use Ctrl+J to hide the index and focus on writing.
 
-Open **Links** (L) in any full layout. **Links to** shows the first six
-distinct destinations in the order they appear in the note. Sonar also
-draws them on its map. Type `[[draft:42]]` to refer to local Inbox ID 42.
+Type `[[` and part of a title. Use ↑ or ↓ to pick a match and Tab to
+insert a local reference such as `[[draft:42]]`. Escape keeps the literal
+text. Two identical titles can point to different IDs. A saved note uses
+the Inbox filters you opened it with. Reopen the editor for a fresh list
+if the destination changes.
 
-Choose **Linked from** or press B to find the first six notes in Inbox
+Open **Links** (L) in any full layout. **Links to** shows distinct
+destinations in order of appearance. Sonar draws them on its map.
+Use **[** and **]** to page through six connections at a time.
+
+In the full Inbox, choose **Actions** (K) or use a shortcut directly.
+
+* **T** selects today's note by local date, creating it once. Restore
+  a filed day from Archive or Trash to use it again. **J** selects the
+  previous available day. **G** previews appending Capture to an existing
+  daily note. Y confirms and keeps Capture. These actions clear filters
+  when they find the day.
+* **H** compares the selected note with an earlier version. Use ← and →
+  to choose a version, Tab to inspect escaped text and Enter then Y to
+  restore the earlier text, local tags and flag. This adds a revision
+  to the same note. Escape cancels confirmation.
+* **S** searches shared Fibril tags and titles in the filtered Inbox.
+  Select a row and press Tab to see notes with that exact tag. Enter
+  selects the note in Notes. Browsing sends profile and note IDs to
+  the configured local Fibril CLI, without note text or new registrations.
+  The CLI must advertise `lookup`. Refresh and reopen after a change.
+* **X** opens [reviewed export and import](transfer.md). Export creates a
+  local file. Import can create independent notes.
+
+Choose **Linked from** or press B to find the notes in Inbox
 order that mention this note. Press B again to switch direction. For
 example, if Route mentions Pier twice, Pier lists Route once. Both
 directions respect your current filters. Clear them to search the whole

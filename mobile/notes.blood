@@ -2,12 +2,19 @@ namespace mobile
 
 priv const PAGE: u64 = 12
 
-priv fn draw_notes(list: marrow.Inbox, index: u64, failed: bool, mut v: ui.View<Action>, active: ui.StyleId, secondary: ui.StyleId) {
+priv fn draw_notes(list: marrow.Inbox, index: u64, failed: bool, filters: Filters, mut v: ui.View<Action>, active: ui.StyleId, secondary: ui.StyleId) {
     let folder = list.folder()
     let name = match folder { .Inbox => "Inbox", .Archive => "Archive", .Trash => "Trash" }
     v.row("folders", ui.Box { gap: 6.0 }) { mut v =>
         for (key, kind) in [("Inbox", marrow.Folder.Inbox), ("Archive", .Archive), ("Trash", .Trash)] {
             v.button_box(key, key, .Fill, .Fixed(44.0), if folder == kind { active } else { secondary }, .Notes(kind))
+        }
+    }
+    if folder == .Inbox {
+        v.row("filters", ui.Box { gap: 6.0 }) { mut v =>
+            v.button_box("search", "Search", .Fill, .Fixed(44.0), if filters.query.is_empty() { secondary } else { active }, .Tool(.Search))
+            v.button_box("tag", "Tag", .Fill, .Fixed(44.0), if filters.tag.is_empty() { secondary } else { active }, .Tool(.ByTag))
+            v.button_box("flagged", "Flagged", .Fill, .Fixed(44.0), if filters.flagged { active } else { secondary }, .Flagged)
         }
     }
     if failed { v.text("error", "Note unavailable · Tap $name to refresh", ui.StyleId.none()) }
@@ -18,7 +25,7 @@ priv fn draw_notes(list: marrow.Inbox, index: u64, failed: bool, mut v: ui.View<
     let small = v.style(ui.Style { font: ui.Font { size_pt: 14.0 }, text_trim: .Cap })
     let card = v.style(ui.Style { bg: .Some(ui.Color.srgb(31, 37, 58, 1.0)), clip_children: true })
     v.scroll("$name-$first", ui.Box { h: .Fill, gap: 5.0, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
-        if folder == .Inbox && first == 0 && list.pad_title() is .Some(title) {
+        if folder == .Inbox && !filtered(filters) && first == 0 && list.pad_title() is .Some(title) {
             v.col("resume-pad", ui.Box { h: .Fixed(60.0), gap: 8.0, style: card }.with_pad_xy(10.0, 9.0)) { mut v =>
                 v.on_click(.Pad)
                 v.describe_click_label("Resume Scratchpad, $title")
@@ -27,24 +34,35 @@ priv fn draw_notes(list: marrow.Inbox, index: u64, failed: bool, mut v: ui.View<
             }
         }
         if count == 0 {
-            v.text("empty", "$name is empty", ui.StyleId.none())
+            v.text("empty", if filtered(filters) { "No matches · Tap Inbox to reset" } else { "$name is empty" }, ui.StyleId.none())
         } else if folder != .Inbox {
             v.text("readonly", "Read-only previews", ui.StyleId.none())
         }
         for i in first..end {
             let (id, title) = list.row(i) ?? { continue }
-            let summary = list.summary(i)
+            let (flag, tags) = list.labels(i)
+            let body = list.summary(i)
+            let summary = if tags.is_empty() { body.clone() } else {
+                let more = if tags.len() > 1 { " +${tags.len()-1}" } else { "" }
+                "#${marrow.note_title(tags[0])}$more  $body"
+            }
+            let heading = if flag { "★ $title" } else { title.clone() }
             v.col("note-$id", ui.Box { h: .Fixed(60.0), justify: .Center, gap: 8.0, style: card }.with_pad_xy(10.0, 0.0)) { mut v =>
                 if folder == .Inbox {
                     v.on_click(.Open(id))
-                    v.describe_click_label("Open note, $title, $summary")
+                    v.describe_click_label("Open note, $heading, $summary")
                 }
-                v.text("title", title, strong)
+                v.text("title", heading, strong)
                 if !summary.is_empty() { v.text("summary", summary, small) }
             }
         }
     }
+    draw_pages(first, count, mut v, secondary, small)
+}
+
+priv fn draw_pages(first: u64, count: u64, mut v: ui.View<Action>, secondary: ui.StyleId, small: ui.StyleId) {
     if count > PAGE {
+        let end = std.num.min(count, first+PAGE)
         v.row("pages", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
             if first > 0 { v.button_box("prev", "Previous", .Fill, .Fixed(44.0), secondary, .Previous) }
             v.text("position", "${first+1}–$end of $count", small)

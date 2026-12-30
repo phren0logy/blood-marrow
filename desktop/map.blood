@@ -40,6 +40,10 @@ priv fn masthead(l: Look, mut v: ui.View<u8>, title: str, hint: str) {
     divider(l, mut v, "rule")
 }
 
+priv fn link_bounds(offset: u64, total: u64) -> (u64,u64) {
+    page_bounds(if offset < total { offset } else { 0 }, total)
+}
+
 priv fn desk(b: Browser, mut v: ui.View<u8>) {
     let l = b.look
     let folder = b.list.folder()
@@ -49,23 +53,23 @@ priv fn desk(b: Browser, mut v: ui.View<u8>) {
         notes_header(b, mut v)
         // Frame, header, actions and footer including the two dividers.
         let h = v.height()-2.0-106.0-44.0-36.0
-        let links = b.list.neighbors(b.cursor)
+        let links = b.list.connections(b.cursor,false)
         let open = b.links != .Closed
         let sources = if b.links == .Incoming && b.review.is_none() && b.pending.is_none() {
-            b.list.backlinks(b.cursor)
+            b.list.connections(b.cursor,true)
         } else { [] }
+        let total = if b.links == .Incoming { sources.len() } else if open || l.mode == .Sonar { links.len() } else { 0 }
+        let (start,end) = link_bounds(b.link_start,total)
+        let visible = [if b.links == .Incoming { sources[i] } else { links[i] } for i in start..end]
         if b.review.is_some() || b.pending.is_some() || open {
             v.row("panels", ui.Box { h: .Fill }) { mut v =>
                 article(b, mut v, links)
                 if b.review is .Some(review) { append_panel(review, l, mut v) }
-                else if b.pending.is_none() {
-                    if b.links == .Incoming { links_panel(b, sources, mut v) }
-                    else { links_panel(b, links, mut v) }
-                }
+                else if b.pending.is_none() { links_panel(b, visible, mut v) }
             }
         } else if l.mode == .Sonar {
             let w = v.width()-2.0
-            chart(b, mut v, w, h, links)
+            chart(b, mut v, w, h, visible, links)
         } else {
             v.row("panels", ui.Box { h: .Fill }) { mut v =>
                 if l.mode == .Relay { index_panel(b, mut v, name, h) }
@@ -92,8 +96,14 @@ priv fn desk(b: Browser, mut v: ui.View<u8>) {
             let help = if b.review.is_some() || b.pending.is_some() { "Y  Confirm    Esc  Cancel" }
             else if folder != .Inbox { "↑ ↓  Select    U  Restore    Tab  Folder    Esc  Close" }
             else {
-                let shown = if b.links == .Incoming { sources.len() } else if open || l.mode == .Sonar { links.len() } else { 0 }
-                inbox_help(shown, !b.trail.is_empty(), open)
+                if total > 6 {
+                    let nav = mono(l.ink,12.0)
+                    nav.bg = .Some(l.selection)
+                    if start > 0 { v.button_box("earlier","[ Prev",.Fixed(68.0),.Fixed(28.0),v.style(nav),91) }
+                    v.text("range","Links ${start+1}–$end / $total",v.style(mono(l.accent,12.0)))
+                    if end < total { v.button_box("later","Next ]",.Fixed(68.0),.Fixed(28.0),v.style(nav),93) }
+                    "1–${end-start}  Follow   ←  Back"
+                } else { inbox_help(end-start, !b.trail.is_empty(), open) }
             }
             v.text("help", help, v.style(mono(l.ink)))
         }
@@ -227,7 +237,7 @@ priv fn note_details(b: Browser, mut v: ui.View<u8>) {
     }
 }
 
-priv fn chart(b: Browser, mut v: ui.View<u8>, w: f32, h: f32, links: Vec<u64>) {
+priv fn chart(b: Browser, mut v: ui.View<u8>, w: f32, h: f32, links: Vec<u64>, outgoing: Vec<u64>) {
     let l = b.look
     let rule = ui.canvas.StrokeStyle { ink: ui.Color.mix_srgb(l.bg,l.ink,0.16), width: 1.0 }
     let wave = ui.canvas.StrokeStyle { ink: ui.Color.mix_srgb(l.bg,l.accent,0.37), width: 1.0 }
@@ -261,7 +271,7 @@ priv fn chart(b: Browser, mut v: ui.View<u8>, w: f32, h: f32, links: Vec<u64>) {
             for side in 0..2 {
                 if side == 1 {
                     v.col("center", ui.Box { h: .Fill }.with_pad_xy(48.0,35.0)) { mut v =>
-                        article(b, mut v, links)
+                        article(b, mut v, outgoing)
                     }
                 }
                 v.col("side$side", ui.Box { w: .Fixed(w*0.18), h: .Fill, justify: .SpaceBetween }) { mut v =>

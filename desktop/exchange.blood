@@ -1,0 +1,204 @@
+namespace desktop
+
+@derive(Copy, Eq)
+priv enum ExchangeStep { Choose, Select, Recipient, File, Inspect, Done }
+
+priv struct Exchange {
+    look: Look,
+    account: str,
+    step: ExchangeStep = .Choose,
+    cursor: u64,
+    selected: Vec<u64> = [],
+    recipient: str = "",
+    field: Page = page("", .Capture),
+    notice: str = "",
+    body: str = "",
+    review: Option<marrow.SnapshotReview> = .None,
+    offset: u64 = 0,
+    armed: bool = false,
+}
+
+priv fn selection_page(mut x: Exchange, list: marrow.Inbox) {
+    let (start,end) = page_bounds(x.cursor,list.len())
+    x.body = ""
+    for i in start..end {
+        let .Some((id,title)) = list.row(i) else { continue }
+        let cursor = if i == x.cursor { "›" } else { " " }
+        let mark = if x.selected.contains(i) { "[x]" } else { "[ ]" }
+        x.body.push("$cursor $mark #$id   $title\n")
+    }
+    x.notice = "${x.selected.len()} of 64 selected   ·   Rows ${start+1}–$end of ${list.len()}"
+}
+
+priv fn select_snapshot(mut x: Exchange, list: marrow.Inbox, key: ui.KeyIn) {
+    match key {
+        .Up if x.cursor > 0 => { x.cursor -= 1 },
+        .Down if x.cursor+1 < list.len() => { x.cursor += 1 },
+        .Space => {
+            if x.selected.contains(x.cursor) { x.selected = [i for i in x.selected if i != x.cursor] }
+            else if x.selected.len() < 64 { x.selected.push(x.cursor) }
+        },
+        .Enter if !x.selected.is_empty() => {
+            x.step = .Recipient
+            x.notice = ""
+            return
+        },
+        _ => (),
+    }
+    selection_page(mut x,list)
+}
+
+priv fn review_snapshots(mut x: Exchange, list: marrow.Inbox) needs { std.sys.Fs } {
+    let value = x.field.doc.to_str()
+    if x.step == .Recipient {
+        if value.len() != 32 || !std.enc.is_lower_hex(value) || value == x.account {
+            x.notice = "Enter another account’s 32 lowercase hex digits."
+            return
+        }
+        x.recipient = value
+        x.field = page("",.Capture)
+        x.step = .File
+        x.notice = ""
+        return
+    }
+    let incoming = x.selected.is_empty()
+    let choice = if incoming { list.review_import(value) } else { list.review_export(x.selected,x.recipient,value) }
+    let .Some(review) = choice else {
+        x.notice = if incoming { "Check the path, packet and recipient. Nothing imported." }
+            else { "Check the path, size and saved selection. Refresh Notes if changed." }
+        return
+    }
+    x.body = review.preview()
+    x.notice = if review.blocked() { "Conflict. Keep both versions and review in Notes." }
+        else if incoming { "Verify the sender independently. No local note will be replaced." }
+        else { "Local file only. Allow folder listing and creation. No replacement." }
+    x.review = .Some(move review)
+    x.step = .Inspect
+}
+
+priv const REVIEW_PAGE: u64 = 480
+
+priv fn snapshot_result(result: marrow.SnapshotResult) -> str {
+    match result {
+        .FileVerified => "Exact local file verified. Delivery is separate.",
+        .InboxCopies(ids) => "Verified Inbox IDs in file order\n${std.json.encode(ids)}",
+        .Refused => "Refused. Check for changes or a competing file and review again.",
+        .Unknown => "Outcome uncertain. Inspect the profile and file before retrying.",
+    }
+}
+
+priv fn inspect_snapshot(mut x: Exchange, key: ui.KeyIn, mods: ui.Mods) needs { std.sys.Fs } {
+    let .Some(review) = x.review else { return }
+    let armed = x.armed
+    x.armed = false
+    if key == .Right && x.offset + REVIEW_PAGE < x.body.len() { x.offset += REVIEW_PAGE }
+    if key == .Left && x.offset >= REVIEW_PAGE { x.offset -= REVIEW_PAGE }
+    if review.blocked() || x.offset + REVIEW_PAGE < x.body.len() { return }
+    if armed && key == .Char('y') && !mods.cmd && !mods.ctrl && !mods.opt && !mods.shift {
+        x.body = snapshot_result(review.apply())
+        x.step = .Done
+        x.notice = ""
+        x.review = .None
+    } else if key == .Enter && mods.cmd && !mods.shift && !mods.opt { x.armed = true }
+}
+
+priv fn exchange_input(mut x: Exchange, list: marrow.Inbox, sh: ui.Window, input: ui.Input)
+    needs { ui.WindowHost, std.sys.Fs } {
+    if x.step == .File || x.step == .Recipient {
+        if input is .Key { key: .Enter, .. } {
+            if x.field.preedit.is_empty() { review_snapshots(mut x,list) }
+        } else { let _ = handle(mut x.field,sh,input) }
+        return
+    }
+    let .Key { key, mods } = input else { return }
+    if x.step == .Inspect { inspect_snapshot(mut x,key,mods); return }
+    if mods.ctrl || mods.cmd || mods.opt || mods.shift { return }
+    if x.step == .Select { select_snapshot(mut x,list,key); return }
+    if x.step != .Choose { return }
+    if key == .Char('i') { x.step = .File; x.notice = "" }
+    if key == .Char('e') {
+        if list.folder() != .Inbox || list.len() == 0 { x.notice = "Choose a nonempty Inbox list first."; return }
+        x.step = .Select
+        selection_page(mut x,list)
+    }
+}
+
+priv fn exchange_help(x: Exchange) -> str {
+    match x.step {
+        .Choose => "E   Export selected notes     I   Import a file",
+        .Select => "↑ ↓   Browse     Space   Select / remove     Enter   Next",
+        .Recipient => "Recipient account   ·   Enter to choose the file",
+        .File => "Absolute .json path   ·   Enter to review",
+        .Inspect => {
+            let action = if x.selected.is_empty() { "import" } else { "export" }
+            if x.armed { return "Y   Confirm $action     Other key   Disarm" }
+            let pages = "Scroll   ·   ← →   Page ${x.offset/REVIEW_PAGE+1} of ${(x.body.len()+REVIEW_PAGE-1)/REVIEW_PAGE}"
+            if x.review is .Some(r) && !r.blocked() && x.offset + REVIEW_PAGE >= x.body.len() {
+                return "$pages    ${modifier()}+Enter   Prepare $action"
+            }
+            pages
+        },
+        .Done => "Transfer result",
+    }
+}
+
+priv fn draw_exchange(x: Exchange, mut v: ui.View<u8>) {
+    let l = x.look
+    let accent = v.style(mono(l.accent,13.0))
+    let ink = v.style(mono(l.ink,14.0))
+    let paper = v.style(ui.Style { bg: .Some(l.bg) })
+    v.col("exchange",ui.Box { h: .Fill, style: paper, gap: 10.0 }.with_pad_all(16.0)) { mut v =>
+        v.text("title","INBOX SNAPSHOTS    /    Esc   Return to Notes",accent)
+        v.text("keys",exchange_help(x),ink)
+        let panel = v.style(ui.Style { bg: .Some(l.selection), clip_children: true })
+        v.scroll("panel${x.offset}",ui.Box { h: .Fill, style: panel }.with_pad_all(12.0)) { mut v =>
+            if x.step == .Choose {
+                v.text("account","This profile’s account\n${x.account}\n\nShare privately with the sender.\nFiles do not authenticate the sender.",ink)
+            } else if x.step == .Recipient || x.step == .File {
+                let value = x.field.doc.text()
+                let at = x.field.selection.caret
+                v.text("input","${value[0..at]}${x.field.preedit}│${value[at..]}",ink)
+            } else if x.step == .Inspect {
+                let start = x.body.floor_char_boundary(x.offset)
+                let end = x.body.floor_char_boundary(std.num.min(x.body.len(),x.offset+REVIEW_PAGE))
+                v.text("bytes",x.body[start..end],ink)
+            } else { v.text("body",x.body,ink) }
+        }
+        v.text("notice",x.notice,accent)
+    }
+}
+
+priv fn ignore_exchange(mut _x: Exchange, move _msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> { cmds }
+
+priv fn exchange_notes(mut sh: ui.Window, list: marrow.Inbox, index: u64, mut appearance: Appearance) -> bool
+    needs { ui.WindowHost, std.sys.Fs, std.sys.Clock } {
+    let x = Exchange { look: Look {}, account: list.account_token(), cursor: if index < list.len() { index } else { 0 } }
+    appearance.next = 0
+    let scene = ui.Scene.new<u8>(920.0,520.0)
+    let focused = true
+    let events: [ui.engine.HostEvent;1] = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }]
+    loop {
+        if update_look(mut appearance,mut x.look,.Browse,std.sys.Clock.now()) { x.armed = false; scene.invalidate() }
+        let kind = scene.step_host_with(x,mut sh,draw_exchange)
+        let active = scene.wants_frame()
+        if !(kind is .Idle) || sh.has_pending_submit() { let _ = sh.present(mut scene,kind,active) }
+        if sh.poll_window(16,mut events,mut scene,ui.OutlineText {}) == 0 { continue }
+        let event = events[0]
+        if event.kind == ui.engine.EV_QUIT { return false }
+        if event.kind == ui.engine.EV_BLUR || event.kind == ui.engine.EV_FOCUS {
+            focused = event.kind == ui.engine.EV_FOCUS
+            x.armed = false
+            scene.invalidate()
+            continue
+        }
+        let .Some(input) = sh.event_input(event,0.0,0.0) else { continue }
+        if input is .Resize { .. } || input is .Wheel { .. } || input is .Pan { .. } {
+            x.armed = false
+            scene.input_with(mut x,input,draw_exchange,ignore_exchange)
+        } else if focused {
+            if input is .Key { key: .Escape, .. } { return true }
+            exchange_input(mut x,list,sh,input)
+            scene.invalidate()
+        }
+    }
+}

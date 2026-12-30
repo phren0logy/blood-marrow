@@ -19,10 +19,11 @@ priv fn notes_header(b: Browser, mut v: ui.View<u8>) {
     let folder = b.list.folder()
     let tag = if b.tag.is_empty() { "Tag…" } else { "#${b.tag}" }
     let search = if b.query.is_empty() { "Search Inbox…" } else { "Find · ${b.query}" }
-    let controls: [(u8,str,bool);6] = [(150,"Inbox",folder == .Inbox),(151,"Archive",folder == .Archive),
-        (152,"Trash",folder == .Trash),(153,"Flagged",b.flagged),(154,tag,!b.tag.is_empty()),(155,search,!b.query.is_empty())]
+    let controls: [(u8,str,bool);7] = [(150,"Inbox",folder == .Inbox),(151,"Archive",folder == .Archive),
+        (152,"Trash",folder == .Trash),(153,"Flagged",b.flagged),(154,tag,!b.tag.is_empty()),(155,search,!b.query.is_empty()),(107,"Actions…",false)]
     v.row("folders", ui.Box { h: .Fixed(35.0), gap: 4.0, align: .Center }) { mut v =>
         for (id,label,active) in controls {
+            if id == 107 && (folder != .Inbox || b.stale) { continue }
             let style = mono(if active { l.accent } else { l.ink },12.0)
             style.bg = .Some(if active { l.selection } else { l.bg })
             style.hover_bg = .Some(l.selection)
@@ -41,6 +42,7 @@ priv fn select_folder(mut b: Browser, folder: marrow.Folder, query: str = "", fl
     b.cursor = 0
     b.trail.clear()
     b.links = .Closed
+    b.link_start = 0
     b.notice = ""
     b.query = query.clone()
     b.flagged = flagged
@@ -126,6 +128,7 @@ priv fn prompt_input(mut b: Browser, sh: ui.Window, kind: Prompt, input: ui.Inpu
 }
 
 priv fn click_note(mut b: Browser, msg: u8) -> BrowserIntent needs { std.sys.Fs } {
+    if b.actions { return navigate(mut b,.Char(msg.to_u32()),ui.Mods {}) }
     if b.review.is_some() || b.pending.is_some() {
         if msg == 121 || msg == 110 { return navigate(mut b,.Char(msg.to_u32()),ui.Mods {}) }
         return .Stay
@@ -146,7 +149,7 @@ priv fn click_note(mut b: Browser, msg: u8) -> BrowserIntent needs { std.sys.Fs 
         _ if msg >= 100 && msg <= 105 => {
             let (start,end) = page_bounds(b.cursor,b.list.len())
             let index = start + (msg.to_u64()-100)
-            if index < end { b.cursor = index; b.notice = "" }
+            if index < end { b.cursor = index; b.link_start = 0; b.notice = "" }
         },
         _ => {
             let key: ui.KeyIn = match msg { 8 => .Left, 13 => .Enter, 127 => .Char('d'), 156 => .Up, 157 => .Down, _ => .Char(msg.to_u32()) }

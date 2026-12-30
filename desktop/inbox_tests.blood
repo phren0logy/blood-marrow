@@ -12,7 +12,8 @@ priv fn backlink_trial(dir: str, display: str, ipc: str, binary: str) -> bool
     fails { std.sys.IoError, std.sys.Nonzero } {
     let profile = "$dir/backlinks"
     let _ = std.sys.Process.run(isolated(binary, dir, display, ["--profile", profile.clone(), "init"]))?
-    for text in ["Pier", "Route [[draft:1]]", "Beacon"] {
+    for text in ["Pier", "Route [[draft:1]]", "Beacon", "A [[draft:1]]", "B [[draft:1]]",
+        "C [[draft:1]]", "D [[draft:1]]", "E [[draft:1]]", "F [[draft:1]]"] {
         let s = marrow.open_session(profile,false) ?? { return false }
         if !(s.sync(text,.Submit) is .Saved { .. }) { return false }
     }
@@ -20,12 +21,12 @@ priv fn backlink_trial(dir: str, display: str, ipc: str, binary: str) -> bool
     defer std.sys.IoChild.abort(move app)
     if !mapped(dir,display,ipc,"io.github.phren0logy.marrowlab")? { return false }
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype",dir,display,[
-        "-k","End","-k","b","-k","1","-k","Return","!","-M","ctrl","-k","Return","-m","ctrl",
+        "-k","End","-k","b","-k","bracketright","-k","1","-k","Return"," [[bea","-k","Tab","-M","ctrl","-k","Return","-m","ctrl",
     ]))?
     if app.wait_within(5000000000)? != .Some(.Code(0)) { return false }
     let list = marrow.inbox(profile) ?? { return false }
-    list.len() == 3 && list.row(0) == .Some((3,"Beacon")) &&
-        list.row(1) == .Some((2,"Route [[draft:1]]!")) && list.row(2) == .Some((1,"Pier"))
+    list.len() == 9 && list.row(6) == .Some((3,"Beacon")) &&
+        list.row(7) == .Some((2,"Route [[draft:1]] [[draft:3]]")) && list.row(8) == .Some((1,"Pier"))
 }
 
 @target(os: "linux")

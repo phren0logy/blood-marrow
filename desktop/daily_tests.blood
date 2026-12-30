@@ -1,0 +1,42 @@
+namespace desktop
+
+test "Daily selects today outside filters and uses the existing cancel, stale and confirm paths" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test, std.sys.Clock.Fixed } {
+        for arg in ["--profile","/lab","init"] { std.sys.Env.Test.push_arg(arg) }
+        assert marrow.run_cli() == 0
+        let list = sample_list(0) ?? { fail NotFound {} }
+        let b = Browser { list, wide: true }
+        daily(mut b,.Append)
+        assert b.list.len() == 0 && b.review.is_none()
+        let _ = b.list.daily(std.time.date(1969,12,30)?,.Today,0)?
+        select_folder(mut b,.Inbox,"pine")
+        assert b.list.len() == 0
+        press_list(mut b,.Char('k'))
+        assert b.actions && click_note(mut b,116) == .Daily(.Today) && !b.actions
+        daily(mut b,.Today)
+        assert !filtered(b) && b.list.row(b.cursor) == .Some((2,"1970-01-01"))
+        daily(mut b,.Append)
+        assert b.review.is_none()
+        assert navigate(mut b,.Char('j'),ui.Mods {}) == .Daily(.Previous)
+        daily(mut b,.Previous)
+        assert b.list.row(b.cursor) == .Some((1,"1969-12-30"))
+        let stash = marrow.open_session("/lab",false) ?? { fail NotFound {} }
+        assert stash.sync("birch",.Flush) == .Current
+        assert navigate(mut b,.Char('g'),ui.Mods {}) == .Daily(.Append)
+        daily(mut b,.Append)
+        assert b.cursor == 0 && b.review is .Some(first) && first.insertion() == "\n\nbirch"
+        press_list(mut b,.Escape)
+        assert b.list.open(0) is .Some(before) && before.text() == "1970-01-01"
+        daily(mut b,.Append)
+        assert stash.sync("fern  \r\n",.Flush) == .Current
+        press_list(mut b,.Char('y'))
+        assert b.stale && b.list.open(0) is .Some(unchanged) && unchanged.text() == "1970-01-01"
+        press_list(mut b,.Char('r'))
+        daily(mut b,.Append)
+        press_list(mut b,.Char('y'))
+        press_list(mut b,.Char('y'))
+        assert !b.stale && b.list.len() == 2
+        assert b.list.open(0) is .Some(after) && after.text() == "1970-01-01\n\nfern  \r\n"
+        assert marrow.open_session("/lab",false) is .Some(kept) && kept.text() == "fern  \r\n"
+    }
+}

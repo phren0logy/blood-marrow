@@ -27,6 +27,30 @@ text stays on screen. An unresolved save offers **Retry save** and blocks
 navigation. These flows have [headless touch tests](../mobile/navigation_tests.blood).
 Device layout and keyboard behavior need separate verification.
 
+### Search, tags and links
+
+In **Notes → Inbox**, combine **Search** (literal, case-sensitive body
+text), **Tag** (one exact local tag) and **Flagged**. Tap **Apply filter**
+or press Return. A blank field clears that filter. **Back** cancels.
+**Done** keeps the filters when you return from a note. Tap **Inbox** to
+reset them and show the Scratchpad again.
+
+* Open an Inbox note and tap **Tags**. **Add tag**, **Remove** and
+  **Flag** or **Unflag** save in place. These labels belong to the local
+  note. The iPhone trial has no shared Fibril tag picker.
+* Tap **Links** to see **Links to** and **Backlinks**. Tap a result to
+  open that note. The lists respect the active Inbox filters. If an edit
+  removes the current note from those results, reset filters and reopen it.
+* **Add link** searches titles without regard to case. Check the number
+  beside a repeated title. Tapping a result appends its `[[draft:ID]]`
+  reference to the end of the current line and saves the same note.
+  Marrow skips duplicate links. A changed or filed target requires reopening
+  Links. A link grants no access and sends nothing.
+
+The [touch tests](../mobile/tools_tests.blood) use an in-memory profile.
+Target validation happens before saving the source. A later change can
+leave an unresolved reference. The two notes are never locked together.
+
 ## Host interface
 
 The [Blood surface](../mobile/lib.blood) retains one session at a time.

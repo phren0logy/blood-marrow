@@ -1,0 +1,29 @@
+namespace marrow
+
+// Local labels are part of the saved note and share its revision and retry.
+pub enum LabelEdit { Flag, Add(str), Remove(u64) }
+
+pub fn Session.labels(s: Session) -> (bool, Vec<str>) {
+    (s.state.visible.flagged, s.state.visible.tags.clone())
+}
+
+pub fn Session.edit_label(mut s: Session, edit: LabelEdit) -> Option<Outcome>
+    needs { std.sys.Fs, std.sys.Random } {
+    if !settled(s) || s.state.closed || !(s.state.acknowledged.version is .Inbox { .. }) { return .None }
+    let note = s.state.visible.clone()
+    match edit {
+        .Flag => { note.flagged = !note.flagged },
+        .Add(tag) => {
+            if tag.trim().is_empty() || tag.contains("\n") || tag.contains("\r") || note.tags.contains(tag) { return .None }
+            note.tags.push(tag.clone())
+        },
+        .Remove(index) => {
+            if index >= note.tags.len() { return .None }
+            note.tags = [note.tags[i].clone() for i in 0..note.tags.len() if i != index]
+        },
+    }
+    if std.json.encode(note).len() > NOTE_LIMIT { return .None }
+    let text = note.text.clone()
+    s.state.visible = move note
+    .Some(s.sync(text, .Flush))
+}

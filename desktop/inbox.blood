@@ -4,6 +4,8 @@ namespace desktop
 priv enum LinkPanel { Closed, Outgoing, Incoming }
 
 priv struct Browser {
+    actions: bool = false,
+    shared: Option<Shared> = .None,
     prompt: Option<Prompt> = .None,
     field: Page = page("", .Capture),
     query: str = "",
@@ -11,6 +13,7 @@ priv struct Browser {
     tag: str = "",
     clicked: Option<u8> = .None,
     links: LinkPanel = .Closed,
+    link_start: u64 = 0,
     destination: Option<Task> = .None,
     look: Look = Look {},
     list: marrow.Inbox,
@@ -53,7 +56,7 @@ priv fn destination(action: marrow.InboxAction) -> str {
 }
 
 @derive(Copy, Eq)
-priv enum BrowserIntent { Stay, Close, Edit, Preview }
+priv enum BrowserIntent { Stay, Close, Edit, Preview, History, Exchange, SharedTags, Daily(marrow.DailyAction) }
 
 priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent needs { std.sys.Fs } {
     let plain = !mods.cmd && !mods.ctrl && !mods.opt && !mods.shift
@@ -74,6 +77,12 @@ priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent 
         return .Stay
     }
     let folder = b.list.folder()
+    if b.actions {
+        if !plain { return .Stay }
+        if key == .Escape || key == .Char('k') { b.actions = false; return .Stay }
+        if !(key is .Char(c) && "tjgxhs".contains(std.text.from_scalar(c))) { return .Stay }
+        b.actions = false
+    }
     if !plain {
         if mods.cmd && !mods.shift && !mods.opt && key == .Char('f') && !b.stale { begin_prompt(mut b,.Search) }
         if mods.shift && !mods.ctrl && !mods.cmd && !mods.opt && !b.stale && folder == .Inbox && (key == .Up || key == .Down) {
@@ -83,16 +92,26 @@ priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent 
         }
         return .Stay
     }
+    let before = b.cursor
+    let panel = b.links
+    defer { if before != b.cursor || panel != b.links { b.link_start = 0 } }
     match key {
         .Escape if b.links != .Closed => { b.links = .Closed },
         .Escape => { return .Close },
         .Char('r') => refresh(mut b),
         _ if b.stale => (),
+        .Char('k') if b.wide && folder == .Inbox => { b.actions = true },
+        .Char('t') if folder == .Inbox => { return .Daily(.Today) },
+        .Char('j') if folder == .Inbox => { return .Daily(.Previous) },
+        .Char('g') if b.wide && folder == .Inbox => { return .Daily(.Append) },
+        .Char('x') if b.wide && folder == .Inbox => { return .Exchange },
         .Tab => {
             let next: marrow.Folder = match folder { .Inbox => .Archive, .Archive => .Trash, .Trash => .Inbox }
             select_folder(mut b,next)
         },
         _ if b.list.len() == 0 => (),
+        .Char('h') if b.wide && folder == .Inbox => { return .History },
+        .Char('s') if b.wide && folder == .Inbox => { return .SharedTags },
         .Char('m') if b.wide && folder == .Inbox => begin_prompt(mut b,.Proposal),
         .Char('l') if b.wide && folder == .Inbox => { b.links = if b.links == .Closed { .Outgoing } else { .Closed } },
         .Char('b') if b.wide && folder == .Inbox => { b.links = if b.links == .Incoming { .Outgoing } else { .Incoming } },
@@ -100,9 +119,12 @@ priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent 
             b.review = b.list.propose(b.cursor)
             if b.review.is_none() { b.notice = "Check capture and refresh" }
         },
-        .Char(c) if b.wide && (b.links != .Closed || b.look.mode == .Sonar) && c >= '1' && c <= '6' => {
-            let links = if b.links == .Incoming { b.list.backlinks(b.cursor) } else { b.list.neighbors(b.cursor) }
-            let slot = c.to_u64() - 49
+        .Char(c) if b.wide && (b.links != .Closed || b.look.mode == .Sonar) && ((c >= '1' && c <= '6') || c == '[' || c == ']') => {
+            let links = b.list.connections(b.cursor,b.links == .Incoming)
+            let (start,end) = link_bounds(b.link_start,links.len())
+            if c == '[' { b.link_start = start.saturating_sub(6); return .Stay }
+            if c == ']' { if end < links.len() { b.link_start = end }; return .Stay }
+            let slot = start + (c.to_u64() - 49)
             if slot < links.len() && b.list.row(b.cursor) is .Some((id, _)) {
                 b.trail.push(id)
                 b.cursor = links[slot]
@@ -137,6 +159,8 @@ priv fn page_bounds(cursor: u64, count: u64) -> (u64,u64) {
 }
 
 priv fn draw_inbox(b: Browser, mut v: ui.View<u8>) {
+    if b.actions { draw_actions(b,mut v); return }
+    if b.shared is .Some(data) { draw_shared(b,data,mut v); return }
     if b.prompt is .Some(kind) { draw_prompt(b,kind,mut v); return }
     if v.width() >= 800.0 && v.height() >= 480.0 {
         if !b.stale && b.list.len() > 0 { desk(b, mut v) }
@@ -239,7 +263,7 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
             return 0
         }
         if update_look(mut appearance, mut b.look, .Browse, std.sys.Clock.now()) { b.review = .None; scene.invalidate() }
-        if focused && !b.stale && b.pending.is_none() && b.review.is_none() && b.prompt.is_none() && std.sys.Clock.now() >= next_refresh {
+        if focused && !b.stale && !b.actions && b.shared.is_none() && b.pending.is_none() && b.review.is_none() && b.prompt.is_none() && std.sys.Clock.now() >= next_refresh {
             refresh(mut b, true)
             next_refresh = std.sys.Clock.now() + 1000000000
             scene.invalidate()
@@ -250,7 +274,7 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
         if sh.poll_window(16, mut events, mut scene, ui.OutlineText {}) == 0 { continue }
         let event = events[0]
         if event.kind == ui.engine.EV_QUIT { return 0 }
-        if event.kind == ui.engine.EV_BLUR { focused = false; b.pending = .None; b.review = .None; b.prompt = .None; b.notice = ""; scene.invalidate() }
+        if event.kind == ui.engine.EV_BLUR { focused = false; b.actions = false; b.shared = .None; b.pending = .None; b.review = .None; b.prompt = .None; b.notice = ""; scene.invalidate() }
         if event.kind == ui.engine.EV_FOCUS {
             focused = true
             next_refresh = 0
@@ -268,8 +292,10 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
         } else if input is .Resize { width, height } {
             b.review = .None
             b.wide = width >= 800.0 && height >= 480.0
-            if !b.wide { b.links = .Closed }
+            if !b.wide { b.links = .Closed; b.link_start = 0; b.actions = false; b.shared = .None }
             scene.input_with(mut b, input, draw_inbox, ignore_list)
+        } else if focused && b.shared.is_some() {
+            shared_input(mut b,sh,input,click,appearance.optional_picker)
         } else if focused && b.prompt is .Some(prompt) {
             intent = prompt_input(mut b,sh,prompt,input,click)
         } else if focused && click is .Some(msg) {
@@ -282,6 +308,16 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
             intent = navigate(mut b, key, mods)
         }
         match intent {
+                .Daily(action) => daily(mut b,action),
+                .SharedTags => start_shared(mut b,appearance.optional_picker),
+                .History | .Exchange => {
+                    let back = if intent == .History { versions(mut sh,b.list,b.cursor,mut appearance) }
+                        else { exchange_notes(mut sh,b.list,b.cursor,mut appearance) }
+                    if !back { return 0 }
+                    refresh(mut b)
+                    appearance.next = 0
+                    scene.input_with(mut b,.Cancel,draw_inbox,ignore_list)
+                },
                 .Preview => {
                     let path = b.field.doc.to_str()
                     if path.contains("/Proposals/") && b.list.row(b.cursor) is .Some((id,_))
@@ -299,7 +335,7 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
                         for i in start..end {
                             if b.list.row(i) is .Some(row) { context.push(row.clone()) }
                         }
-                        return window(mut sh, mut session, .Saved(id), .None, false, mut appearance, move context)?
+                        return window(mut sh, mut session, .Saved(id), .None, false, mut appearance, move context, .Some(move b.list))?
                     }
                     b.stale = true
                 },

@@ -1,0 +1,146 @@
+namespace mobile
+
+@derive(Copy, Eq)
+priv enum Tool { Closed, Search, ByTag, Tags, Outgoing, Incoming, Insert }
+
+priv struct Filters { query: str = "", tag: str = "", flagged: bool = false }
+
+priv fn filtered(f: Filters) -> bool { f.flagged || !f.query.is_empty() || !f.tag.is_empty() }
+
+priv fn apply_filters(f: Filters, mut list: marrow.Inbox) -> bool needs { std.sys.Fs } {
+    !filtered(f) || list.filter(f.query, f.flagged, f.tag)
+}
+
+priv fn field_key(tool: Tool) -> str {
+    match tool {
+        .Search => "query", .ByTag => "tag-query", .Tags => "local-tag", .Insert => "link-query", _ => "",
+    }
+}
+
+priv fn links(tool: Tool) -> bool { tool == .Incoming || tool == .Outgoing || tool == .Insert }
+
+priv fn switch_tool(mut m: Model, tool: Tool) needs { std.sys.Fs } {
+    if links(tool) && !links(m.tool) {
+        let .Draft(id) = m.editor else { return }
+        let list = m.session.inbox() ?? { m.resume_failed = true; return }
+        if !apply_filters(m.filters, mut list) { m.resume_failed = true; return }
+        m.index = list.locate(id) ?? { m.resume_failed = true; return }
+        m.inbox = .Some(move list)
+    }
+    if links(m.tool) && tool == .Closed { m.inbox = .None }
+    m.tool = tool
+    m.tool_start = 0
+    m.entry = match tool { .Search => m.filters.query.clone(), .ByTag => m.filters.tag.clone(), _ => "" }
+    m.resume_failed = false
+    m.notice = ""
+    m.rev += 1
+}
+
+priv fn filter_notes(mut m: Model, action: Action) needs { std.sys.Fs } {
+    let next = m.filters.clone()
+    if action == .Flagged { next.flagged = !next.flagged }
+    else if m.tool == .ByTag { next.tag = m.entry.clone() }
+    else { next.query = m.entry.clone() }
+    let list = m.session.inbox() ?? { m.resume_failed = true; return }
+    if !apply_filters(next, mut list) { m.resume_failed = true; return }
+    m.filters = move next
+    m.index = 0
+    m.inbox = .Some(move list)
+    switch_tool(mut m, .Closed)
+}
+
+priv fn run_tool(mut m: Model, action: Action) needs { std.sys.Fs, std.sys.Random } {
+    if action is .Tool(tool) { switch_tool(mut m, tool); return }
+    if action == .Previous && m.tool_start >= PAGE { m.tool_start -= PAGE; return }
+    if action == .Next { m.tool_start += PAGE; return }
+    if action == .Flagged || (action == .Apply && (m.tool == .Search || m.tool == .ByTag)) {
+        filter_notes(mut m, action)
+        return
+    }
+    if m.tool == .Tags {
+        let edit: marrow.LabelEdit = match action {
+            .Flag => .Flag, .RemoveTag(index) => .Remove(index), .Apply => .Add(m.entry.clone()), _ => { return },
+        }
+        m.outcome = m.session.edit_label(edit) ?? { m.notice = "Use a new, nonblank local tag"; return }
+        if m.outcome != .Current { switch_tool(mut m, .Closed); return }
+        if action == .Apply { m.entry = "" }
+        if action != .Flag { m.tool_start = 0 }
+        m.rev += 1
+        m.notice = "Saved in Inbox"
+        return
+    }
+    if action is .Open(_) && links(m.tool) {
+        navigate(mut m, action)
+        if m.inbox.is_none() { switch_tool(mut m, .Closed) }
+        return
+    }
+    if action is .Append(index) && m.tool == .Insert && m.inbox is .Some(list) {
+        if index == m.index { return }
+        let token = list.link_token(index) ?? { m.notice = "Note changed · Reopen Links"; return }
+        if m.text.contains(token) { m.notice = "Already linked"; return }
+        let (_, end) = current_line(m)
+        let gap = if end == 0 || m.text[..end].ends_with("\n") || m.text[..end].ends_with(" ") { "" } else { " " }
+        m.text = "${m.text[..end]}$gap$token${m.text[end..]}"
+        let caret = end + gap.len() + token.len()
+        m.selection = ui.doc.Selection { anchor: caret, caret }
+        m.outcome = m.session.sync(m.text, .Flush)
+        switch_tool(mut m, .Closed)
+    }
+}
+
+priv fn draw_tool(m: Model, mut v: ui.View<Action>, active: ui.StyleId, secondary: ui.StyleId) {
+    let title = match m.tool {
+        .Search => "Search Inbox", .ByTag => "Exact local tag", .Tags => "Local tags",
+        .Insert => "Append to current line", _ => if filtered(m.filters) { "Filtered links" } else { "Inbox links" },
+    }
+    v.row("tool", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.text("title", title, ui.StyleId.none())
+        v.button_box("back", "Back", .Fixed(76.0), .Fixed(44.0), secondary, .Tool(.Closed))
+    }
+    if links(m.tool) {
+        v.row("links", ui.Box { gap: 6.0 }) { mut v =>
+            for (key, tool) in [("Links to", Tool.Outgoing), ("Backlinks", .Incoming), ("Add link", .Insert)] {
+                v.button_box(key, key, .Fill, .Fixed(44.0), if m.tool == tool { active } else { secondary }, .Tool(tool))
+            }
+        }
+    }
+    if !field_key(m.tool).is_empty() {
+        let end = ui.doc.Selection { anchor: m.entry.len(), caret: m.entry.len() }
+        let hint = match m.tool { .Insert => "Filter titles…", .Tags => "New local tag…", _ => "Leave blank to clear" }
+        v.platform_field_with_hint(line_key(m), title, hint, m.entry, end, m.rev, false,
+            ui.FieldSpec { h: .Fixed(48.0), font: .Some(ui.Font { size_pt: 16.0 }) })
+    }
+    if m.composing { v.text("marked", "Finish composing", ui.StyleId.none()); return }
+    if m.resume_failed { v.text("error", "Unavailable · Go back and reopen", ui.StyleId.none()) }
+    if !m.notice.is_empty() { v.text("notice", m.notice, ui.StyleId.none()) }
+    let scroll = ui.Box { h: .Fill, gap: 6.0, style: v.style(ui.Style { clip_children: true }) }
+    let first = m.tool_start
+    let small = v.style(ui.Style { font: ui.Font { size_pt: 14.0 }, text_trim: .Cap })
+    if m.tool == .Tags {
+        let (flagged, tags) = m.session.labels()
+        v.row("labels", ui.Box { gap: 6.0 }) { mut v =>
+            v.button_box("add", "Add tag", .Fill, .Fixed(44.0), active, .Apply)
+            v.button_box("flag", if flagged { "Unflag" } else { "Flag" }, .Fill, .Fixed(44.0), secondary, .Flag)
+        }
+        v.scroll("tags-$first", scroll) { mut v =>
+            for i in first..std.num.min(tags.len(), first+PAGE) {
+                v.button_box("remove-$i", "Remove #${tags[i]}", .Fill, .Fixed(48.0), secondary, .RemoveTag(i))
+            }
+        }
+        draw_pages(first, tags.len(), mut v, secondary, small)
+    } else if links(m.tool) && m.inbox is .Some(list) {
+        let adding = m.tool == .Insert
+        let rows = if adding { list.link_matches(m.index, m.entry) } else { list.connections(m.index, m.tool == .Incoming) }
+        v.scroll("results-$first", scroll) { mut v =>
+            if rows.is_empty() { v.text("empty", if adding { "No matching notes" } else { "No links here" }, ui.StyleId.none()) }
+            for n in first..std.num.min(rows.len(), first+PAGE) {
+                let i = rows[n]
+                let (id, title) = list.row(i) ?? { continue }
+                v.button_box("note-$id", "#$id  $title", .Fill, .Fixed(48.0), secondary, if adding { .Append(i) } else { .Open(id) })
+            }
+        }
+        draw_pages(first, rows.len(), mut v, secondary, small)
+    } else {
+        v.button_box("apply", "Apply filter", .Fill, .Fixed(48.0), active, .Apply)
+    }
+}

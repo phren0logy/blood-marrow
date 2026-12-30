@@ -1,0 +1,21 @@
+namespace marrow
+
+// Row indices belong to this Inbox snapshot, including its filters.
+// A source outside the Inbox (Capture or Scratchpad) passes list.len().
+pub fn Inbox.link_matches(list: Inbox, index: u64, query: str) -> Vec<u64> {
+    let matches: Vec<u64> = []
+    if list.folder != .Inbox { return matches }
+    let needle = std.text.lower(query)
+    for i in 0..list.len() {
+        if i == index { continue }
+        let title = note_title(list.rows[i].note.text)
+        if needle.is_empty() || std.text.lower(title).contains(needle) { matches.push(i) }
+    }
+    matches
+}
+
+// Resolve exactly the row the user chose, never a second title lookup.
+pub fn Inbox.link_token(list: Inbox, index: u64) -> Option<str> needs { std.sys.Fs } {
+    let _ = list.open(index)?
+    .Some("[[draft:${list.rows[index].id}]]")
+}

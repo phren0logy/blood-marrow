@@ -1,0 +1,68 @@
+namespace marrow
+
+test "version history restores exact local fields as a new edit on the same note" {
+    provide { std.sys.MemFs } {
+        let path = "/profile/marrow-lab.db"
+        fixture_profile(path)?
+        let first = Note { text: "Pier Δ  \r\n[[draft:2]]\n", tags: ["roof", "β"], flagged: true }
+        let _ = transact(path, .Edit { base: .Capture(0), note: first.clone() })?
+        let submit = Command.Submit { request: 7, displayed: capture(inspect(path)?) }
+        assert transact(path, submit)? == .Saved(1)
+        let initial = inbox("/profile") ?? { fail NotFound {} }
+        let start = initial.versions(0) ?? { fail NotFound {} }
+        assert start.latest() == 0 && start.restore(0) == .Unavailable
+        assert initial.versions(1).is_none()
+        let _ = transact(path, .Edit { base: .Inbox { id: 1, revision: 0 }, note: plain("New") })?
+        assert initial.versions(0).is_none()
+        let list = inbox("/profile") ?? { fail NotFound {} }
+        let history = list.versions(0) ?? { fail NotFound {} }
+        assert history.latest() == 1 && history.at(2).is_none()
+        let old = history.at(0) ?? { fail NotFound {} }
+        assert old.text == "Pier Δ  \r\n[[draft:2]]\n" && old.tags == ["roof","β"] && old.flagged
+        let now = history.at(1) ?? { fail NotFound {} }
+        assert now.text == "New" && now.tags.is_empty() && !now.flagged
+        let before = inspect(path)?
+        assert history.restore(2) == .Unavailable && inspect(path)? == before
+        let _ = transact(path, .Edit { base: .Capture(2), note: plain("unrelated") })?
+        assert history.restore(0) == .Saved
+        let saved = inspect(path)?
+        assert saved.inbox == [1] && saved.stash == plain("unrelated")
+        assert saved.drafts[0].note == first && saved.drafts[0].history == [first.clone(),plain("New")]
+        assert transact(path, submit)? == .Saved(1)
+        assert history.restore(0) == .Unavailable && inspect(path)? == saved
+        let fresh = inbox("/profile") ?? { fail NotFound {} }
+        let again = fresh.versions(0) ?? { fail NotFound {} }
+        assert again.latest() == 2 && again.restore(0) == .Unavailable && inspect(path)? == saved
+        assert again.restore(1) == .Saved && inspect(path)?.drafts[0].note == plain("New")
+    }
+}
+
+test "version history refuses intervening edits filing and profile replacement" {
+    provide { std.sys.MemFs } {
+        let path = "/profile/marrow-lab.db"
+        fixture_profile(path)?
+        let _ = transact(path, .Edit { base: .Capture(0), note: plain("before") })?
+        let _ = transact(path, .Submit { request: 1, displayed: capture(inspect(path)?) })?
+        let _ = transact(path, .Edit { base: .Inbox { id: 1, revision: 0 }, note: plain("current") })?
+        let list = inbox("/profile") ?? { fail NotFound {} }
+        let history = list.versions(0) ?? { fail NotFound {} }
+        assert list.change(0,.Archive)
+        assert list.show(.Archive) && list.versions(0).is_none()
+        let archived = inspect(path)?
+        assert history.restore(0) == .Unavailable && inspect(path)? == archived
+        assert list.change(0,.Restore)
+        let _ = transact(path, .Edit { base: .Inbox { id: 1, revision: 1 }, note: plain("winner") })?
+        let _ = transact(path, .Edit { base: .Inbox { id: 1, revision: 2 }, note: plain("current") })?
+        let edited = inspect(path)?
+        assert history.restore(0) == .Unavailable && inspect(path)? == edited
+        assert list.show(.Inbox)
+        let fresh = list.versions(0) ?? { fail NotFound {} }
+        {
+            let db = bsqlite.Database.open_rw(path)?
+            defer bsqlite.Database.close(move db)
+            let _ = db.exec("UPDATE profile SET token = '00000000000000000000000000000002'")?
+        }
+        let replaced = inspect(path)?
+        assert list.versions(0).is_none() && fresh.restore(0) == .Unavailable && inspect(path)? == replaced
+    }
+}

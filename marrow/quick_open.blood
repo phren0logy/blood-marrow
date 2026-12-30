@@ -9,7 +9,7 @@ priv struct Origin { account: str, id: u64, revision: u64 }
 // The receipt identifies the imported snapshot, even after a local edit.
 priv fn origin(owner: Owner, id: u64) -> str {
     for receipt in owner.imports {
-        if receipt.local == id {
+        if receipt.local == id && receipt.account != DAILY_SOURCE {
             let source = Origin { account: receipt.account.clone(), id: receipt.source, revision: receipt.revision }
             return "${std.json.encode(source)}\n"
         }

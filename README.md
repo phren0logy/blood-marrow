@@ -41,11 +41,14 @@ Capture, open Capture again to finish it. To put that list in your library,
 choose **Add to Inbox**. A click or tap gives you **Open note**. The desktop
 Ctrl+Enter shortcut saves to Inbox and closes immediately.
 
-On desktop, [search and filter the Inbox](docs/trials.md#browse-linked-drafts-and-review-a-proposal)
-or open **Links → Linked from** to see which notes refer to the selected
-note. Archive and Trash keep notes available for
-recovery. See the [iPhone guide](docs/mobile.md#writing-and-finding-notes)
-for touch controls and current limits.
+Type `[[` and part of a title in the desktop editor, then press Tab to link
+the selected note. **Links → Linked from** shows which notes refer back.
+In **Notes → Inbox → Actions**, open today's note, compare earlier versions,
+find notes with the same Fibril tag or [review a copy for another profile](docs/transfer.md).
+Archive and Trash keep notes available for recovery.
+
+See the [desktop walkthrough](docs/trials.md#browse-linked-drafts-and-review-a-proposal)
+and [iPhone guide](docs/mobile.md#writing-and-finding-notes) for controls and limits.
 
 ## What stays private
 

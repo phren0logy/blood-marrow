@@ -1,0 +1,177 @@
+namespace desktop
+
+priv struct HistoryView {
+    look: Look = Look {},
+    id: u64,
+    versions: marrow.Versions,
+    current: marrow.Revision,
+    earlier: marrow.Revision,
+    selected: u64,
+    escaped: bool = false,
+    armed: bool = false,
+    result: Option<marrow.RestoreResult> = .None,
+    clicked: Option<u8> = .None,
+}
+
+priv fn history_view(list: marrow.Inbox, index: u64) -> Option<HistoryView> needs { std.sys.Fs } {
+    let (id,_) = list.row(index)?
+    let versions = list.versions(index)?
+    let selected = versions.latest().saturating_sub(1)
+    let current = versions.at(versions.latest())?
+    let earlier = versions.at(selected)?
+    .Some(HistoryView { id, versions, current, earlier, selected })
+}
+
+priv fn history_status(p: HistoryView) -> str {
+    if p.result is .Some(result) {
+        return match result {
+            .Saved => "Saved as version ${p.versions.latest()+2}. Previous versions kept.",
+            .Unavailable => "Cannot restore. Return to Notes and review again.",
+            .Uncertain => "Save unconfirmed. Reopen the note before trying again.",
+        }
+    }
+    if p.versions.latest() == 0 { return "No earlier versions." }
+    if p.armed { return "Restore v${p.selected+1} including tags and flag? Current version stays in history." }
+    if p.current == p.earlier { return "Identical to the current version." }
+    if p.current.text == p.earlier.text { return "Only local tags or the flag changed." }
+    let line = 1u64
+    let a = p.current.text
+    let b = p.earlier.text
+    for i in 0..std.num.min(a.len(), b.len()) {
+        if a.byte(i) != b.byte(i) { break }
+        if a.byte(i) == 10 { line += 1 }
+    }
+    "First text change on line $line."
+}
+
+priv fn version_column(p: HistoryView, name: str, title: str, note: marrow.Revision, mut v: ui.View<u8>) {
+    let l = p.look
+    let paper = v.style(ui.Style { bg: .Some(ui.Color.mix_srgb(l.bg,l.ink,0.045)), clip_children: true })
+    v.scroll(name, ui.Box { w: .Fill, h: .Fill, gap: 8.0, style: paper }.with_pad_all(12.0)) { mut v =>
+        v.text("title", "$title   /   ${note.text.len()} bytes", v.style(mono(l.accent,12.0)))
+        let flag = if note.flagged { "Flagged" } else { "Unflagged" }
+        let tags = if note.tags.is_empty() { "No tags" } else { std.json.encode(note.tags) }
+        v.text("labels", "$flag   ·   $tags", v.style(hint_style(l)))
+        divider(l,mut v,"rule")
+        let body = if p.escaped { std.json.encode(note.text) } else { note.text.clone() }
+        v.text("body",body,v.style(mono(l.ink,14.0)))
+    }
+}
+
+priv fn draw_history(p: HistoryView, mut v: ui.View<u8>) {
+    let l = p.look
+    let paper = v.style(ui.Style { bg: .Some(l.bg) })
+    let normal = mono(l.ink,12.0)
+    normal.bg = .Some(l.selection)
+    let button = v.style(normal)
+    let accent = mono(l.bg,12.0)
+    accent.bg = .Some(l.accent)
+    let primary = v.style(accent)
+    let wide = v.width() >= 650.0
+    v.col("history",ui.Box { h: .Fill, gap: 8.0, style: paper }.with_pad_all(12.0)) { mut v =>
+        v.row("header",ui.Box { h: .Fixed(32.0), align: .Center, justify: .SpaceBetween }) { mut v =>
+            v.text("title","HISTORY  /  #${p.id}",v.style(mono(l.accent,14.0)))
+            if wide { v.text("keys","← Older   → Newer   Tab Bytes   Esc Back",v.style(hint_style(l))) }
+            v.button_box("back","Notes",.Fixed(78.0),.Fill,button,1)
+        }
+        let old = "EARLIER  v${p.selected+1}"
+        let now = if p.result == .Some(.Saved) { "BEFORE  v${p.versions.latest()+1}" } else { "CURRENT  v${p.versions.latest()+1}" }
+        if p.versions.latest() == 0 {
+            version_column(p,"current",now,p.current,mut v)
+        } else if wide {
+            v.row("pair",ui.Box { h: .Fill, gap: 8.0 }) { mut v =>
+                version_column(p,"earlier",old,p.earlier,mut v)
+                version_column(p,"current",now,p.current,mut v)
+            }
+        } else {
+            version_column(p,"earlier",old,p.earlier,mut v)
+            version_column(p,"current",now,p.current,mut v)
+        }
+        v.text("status",history_status(p),v.style(heading_style(l)))
+        v.row("controls",ui.Box { h: .Fixed(34.0), gap: 6.0 }) { mut v =>
+            if p.result.is_some() {
+                v.button_box("done","Back to Notes",.Fill,.Fill,primary,1)
+            } else if p.armed {
+                // A double click on the rightmost Restore… must land on Cancel.
+                v.button_box("confirm","Y  Restore",.Fill,.Fill,primary,7)
+                v.button_box("cancel","Cancel",.Fill,.Fill,button,6)
+            } else {
+                if p.selected > 0 { v.button_box("older","Older",.Fill,.Fill,button,2) }
+                if p.selected+1 < p.versions.latest() { v.button_box("newer","Newer",.Fill,.Fill,button,3) }
+                v.button_box("bytes",if p.escaped { "Text" } else { "Bytes" },.Fill,.Fill,button,4)
+                if p.earlier != p.current {
+                    v.button_box("review",if wide { "Enter  Restore…" } else { "Restore…" },.Fill,.Fill,primary,5)
+                }
+            }
+        }
+    }
+}
+
+priv fn history_click(mut p: HistoryView, move msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> {
+    p.clicked = .Some(msg)
+    cmds
+}
+
+priv fn history_key(key: ui.KeyIn, mods: ui.Mods) -> u8 {
+    if mods.cmd || mods.ctrl || mods.shift || mods.opt { return 0 }
+    match key {
+        .Escape => 6, .Left => 2, .Right => 3, .Tab => 4, .Enter => 5, .Char('y') => 7, _ => 0,
+    }
+}
+
+// False returns to the caller. Enter never confirms its own preview.
+priv fn history_action(mut p: HistoryView, action: u8) -> bool needs { std.sys.Fs } {
+    if action == 1 { return false }
+    if p.armed {
+        p.armed = false
+        if action == 7 { p.result = .Some(p.versions.restore(p.selected)) }
+        return true
+    }
+    if action == 6 { return false }
+    if p.result.is_some() { return true }
+    match action {
+        2 if p.selected > 0 => { p.selected -= 1 },
+        3 if p.selected+1 < p.versions.latest() => { p.selected += 1 },
+        4 => { p.escaped = !p.escaped; return true },
+        5 if p.earlier != p.current => { p.armed = true; return true },
+        _ => { return true },
+    }
+    p.earlier = p.versions.at(p.selected) ?? { return false }
+    true
+}
+
+priv fn versions(mut sh: ui.Window, list: marrow.Inbox, index: u64, mut appearance: Appearance) -> bool
+    needs { ui.WindowHost, std.sys.Fs, std.sys.Clock } {
+    let p = history_view(list,index) ?? { return true }
+    appearance.next = 0
+    let scene = ui.Scene.new<u8>(920.0,520.0)
+    let focused = true
+    let events: [ui.engine.HostEvent;1] = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }]
+    loop {
+        if update_look(mut appearance,mut p.look,.Browse,std.sys.Clock.now()) { p.armed = false; scene.invalidate() }
+        let kind = scene.step_host_with(p,mut sh,draw_history)
+        let active = scene.wants_frame()
+        if !(kind is .Idle) || sh.has_pending_submit() { let _ = sh.present(mut scene,kind,active) }
+        if sh.poll_window(16,mut events,mut scene,ui.OutlineText {}) == 0 { continue }
+        let event = events[0]
+        if event.kind == ui.engine.EV_QUIT { return false }
+        if event.kind == ui.engine.EV_BLUR || event.kind == ui.engine.EV_FOCUS {
+            focused = event.kind == ui.engine.EV_FOCUS
+            p.armed = false
+            scene.input_with(mut p,.Cancel,draw_history,history_click)
+            scene.invalidate()
+            continue
+        }
+        let input = sh.event_input(event,0.0,0.0) ?? { continue }
+        if input is .Resize { .. } { p.armed = false }
+        else if !focused { continue }
+        let intent: Option<u8> = if input is .Key { key, mods } {
+            .Some(history_key(key,mods))
+        } else {
+            scene.input_with(mut p,input,draw_history,history_click)
+            std.mem.replace(mut p.clicked,.None)
+        }
+        if intent is .Some(action) && !history_action(mut p,action) { return true }
+        scene.invalidate()
+    }
+}

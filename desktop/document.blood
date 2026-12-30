@@ -16,6 +16,8 @@ priv struct Page {
     look: Look = Look {},
     opening_size: u64,
     context: Vec<(u64, str)> = [],
+    link_scope: Option<marrow.Inbox> = .None,
+    completion: Option<Completion> = .None,
     doc: ui.doc.Document,
     surface: Surface,
     selection: ui.doc.Selection,
@@ -147,7 +149,8 @@ priv fn editor_body(p: Page, mut v: ui.View<u8>) {
         let strong = v.style(heading_style(p.look))
         let muted = v.style(hint_style(p.look))
         let accent = v.style(ui.Style { color: .Some(p.look.accent), font: ui.Font { face: ui.FACE_SEMIBOLD, size_pt: 13.0 } })
-        let writing = p.writing && p.save == .Current
+        let completing = p.completion.is_some() && p.save == .Current && p.focused && p.preedit.is_empty()
+        let writing = (p.writing || completing) && p.save == .Current
         let press = p.look.mode == .Press
         let tray = !writing && p.surface is .Capture && p.save == .Current
         if tray {
@@ -177,11 +180,16 @@ priv fn editor_body(p: Page, mut v: ui.View<u8>) {
         }
         v.platform_field_with_hint("body", "Note text", "Write a note…", p.doc.text(), p.selection,
             p.doc.rev(), true, ui.FieldSpec { h: .Fill, font, style: field })
+        if completing {
+            completion_panel(p,mut v)
+            v.text("status", p.status, muted)
+            return
+        }
         if tray {
             if !p.preedit.is_empty() { v.text("composition", p.preedit, strong) }
             let meta = match p.look.mode {
                 .Relay => "›_    Close to resume later",
-                .Sonar => "◆   Link with [[draft:ID]]",
+                .Sonar => "◆   Type [[ to link a note",
                 .Press => "LOCAL BUFFER    /    ${p.doc.len()} B",
             }
             let hint = if p.can_tag { "${modifier()}+Shift+Enter   Save and tag" } else { meta.clone() }

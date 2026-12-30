@@ -1,0 +1,58 @@
+namespace desktop
+
+test "history comparison keeps both notes visible and requires a separate restore confirmation" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test, ui.WindowHost } {
+        for arg in ["--profile","/lab","init"] { std.sys.Env.Test.push_arg(arg) }
+        assert marrow.run_cli() == 0
+        let list = sample_list(1) ?? { fail NotFound {} }
+        let fresh = history_view(list,0) ?? { fail NotFound {} }
+        assert history_status(fresh) == "No earlier versions."
+        assert history_action(mut fresh,5) && !fresh.armed
+        let session = list.open(0) ?? { fail NotFound {} }
+        assert session.sync("wing 0\nEast  \r\n",.Flush) == .Current
+        assert session.sync("wing 0\nWest",.Escape) == .Hidden
+        assert list.refresh(0) == .Some(0)
+        let p = history_view(list,0) ?? { fail NotFound {} }
+        assert p.selected == 1 && history_status(p) == "First text change on line 2."
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let root = ui.key("history")
+        let controls = root.child("controls")
+        for (w,h) in [(320.0f32,310.0f32),(800.0,480.0),(920.0,520.0)] {
+            let scene = ui.Scene.new<u8>(w,h)
+            let _ = scene.step_host_with(p,mut sh,draw_history)
+            let pair = if w >= 650.0 { root.child("pair") } else { root }
+            let a = scene.rect_of(pair.child("earlier")) ?? { fail NotFound {} }
+            let b = scene.rect_of(pair.child("current")) ?? { fail NotFound {} }
+            assert a.h > 0.0 && b.h > 0.0 && b.right() <= w && (a.right() <= b.x || a.bottom() <= b.y)
+            assert scene.a11y.speak(pair.child("earlier").child("body")).contains("East")
+            assert scene.a11y.speak(pair.child("current").child("body")).contains("West")
+            let review = controls.child("review")
+            let button = scene.rect_of(review) ?? { fail NotFound {} }
+            assert button.bottom() <= h && button.right() <= w && button.y >= b.bottom()
+            scene.input_with(mut p,.Activate { id: review },draw_history,history_click)
+            assert std.mem.replace(mut p.clicked,.None) == .Some(5)
+            assert history_action(mut p,5) && p.armed
+            scene.invalidate()
+            let _ = scene.step_host_with(p,mut sh,draw_history)
+            assert scene.rect_of(review).is_none()
+            let confirm = scene.rect_of(controls.child("confirm")) ?? { fail NotFound {} }
+            assert confirm.bottom() <= h && confirm.right() <= w
+            assert confirm.right() <= button.x
+            assert history_action(mut p,6) && !p.armed && p.result.is_none()
+        }
+        assert history_action(mut p,history_key(.Left,ui.Mods {})) && p.selected == 0
+        assert history_action(mut p,history_key(.Right,ui.Mods {})) && p.selected == 1
+        assert history_action(mut p,history_key(.Tab,ui.Mods {})) && p.escaped
+        assert history_action(mut p,7) && p.result.is_none()
+        assert history_action(mut p,5) && p.armed
+        assert history_action(mut p,history_key(.Char('y'),ui.Mods { shift: true })) && !p.armed && p.result.is_none()
+        assert history_action(mut p,5) && history_action(mut p,5) && !p.armed && p.result.is_none()
+        assert history_action(mut p,history_key(.Enter,ui.Mods {})) && p.armed
+        assert history_action(mut p,history_key(.Char('y'),ui.Mods {})) && p.result == .Some(.Saved)
+        assert history_action(mut p,7) && !history_action(mut p,6)
+        assert list.refresh(0) == .Some(0)
+        let after = history_view(list,0) ?? { fail NotFound {} }
+        assert after.versions.latest() == 3 && after.current.text == "wing 0\nEast  \r\n" && after.earlier.text == "wing 0\nWest"
+    }
+}

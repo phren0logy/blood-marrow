@@ -1,0 +1,117 @@
+namespace desktop
+
+priv fn link_input(mut p: Page, mut scene: ui.Scene<u8>, sh: ui.Window, session: marrow.Session, input: ui.Input)
+    needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let appearance = Appearance { path: "/layout", palette: "" }
+    let route = TagRoute { required: .None, optional: .None, active: .None }
+    let batch = EditorBatch {}
+    assert !editor_input(mut batch,mut p,mut scene,sh,input,session,mut appearance,mut route,false)?
+    assert batch.intent.is_none() && batch.switch_to.is_none()
+}
+
+priv fn link_key(key: ui.KeyIn) -> ui.Input { .Key { key, mods: ui.Mods {} } }
+
+test "title completion inserts the chosen duplicate by stable ID as one undoable edit" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, ui.WindowHost } {
+        assert marrow.create_profile("/links")
+        for text in ["Café\nEast", "Café\nWest", "Other"] {
+            let s = marrow.open_session("/links",false) ?? { fail NotFound {} }
+            assert s.sync(text,.Submit) is .Saved { .. }
+        }
+        let session = marrow.open_session("/links",false) ?? { fail NotFound {} }
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        for mode in [Layout.Relay,.Sonar,.Press] {
+            let p = page("Meet 🌃 / ",.Capture)
+            let scene = ui.Scene.new<u8>(560.0,340.0)
+            p.look.mode = mode
+            editor_focus(mut p,mut scene,true)
+            for c in "[[caf".chars() {
+                link_input(mut p,mut scene,sh,session,link_key(.Char(c)))?
+            }
+            link_input(mut p,mut scene,sh,session,link_key(.Down))?
+            let _ = redraw(mut p,mut scene,mut sh)
+            let panel = ui.key("capture").child("link")
+            // Headless speech replaces non-ASCII bytes with question marks.
+            assert scene.a11y.speak(panel.child("choice")).contains("#1  Caf")
+            assert scene.a11y.speak(panel.child("keys")).contains("Tab")
+            link_input(mut p,mut scene,sh,session,link_key(.Tab))?
+            assert p.doc.text() == "Meet 🌃 / [[draft:1]]"
+            link_input(mut p,mut scene,sh,session,.Key { key: .Char('z'), mods: ui.Mods { cmd: true } })?
+            assert p.doc.text() == "Meet 🌃 / [[caf"
+        }
+    }
+}
+
+test "title completion keeps filtered Notes scope and refuses edited or archived targets" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, ui.WindowHost } {
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        for dir in ["/edit","/archive","/reorder"] {
+            assert marrow.create_profile(dir)
+            for text in ["Cafe\nshow", "Cafe\nhide", "Cafe source\nshow"] {
+                let s = marrow.open_session(dir,false) ?? { fail NotFound {} }
+                assert s.sync(text,.Submit) is .Saved { .. }
+            }
+            let scope = marrow.inbox(dir) ?? { fail NotFound {} }
+            assert scope.filter("show",false,"")
+            let session = scope.open(0) ?? { fail NotFound {} }
+            let p = page(session.text(),.Saved(3))
+            p.link_scope = .Some(move scope)
+            let scene = ui.Scene.new<u8>(320.0,310.0)
+            editor_focus(mut p,mut scene,true)
+            link_input(mut p,mut scene,sh,session,.Commit { text: "[[Ca", composed: true })?
+            let _ = redraw(mut p,mut scene,mut sh)
+            let panel = ui.key("capture").child("link")
+            assert scene.a11y.speak(panel.child("choice")).contains("#1  Cafe")
+            assert scene.a11y.speak(panel.child("keys")).contains("1/1")
+            let other = marrow.inbox(dir) ?? { fail NotFound {} }
+            if dir == "/edit" {
+                let changed = other.open(2) ?? { fail NotFound {} }
+                assert changed.sync("Cafe\nupdated",.Flush) == .Current
+            } else { assert other.change(2,if dir == "/archive" { .Archive } else { .Up }) }
+            link_input(mut p,mut scene,sh,session,link_key(.Tab))?
+            if dir == "/reorder" { assert p.doc.text() == "Cafe source\nshow[[draft:1]]" }
+            else {
+                assert p.doc.text() == "Cafe source\nshow[[Ca"
+                let _ = redraw(mut p,mut scene,mut sh)
+                assert scene.a11y.speak(panel.child("choice")).contains("unavailable")
+                link_input(mut p,mut scene,sh,session,link_key(.Escape))?
+                assert p.doc.text() == "Cafe source\nshow[[Ca"
+            }
+            assert p.completion.is_none()
+        }
+    }
+}
+
+test "title completion drops selection on Escape blur and composition without consuming the text" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, ui.WindowHost } {
+        assert marrow.create_profile("/links")
+        let saved = marrow.open_session("/links",false) ?? { fail NotFound {} }
+        assert saved.sync("Garden\nTea",.Submit) is .Saved { .. }
+        let session = marrow.open_session("/links",true) ?? { fail NotFound {} }
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(560.0,340.0)
+        for event in ["escape","blur","ime","body"] {
+            let p = page("",.Pad)
+            editor_focus(mut p,mut scene,true)
+            link_input(mut p,mut scene,sh,session,.Commit { text: "[[", composed: false })?
+            assert p.completion.is_some()
+            if event == "escape" { link_input(mut p,mut scene,sh,session,link_key(.Escape))? }
+            if event == "blur" {
+                editor_focus(mut p,mut scene,false)
+                editor_focus(mut p,mut scene,true)
+            }
+            if event == "ime" {
+                link_input(mut p,mut scene,sh,session,.Preedit { text: "木", cursor_start: 3, cursor_end: 3 })?
+                link_input(mut p,mut scene,sh,session,link_key(.Tab))?
+                link_input(mut p,mut scene,sh,session,.Commit { text: "木", composed: true })?
+            }
+            if event == "body" { link_input(mut p,mut scene,sh,session,.Commit { text: "Tea", composed: false })? }
+            link_input(mut p,mut scene,sh,session,link_key(.Tab))?
+            let expected = if event == "ime" { "[[木" } else if event == "body" { "[[Tea" } else { "[[" }
+            assert p.doc.text() == expected && p.completion.is_none()
+        }
+    }
+}

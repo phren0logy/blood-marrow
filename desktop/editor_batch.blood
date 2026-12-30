@@ -115,7 +115,10 @@ priv fn editor_input(mut batch: EditorBatch, mut p: Page, mut scene: ui.Scene<u8
         }
         p.status = "Not saved   ·   Check Scratchpad before trying again"
     } else {
+        if completion_key(mut p,input) { scene.invalidate(); return false }
+        let before = p.doc.rev()
         typing(mut batch,mut p,sh,input,mut route,resident)?
+        if p.doc.rev() != before && batch.intent.is_none() { suggest_links(mut p,session,input) }
     }
     scene.invalidate()
     false

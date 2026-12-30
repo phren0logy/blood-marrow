@@ -43,7 +43,7 @@ priv fn links_panel(b: Browser, links: Vec<u64>, mut v: ui.View<u8>) {
         let incoming = b.links == .Incoming
         v.row("direction", ui.Box { h: .Fixed(28.0), align: .Center, justify: .SpaceBetween }) { mut v =>
             let label = if incoming { "LINKED FROM" } else { "LINKS TO" }
-            let count = if links.len() == 6 { "FIRST 6" } else { "${links.len()}" }
+            let count = "${links.len()}"
             v.text("heading", "$label / $count", v.style(mono(l.accent, 12.0)))
             let toggle = mono(l.ink,12.0)
             toggle.bg = .Some(l.selection)

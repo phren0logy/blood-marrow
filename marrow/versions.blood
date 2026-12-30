@@ -1,0 +1,54 @@
+namespace marrow
+
+// One immutable Inbox snapshot. A displayed revision number is meaningful
+// only within this account and draft, including edits made as a Scratchpad.
+pub struct Versions {
+    priv path: str,
+    priv account: str,
+    priv id: u64,
+    priv draft: Draft,
+}
+
+pub fn Inbox.versions(list: Inbox, index: u64) -> Option<Versions> needs { std.sys.Fs } {
+    if list.folder != .Inbox || index >= list.len() { return .None }
+    let row = list.rows[index]
+    let owner = inspect(list.path) ?? { return .None }
+    if owner.account != list.account || !current(owner,.Inbox { id: row.id, revision: row.revision }) { return .None }
+    let draft = owner.drafts[row.id-1]
+    if draft.note != row.note { return .None }
+    .Some(Versions { path: list.path.clone(), account: list.account.clone(), id: row.id, draft: draft.clone() })
+}
+
+@derive(Eq)
+pub struct Revision { text: str, tags: Vec<str>, flagged: bool }
+
+pub fn Versions.latest(v: Versions) -> u64 { v.draft.history.len() }
+
+pub fn Versions.at(v: Versions, revision: u64) -> Option<Revision> {
+    if revision > v.latest() { return .None }
+    let note = if revision == v.latest() { v.draft.note.clone() } else { v.draft.history[revision].clone() }
+    .Some(Revision { text: move note.text, tags: move note.tags, flagged: note.flagged })
+}
+
+@derive(Copy, Eq)
+pub enum RestoreResult { Saved, Unavailable, Uncertain }
+
+// Recheck both sides under the existing write lease. A restore appends an
+// ordinary Edit, so replay retains the displaced note and its stable ID.
+pub fn Versions.restore(v: Versions, revision: u64) -> RestoreResult needs { std.sys.Fs } {
+    if revision >= v.latest() { return .Unavailable }
+    let previous = v.draft.history[revision]
+    if previous == v.draft.note { return .Unavailable }
+    let db = bsqlite.Database.open_rw(v.path) ?? { return .Unavailable }
+    defer bsqlite.Database.close(move db)
+    let _ = db.exec("BEGIN IMMEDIATE") ?? { return .Unavailable }
+    let owner = recover(mut db) ?? { return .Unavailable }
+    let base = Version.Inbox { id: v.id, revision: v.latest() }
+    if owner.account != v.account || !current(owner,base) || owner.drafts[v.id-1] != v.draft { return .Unavailable }
+    let _ = record(mut db,mut owner,.Edit { base, note: previous.clone() }) ?? { return .Uncertain }
+    let _ = db.exec("COMMIT") ?? { return .Uncertain }
+    let reopened = inspect(v.path) ?? { return .Uncertain }
+    if reopened.account != v.account || !current(reopened,successor(base)) ||
+        reopened.drafts[v.id-1] != owner.drafts[v.id-1] { return .Uncertain }
+    .Saved
+}

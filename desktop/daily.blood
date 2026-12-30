@@ -1,0 +1,27 @@
+namespace desktop
+
+priv fn daily(mut b: Browser, action: marrow.DailyAction) needs { std.sys.Fs, std.sys.Clock } {
+    if b.stale || b.pending.is_some() || b.review.is_some() || b.prompt.is_some() { return }
+    if action == .Append && !b.wide { b.notice = "Widen Notes to review Capture"; return }
+    let now = std.time.local(std.sys.Clock.wall()) ?? { b.notice = "Local date unavailable"; return }
+    let index = b.list.daily(now.date,action,b.cursor) catch {
+        marrow.DailyError.Missing => {
+            b.notice = if action == .Previous { "No earlier daily note in Inbox" } else { "Open Today before appending" }
+            return
+        },
+        marrow.DailyError.Filed => { b.notice = "Restore today's note from Archive or Trash"; return },
+        marrow.DailyError.Unavailable => { b.stale = true; return },
+    }
+    b.cursor = index
+    b.query = ""
+    b.tag = ""
+    b.flagged = false
+    b.links = .Closed
+    b.link_start = 0
+    b.trail.clear()
+    b.notice = if action == .Previous { "Earlier daily note" } else { "Today · ${std.time.format_date(now.date)}" }
+    if action == .Append {
+        b.review = b.list.propose(index)
+        if b.review.is_none() { b.notice = "Check capture and refresh" }
+    }
+}

@@ -1,0 +1,24 @@
+namespace desktop
+
+priv fn draw_actions(b: Browser, mut v: ui.View<u8>) {
+    let l = b.look
+    let paper = v.style(ui.Style { bg: .Some(l.bg) })
+    v.col("actions",ui.Box { h: .Fill, gap: 8.0, style: paper }.with_pad_all(22.0)) { mut v =>
+        masthead(l,mut v,"INBOX   /   ACTIONS","Esc   Back")
+        let style = mono(l.ink,14.0)
+        style.bg = .Some(ui.Color.mix_srgb(l.bg,l.ink,0.07))
+        style.hover_bg = .Some(l.selection)
+        let button = v.style(style)
+        if b.list.row(b.cursor) is .Some((id,title)) {
+            v.text("selected","#$id   $title",v.style(heading_style(l)))
+            v.button_box("history","H    Version history",.Fill,.Fixed(40.0),button,104)
+            v.button_box("shared","S    Browse shared tags with Fibril",.Fill,.Fixed(40.0),button,115)
+        }
+        v.button_box("transfer","X    Export or import notes…",.Fill,.Fixed(40.0),button,120)
+        divider(l,mut v,"daily")
+        v.button_box("today","T    Open or create today's note",.Fill,.Fixed(40.0),button,116)
+        v.button_box("previous","J    Previous daily note",.Fill,.Fixed(40.0),button,106)
+        v.button_box("append","G    Review Capture for today's note…",.Fill,.Fixed(40.0),button,103)
+        v.button_box("close","Back to Notes",.Fixed(170.0),.Fixed(36.0),button,107)
+    }
+}

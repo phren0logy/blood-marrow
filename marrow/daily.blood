@@ -1,0 +1,71 @@
+namespace marrow
+
+// Local calendar receipts share the journal's idempotent snapshot insertion.
+// External bundles require a 32-digit hex account and cannot claim this source.
+priv const DAILY_SOURCE: str = "daily"
+
+@derive(Copy, Eq)
+pub enum DailyAction { Today, Previous, Append }
+
+@derive(Copy, Eq)
+pub enum DailyError { Missing, Filed, Unavailable }
+
+priv fn daily_key(date: std.time.Date) -> u64 fails { DailyError } {
+    if date.year < 1 || date.year > 9999 || date.day > std.time.days_in_month(date.year,date.month) {
+        fail .Unavailable
+    }
+    date.year.to_u64()*10000 + date.month.to_u64()*100 + date.day.to_u64()
+}
+
+priv fn previous_daily(owner: Owner, selected: u64, today: u64) -> u64 fails { DailyError } {
+    let before = today
+    for entry in owner.imports {
+        if entry.account == DAILY_SOURCE && entry.local == selected { before = entry.source }
+    }
+    let best: u64 = 0
+    let id: u64 = 0
+    for entry in owner.imports {
+        if entry.account == DAILY_SOURCE && entry.source < before && entry.source > best && owner.inbox.contains(entry.local) {
+            best = entry.source
+            id = entry.local
+        }
+    }
+    if id == 0 { fail .Missing }
+    id
+}
+
+priv fn daily_id(list: Inbox, owner: Owner, date: std.time.Date, action: DailyAction, index: u64) -> u64
+    needs { std.sys.Fs } fails { DailyError } {
+    if owner.account != list.account { fail .Unavailable }
+    let key = daily_key(date)?
+    if action == .Previous {
+        let selected = if index < list.len() { list.rows[index].id } else { 0 }
+        return previous_daily(owner,selected,key)?
+    }
+    for entry in owner.imports {
+        if entry.account == DAILY_SOURCE && entry.source == key {
+            if !owner.inbox.contains(entry.local) { fail .Filed }
+            return entry.local
+        }
+    }
+    if action == .Append { fail .Missing }
+    let item = Selected { destination: list.account.clone(), account: DAILY_SOURCE, id: key,
+        revision: 0, note: plain(std.time.format_date(date)) }
+    // A competing opener may have committed since inspect. Import rechecks
+    // the same immutable source revision under the write lease.
+    let reply = transact(list.path,.Import(move item),.Some(list.account.clone())) ?? { fail .Unavailable }
+    let .Saved(id) = reply else { fail .Unavailable }
+    id
+}
+
+// Only Today can create. Looking back and preparing an append are read-only.
+pub fn Inbox.daily(mut list: Inbox, date: std.time.Date, action: DailyAction, index: u64) -> u64
+    needs { std.sys.Fs } fails { DailyError } {
+    let owner = inspect(list.path) ?? { fail .Unavailable }
+    let id = daily_id(list,owner,date,action,index)?
+    let fresh = snapshot(list.path,.Inbox) ?? { fail .Unavailable }
+    if fresh.account != list.account { fail .Unavailable }
+    let cursor = fresh.locate(id) ?? { fail .Unavailable }
+    list = move fresh
+    cursor
+}

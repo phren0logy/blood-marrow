@@ -142,29 +142,33 @@ test "Linked from respects the visible Inbox and matches exact references beyond
             assert s.sync(text,.Submit) is .Saved { .. }
         }
         let b = Browser { list: marrow.inbox("/lab") ?? { fail NotFound {} }, wide: true, cursor: 7 }
-        assert b.list.backlinks(7) == [0u64,5]
-        assert b.list.backlinks(8).is_empty()
+        assert b.list.connections(7,true) == [0u64,5]
+        assert b.list.connections(8,true).is_empty()
         press_list(mut b,.Char('b'))
         assert b.links == .Incoming
         press_list(mut b,.Char('2'))
         assert b.cursor == 5
         select_folder(mut b,.Inbox,"Pier")
         assert b.links == .Closed && b.trail.is_empty()
-        assert b.list.backlinks(6) == [0u64]
+        assert b.list.connections(6,true) == [0u64]
         assert b.list.change(0,.Archive)
         select_folder(mut b,.Inbox,"Pier")
-        assert b.list.backlinks(5).is_empty()
+        assert b.list.connections(5,true).is_empty()
         select_folder(mut b,.Archive)
         press_list(mut b,.Char('b'))
-        assert b.links == .Closed && b.list.backlinks(0).is_empty()
+        assert b.links == .Closed && b.list.connections(0,true).is_empty()
         for i in 0..7 {
             let s = marrow.open_session("/lab",false) ?? { fail NotFound {} }
             assert s.sync("Route $i [[draft:1]]",.Submit) is .Saved { .. }
         }
         select_folder(mut b,.Inbox)
         press_list(mut b,.End)
-        assert b.list.backlinks(b.cursor) == [0u64,1,2,3,4,5]
+        assert b.list.connections(b.cursor,true) == [0u64,1,2,3,4,5,6,11]
         press_list(mut b,.Char('b'))
+        press_list(mut b,.Char(']'))
+        press_list(mut b,.Char('2'))
+        assert b.list.row(b.cursor) is .Some((3,_))
+        press_list(mut b,.Left)
         press_list(mut b,.Char('6'))
         assert b.list.row(b.cursor) == .Some((10,"Route 1 [[draft:1]]"))
         press_list(mut b,.Char('b'))
@@ -185,7 +189,7 @@ test "wide Inbox follows only explicit local links and returns by ID after reord
         assert s.sync(body, .Submit) is .Saved { id: 4, .. }
         let .Some(list) = marrow.inbox("/lab") else { assert false; return }
         let b = Browser { list, wide: true, look: Look { mode: .Sonar } }
-        assert b.list.neighbors(0) == [1u64, 2u64]
+        assert b.list.connections(0,false) == [1u64, 2u64]
         assert b.list.excerpt(0) == .Some(body.clone())
         let sh = ui.Window.headless(.Dark)
         defer sh.close()
@@ -348,6 +352,35 @@ test "Notes keeps links and append reviews reachable in all layouts at minimum d
             assert b.clicked == .Some(121)
             press_list(mut b,.Escape)
             assert b.list.len() == 7 && b.list.open(0) is .Some(note) && !note.text().contains("Tide")
+        }
+    }
+}
+
+test "Sonar and Links page to the seventh destination and ignore unused positions" {
+    provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
+        assert marrow.create_profile("/lab")
+        let _ = sample_list(7) ?? { fail NotFound {} }
+        let s = marrow.open_session("/lab",false) ?? { fail NotFound {} }
+        assert s.sync("Radio\n[[draft:1]][[draft:2]][[draft:3]][[draft:4]][[draft:5]][[draft:6]][[draft:7]]",.Submit) is .Saved { .. }
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        for mode in [Layout.Sonar,.Press,.Relay] {
+            let b = Browser { list: marrow.inbox("/lab") ?? { fail NotFound {} }, wide: true, look: Look { mode } }
+            if mode != .Sonar { press_list(mut b,.Char('l')) }
+            let scene = ui.Scene.new<u8>(800.0,480.0)
+            let _ = scene.step_host_with(b,mut sh,draw_inbox)
+            let foot = ui.key("inbox").child("foot")
+            let next = foot.child("later")
+            assert scene.rect_of(next) is .Some(area) && area.right() <= 800.0
+            scene.input_with(mut b,.Activate { id: next },draw_inbox,inbox_button)
+            assert b.clicked == .Some(93) && click_note(mut b,93) == .Stay
+            assert b.link_start == 6
+            press_list(mut b,.Char('2'))
+            assert b.cursor == 0 && b.trail.is_empty()
+            press_list(mut b,.Char('1'))
+            assert b.list.row(b.cursor) == .Some((7,"wing 6")) && b.link_start == 0
+            press_list(mut b,.Left)
+            assert b.cursor == 0
         }
     }
 }

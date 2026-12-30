@@ -5,6 +5,40 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Inbox actions and mobile tools · sampled
+
+On the change based on `d855b36`, Blood 0.0.26 passed 167 uncached
+headless tests and built desktop.main at `--opt 1`. The invariant for
+these cases is that a displayed choice stays bound to its saved note.
+An unrelated note must never be edited or exported in its place.
+
+* [Title completion](desktop/completion_tests.blood) covers duplicate
+  titles, composition and stale destinations. [Link navigation](desktop/browser_tests.blood)
+  covers seven destinations and eight referring notes. One [private
+  Sway trial](desktop/inbox_tests.blood) with binary `6694f98342f6`
+  followed backlink seven to Route, completed Beacon with Tab and
+  checked Route's exact two references, Pier, Beacon and the row count.
+* [Daily notes](marrow/daily_tests.blood) reuse a local date after edits
+  and backup. Two stale reads exercise duplicate prevention sequentially.
+  [History](marrow/versions_tests.blood) restores an earlier revision
+  as an edit. [Review](desktop/versions_tests.blood) requires distinct
+  confirmation. Live process races and power loss remain untested here.
+* [Shared tags](desktop/shared_tests.blood) used real Fibril CLI `5cc4d22`
+  and headless input on Linux. Three saved notes, two registered, one
+  shared tag. A link to Pier, title search and Same tag led to Radio.
+  The exact export contained only source ID 2. Recipient ID 1 had no
+  shared assignment in the same catalogue. A later revision blocked
+  a stale jump. [File tests](marrow/visual_transfer_tests.blood) also
+  cover local edits, changed bytes, conflicting receipts and replay.
+  No transport, permission transfer or automatic merge was tested.
+* [Mobile controls](mobile/tools_tests.blood) cover local tags, filters,
+  stale edits, insertion and the thirteenth backlink with headless input.
+  Device keyboard, real touch and shared Fibril tagging remain outside
+  these tests.
+
+These are examples under isolated profiles. Large catalogue latency,
+exhaustive histories and general desktop readiness remain open.
+
 ## Incoming note links · sampled
 
 The [visible Inbox](marrow/inbox.blood) is the only source for Linked

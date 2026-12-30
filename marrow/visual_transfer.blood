@@ -1,0 +1,104 @@
+namespace marrow
+
+@derive(Copy, Eq)
+priv enum SnapshotDecision { Add, Keep(u64,u64), Conflict }
+
+pub struct SnapshotReview {
+    priv path: str,
+    priv request: TransferReview,
+    priv decisions: Vec<SnapshotDecision>,
+}
+
+pub fn Inbox.account_token(list: Inbox) -> str { list.account.clone() }
+
+pub fn Inbox.review_export(list: Inbox, indices: Vec<u64>, destination: str, file: str) -> Option<SnapshotReview>
+    needs { std.sys.Fs } {
+    if list.folder != .Inbox || indices.is_empty() || indices.len() > SELECTION_LIMIT || !transfer_file(file) { return .None }
+    let owner = inspect(list.path) ?? { return .None }
+    if owner.account != list.account { return .None }
+    let ids: Vec<u64> = []
+    for index in indices {
+        let row = list.rows.get_view(index)?
+        ids.push(row.id)
+    }
+    let notes = selection(owner, destination, ids)?
+    for i in 0..indices.len() {
+        let row = list.rows[indices[i]]
+        if row.revision != notes[i].revision || row.note != notes[i].note { return .None }
+    }
+    let bundle = Bundle { version: 1, notes: move notes }
+    if !valid_bundle(bundle, destination) || std.json.encode(bundle).len() > BUNDLE_LIMIT { return .None }
+    let request = TransferReview { action: "export", file: file.clone(), bundle: move bundle }
+    .Some(SnapshotReview { path: list.path.clone(), request, decisions: [] })
+}
+
+priv fn snapshot_decisions(owner: Owner, bundle: Bundle) -> Vec<SnapshotDecision> {
+    let decisions: Vec<SnapshotDecision> = []
+    for item in bundle.notes {
+        let prior = prior_import(owner, item) ?? { decisions.push(.Conflict); continue }
+        if prior is .Some(id) {
+            decisions.push(.Keep(id,owner.drafts[id-1].history.len()))
+        } else { decisions.push(.Add) }
+    }
+    decisions
+}
+
+pub fn Inbox.review_import(list: Inbox, file: str) -> Option<SnapshotReview> needs { std.sys.Fs } {
+    if !transfer_file(file) { return .None }
+    let owner = inspect(list.path) ?? { return .None }
+    if owner.account != list.account { return .None }
+    let .Some(bundle) = read_bundle(file) ?? { return .None } else { return .None }
+    if !valid_bundle(bundle, owner.account) { return .None }
+    let decisions = snapshot_decisions(owner, bundle)
+    let request = TransferReview { action: "import", file: file.clone(), bundle: move bundle }
+    .Some(SnapshotReview { path: list.path.clone(), request, decisions })
+}
+
+pub fn SnapshotReview.blocked(r: SnapshotReview) -> bool { r.decisions.contains(.Conflict) }
+
+pub fn SnapshotReview.preview(r: SnapshotReview) -> str {
+    let details = ""
+    for i in 0..r.decisions.len() {
+        let item = r.request.bundle.notes[i]
+        let action = match r.decisions[i] {
+            .Add => "Add separate Inbox copy.",
+            .Keep(id,revision) => "Keep local #$id r$revision unchanged.",
+            .Conflict => "Conflict with receipt or filed copy. Batch refused.",
+        }
+        details.push("#${item.id} r${item.revision}   $action\n")
+    }
+    details.push(std.json.encode_pretty_with(r.request,std.json.PrettyOptions { escape_non_ascii: true }))
+    details.replace("\x7f","\\u007f")
+}
+
+@derive(Eq)
+pub enum SnapshotResult { FileVerified, InboxCopies(Vec<u64>), Refused, Unknown }
+
+pub fn SnapshotReview.apply(r: SnapshotReview) -> SnapshotResult needs { std.sys.Fs } {
+    let file = r.request.file
+    if r.blocked() || !transfer_file(file) { return .Refused }
+    let db = bsqlite.Database.open_rw(r.path) ?? { return .Unknown }
+    defer bsqlite.Database.close(move db)
+    let _ = db.exec("BEGIN IMMEDIATE") ?? { return .Unknown }
+    let owner = recover(mut db) ?? { return .Unknown }
+    let bundle = r.request.bundle
+    let first = bundle.notes[0]
+    if r.request.action == "export" {
+        let ids = [item.id for item in bundle.notes]
+        let .Some(now) = selection(owner, first.destination, ids) else { return .Refused }
+        if now != bundle.notes { return .Refused }
+        provide { std.sys.Stdio.Capture } {
+            match publish_new(file, std.json.encode(bundle)) ?? 4 {
+                0 => .FileVerified,
+                3 => .Refused,
+                _ => .Unknown,
+            }
+        }
+    } else {
+        if owner.account != first.destination { return .Refused }
+        let .Some(now) = read_bundle(file) ?? { return .Refused } else { return .Refused }
+        if now != bundle || snapshot_decisions(owner, bundle) != r.decisions { return .Refused }
+        let ids = import_verified(r.path, mut db, mut owner, bundle) ?? { return .Unknown }
+        .InboxCopies(move ids)
+    }
+}

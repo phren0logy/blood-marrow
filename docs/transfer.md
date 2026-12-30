@@ -12,6 +12,28 @@ each prepared with `init`.
 This is separate from the [fixed two-note trial](trials.md#selected-note-transfer-lab),
 which can use Circulation, a library for exchanging records between devices.
 
+## In the desktop app
+
+Open **Notes → Inbox → Actions → Export or import notes** (X).
+The opening screen shows this profile's account. Give the receiving
+account to the sender privately.
+
+1. On the sender, press E. Use ↑ and ↓ to browse and Space to select
+   up to 64 notes. Press Enter, enter the receiving account, then enter
+   a fresh absolute path ending in `.json`.
+2. Review the selection, destination and escaped note contents. Scroll
+   inside a page and use ← and → to change pages. On the last page,
+   press Ctrl+Enter (Cmd+Enter on Mac), then Y. Escape leaves the review.
+3. Deliver the verified file separately. On the receiving side, press I
+   and enter its absolute path. Review and confirm independently as above.
+   A conflict blocks the batch. Keep both the local note and the file.
+
+Only selected snapshots travel, including local tags and flags. Shared
+Fibril assignments and permissions stay behind. Links remain literal
+profile-local references and can point to different notes on arrival.
+
+## Separate command line lab
+
 Run `blood build cli.transfer.main --opt 1 -o .marrow-lab/marrow-transfer` in a
 checkout with a private `.marrow-lab` directory. In the examples below, use
 that binary, absolute profile directories A and B, a fresh absolute .json

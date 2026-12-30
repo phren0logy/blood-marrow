@@ -3,7 +3,7 @@ namespace marrow
 priv const BUNDLE_LIMIT: u64 = 4194304
 priv const SELECTION_LIMIT: u64 = 64
 
-@derive(std.Json)
+@derive(Eq, std.Json)
 priv struct Bundle { version: u64, notes: Vec<Selected> }
 
 @derive(std.Json)
@@ -72,6 +72,25 @@ priv fn transfer_file(file: str, extension: str = ".json") -> bool needs { std.s
     true
 }
 
+priv fn read_bundle(file: str) -> Option<Bundle> needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+    let raw = std.sys.Fs.read_regular_bounded_nofollow(file, BUNDLE_LIMIT)?.to_str() ?? ""
+    let input = std.json.decode<Bundle>(raw)?
+    if std.json.encode(input) != raw { return .None }
+    .Some(move input)
+}
+
+priv fn import_verified(path: str, mut db: bsqlite.Database, mut owner: Owner, bundle: Bundle) -> Vec<u64>
+    needs { std.sys.Fs } fails { bsqlite.Error, Rejection } {
+    let ids = append_snapshots(mut db, mut owner, bundle)?
+    let after = inspect(path)?
+    if after.account != owner.account { fail .Stale }
+    for i in 0..ids.len() {
+        let prior = prior_import(after, bundle.notes[i]) ?? { fail Rejection.Stale }
+        if prior != .Some(ids[i]) { fail .Stale }
+    }
+    ids
+}
+
 priv fn transfer_profile(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio }
     fails { bsqlite.Error, std.sys.IoError, Rejection } {
     if args.len() < 4 || args[0] != "--profile" {
@@ -105,9 +124,10 @@ priv fn transfer_profile(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio
         let .Some(notes) = selection(owner, args[4], ids) else { return report(3, "missing_draft", "Select saved Inbox drafts.") }
         Bundle { version: 1, notes }
     } else {
-        let raw = std.sys.Fs.read_regular_bounded_nofollow(file, BUNDLE_LIMIT)?.to_str() ?? ""
-        let input = std.json.decode<Bundle>(raw) ?? { return report(2, "invalid_bundle", "Use a versioned note export.") }
-        if std.json.encode(input) != raw { return report(2, "invalid_bundle", "Use exact canonical bytes.") }
+        let .Some(input) = read_bundle(file) catch {
+            std.json.Bad { .. } => return report(2, "invalid_bundle", "Use a versioned note export."),
+            e => { fail e },
+        } else { return report(2, "invalid_bundle", "Use exact canonical bytes.") }
         input
     }
     let destination = if exporting { args[4].clone() } else { owner.account.clone() }
@@ -123,13 +143,7 @@ priv fn transfer_profile(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio
     }
     if approved != bytes { return report(3, "stale", "Review the selected snapshots and destination again.") }
     if exporting { return publish_new(file, std.json.encode(review.bundle))? }
-    let ids = append_snapshots(mut db, mut owner, review.bundle)?
-    let after = inspect(path)?
-    if after.account != destination { fail .Stale }
-    for i in 0..ids.len() {
-        let prior = prior_import(after, review.bundle.notes[i]) ?? { fail Rejection.Stale }
-        if prior != .Some(ids[i]) { fail .Stale }
-    }
+    let ids = import_verified(path, mut db, mut owner, review.bundle)?
     std.sys.Stdio.write_out("{\"ids\":${std.json.encode(ids)}}\n")?
     0
 }

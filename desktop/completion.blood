@@ -1,0 +1,82 @@
+namespace desktop
+
+// The indices always refer to the same filtered snapshot as the labels.
+priv struct Completion {
+    start: u64,
+    rows: Vec<u64>,
+    choice: u64 = 0,
+    unavailable: bool = false,
+}
+
+priv fn suggest_links(mut p: Page, session: marrow.Session, input: ui.Input) needs { std.sys.Fs } {
+    if !p.focused || p.save != .Current || !p.preedit.is_empty() || !p.selection.is_empty() { return }
+    let previous = std.mem.replace(mut p.completion,.None)
+    let end = p.selection.caret
+    // Hosts can deliver a whole query in a single text event. Never revive
+    // an earlier suggestion dismissed with Escape or lost on blur.
+    let inserted = match input {
+        .Key { key: .Char('['), .. } => 1u64,
+        .Commit { text, .. } if text.contains("[") => text.len(),
+        _ => 0u64,
+    }
+    let opening = if inserted > 0 { p.doc.text()[..end].rfind("[[") ?? end } else { end }
+    let start = if opening < end && opening+2+inserted > end { opening }
+        else if previous is .Some(c) { c.start } else { return }
+    if end < start+2 { return }
+    let query = p.doc.text()[start+2..end]
+    if query.contains("]") || query.contains("[") || query.contains("\n") || query.contains("\r") || query.starts_with("draft:") { return }
+    if p.link_scope.is_none() { p.link_scope = session.inbox() }
+    let .Some(list) = p.link_scope else { return }
+    let source = if p.surface is .Saved(id) { list.locate(id) ?? { return } } else { list.len() }
+    let rows = list.link_matches(source,query)
+    p.completion = .Some(Completion { start, rows: move rows })
+}
+
+priv fn completion_key(mut p: Page, input: ui.Input) -> bool needs { std.sys.Fs } {
+    if p.completion.is_none() { return false }
+    if !p.focused || !p.preedit.is_empty() || p.save != .Current || input is .Preedit { .. } {
+        p.completion = .None
+        return false
+    }
+    let .Key { key, mods } = input else { return false }
+    let .Some(c) = std.mem.replace(mut p.completion,.None) else { return false }
+    if mods.cmd || mods.ctrl || mods.opt { return false }
+    let count = c.rows.len()
+    match key {
+        .Escape => { return true },
+        .Tab if !mods.shift => {
+            if count == 0 { return true }
+            if p.link_scope is .Some(list) && list.link_token(c.rows[c.choice]) is .Some(token) {
+                p.selection.anchor = c.start
+                insert(mut p,token)
+            } else {
+                // Keep the refusal separate from the save status. A flush
+                // in this same batch must not erase the warning.
+                p.completion = .Some(Completion { start: c.start, rows: [], unavailable: true })
+            }
+            return true
+        },
+        .Down if !mods.shift && count > 0 => { c.choice = (c.choice+1)%count },
+        .Up if !mods.shift && count > 0 => { c.choice = if c.choice==0 { count-1 } else { c.choice-1 } },
+        .Char(_) | .Space | .Backspace => { p.completion = .Some(move c); return false },
+        _ => { return false },
+    }
+    p.completion = .Some(move c)
+    true
+}
+
+priv fn completion_panel(p: Page, mut v: ui.View<u8>) {
+    let .Some(c) = p.completion else { return }
+    let .Some(list) = p.link_scope else { return }
+    let rail = v.style(ui.Style { bg: .Some(p.look.selection), clip_children: true })
+    v.col("link",ui.Box { h: .Fixed(64.0), gap: 6.0, style: rail }.with_pad_all(10.0)) { mut v =>
+        let label = if c.unavailable { "Link unavailable" }
+            else if c.rows.is_empty() { "No matching notes" }
+            else if list.row(c.rows[c.choice]) is .Some((id,title)) { "#$id  $title" } else { return }
+        let hint = if c.unavailable { "Reopen Notes to refresh   Esc  Cancel" }
+            else if c.rows.is_empty() { "Esc  Keep typing" }
+            else { "${c.choice+1}/${c.rows.len()}   ↑ ↓   Tab  Link   Esc  Cancel" }
+        v.text("keys",hint,v.style(mono(p.look.ink,11.0)))
+        v.text("choice",label,v.style(mono(p.look.accent,13.0)))
+    }
+}

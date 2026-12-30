@@ -1,0 +1,63 @@
+namespace marrow
+
+test "visual snapshots bind selection, preserve local edits and refuse conflicting receipts" {
+    provide { std.sys.MemFs } {
+        let source = "/a/marrow-lab.db"
+        let target = "/b/marrow-lab.db"
+        let file = "/a/birds.json"
+        let to = "0000000000000000000000000000000b"
+        initialize(source,"0000000000000000000000000000000a")?
+        initialize(target,to)?
+        for i in 0..3 {
+            let note = Note { text: "swift $i", tags: ["air"], flagged: true }
+            let _ = transact(source,.Edit { base: .Capture(i*2), note: note.clone() })?
+            let _ = transact(source,.Submit { request: 50+i, displayed: Buffer { version: .Capture(i*2+1), note } })?
+        }
+        let a = inbox("/a") ?? { fail NotFound {} }
+        let b = inbox("/b") ?? { fail NotFound {} }
+        assert a.review_export([0,0],to,file).is_none()
+        assert a.review_export([0],a.account_token(),file).is_none()
+        assert a.review_export([3],to,file).is_none()
+        let send = a.review_export([2,0],to,file) ?? { fail NotFound {} }
+        assert send.preview().contains("swift 0") && !send.preview().contains("swift 1")
+        assert !std.sys.Fs.exists(file)?
+        std.sys.write_text(file,"occupied")?
+        assert send.apply() == .Refused && std.sys.Fs.read_text(file)? == "occupied"
+        std.sys.Fs.remove(file)?
+        let fresh = a.review_export([2,0],to,file) ?? { fail NotFound {} }
+        assert fresh.apply() == .FileVerified
+        assert a.review_import(file).is_none()
+        let receive = b.review_import(file) ?? { fail NotFound {} }
+        let raw = std.sys.Fs.read_text(file)?
+        let before = inspect(target)?
+        std.sys.write_text(file,raw.replace("swift 2","different"))?
+        assert receive.apply() == .Refused && inspect(target)? == before
+        std.sys.write_text(file,raw)?
+        let accept = b.review_import(file) ?? { fail NotFound {} }
+        assert accept.apply() == .InboxCopies([1,2])
+        assert inspect(target)?.drafts[1].note.text == "swift 2"
+        let replay = b.review_import(file) ?? { fail NotFound {} }
+        let _ = transact(target,.Edit { base: .Inbox { id: 1, revision: 0 }, note: plain("local") })?
+        let edited = inspect(target)?
+        assert replay.apply() == .Refused && inspect(target)? == edited
+        let keep = b.review_import(file) ?? { fail NotFound {} }
+        assert keep.preview().contains("Keep local #1 r1") && !keep.preview().contains("swift 1")
+        assert keep.apply() == .InboxCopies([1,2]) && inspect(target)? == edited
+        std.sys.write_text(file,raw.replace("swift 2","other"))?
+        let conflict = b.review_import(file) ?? { fail NotFound {} }
+        assert conflict.blocked() && conflict.apply() == .Refused && inspect(target)? == edited
+        let next = "/a/new.json"
+        let stale = a.review_export([2],to,next) ?? { fail NotFound {} }
+        let _ = transact(source,.Edit { base: .Inbox { id: 1, revision: 0 }, note: plain("remote") })?
+        assert stale.apply() == .Refused && !std.sys.Fs.exists(next)?
+        assert a.review_export([2],to,next).is_none()
+        let current = inbox("/a") ?? { fail NotFound {} }
+        let changed = current.review_export([2],to,next) ?? { fail NotFound {} }
+        assert changed.apply() == .FileVerified
+        let copy = b.review_import(next) ?? { fail NotFound {} }
+        assert copy.apply() == .InboxCopies([3])
+        let after = inspect(target)?
+        assert after.drafts[0].note == plain("local") && after.drafts[2].note == plain("remote")
+        assert std.sys.Fs.read_text(file)? == raw.replace("swift 2","other")
+    }
+}

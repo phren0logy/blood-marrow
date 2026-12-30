@@ -1,0 +1,102 @@
+namespace marrow
+
+test "Daily identity survives edits, competing openers, filing and restore without touching either writer" {
+    provide { std.sys.MemFs } {
+        let path = "/lab/marrow-lab.db"
+        seed_transfer(path)?
+        let day = std.time.date(2028,2,29)?
+        let list = inbox("/lab") ?? { fail NotFound {} }
+        let other = inbox("/lab") ?? { fail NotFound {} }
+        let before = inspect(path)?
+        assert (try list.daily(day,.Append,0)).err() == .Some(.Missing)
+        assert (try list.daily(day,.Previous,0)).err() == .Some(.Missing)
+        assert inspect(path)? == before
+        assert list.daily(day,.Today,0)? == 0 && list.row(0) == .Some((5,"2028-02-29"))
+        let _ = transact(path,.Edit { base: .Inbox { id: 5, revision: 0 }, note: plain("nest") })?
+        assert other.daily(day,.Today,0)? == 0 && other.row(0) == .Some((5,"nest"))
+        let after = inspect(path)?
+        assert after.inbox == [1,2,3,5] && after.imports.len() == 1
+        assert capture(after) == capture(before) && active_pad(after) == active_pad(before)
+        assert origin(after,5) == "null\n"
+        for (action,folder) in [(InboxAction.Archive,Folder.Archive),(.Remove,.Trash)] {
+            assert other.change(0,action)
+            let filed = inspect(path)?
+            assert (try list.daily(day,.Today,0)).err() == .Some(.Filed)
+            assert (try list.daily(day,.Append,0)).err() == .Some(.Filed)
+            assert inspect(path)? == filed
+            assert other.show(folder) && other.change(0,.Restore)
+            assert other.daily(day,.Today,0)? == 0 && other.row(0) == .Some((5,"nest"))
+        }
+    }
+}
+
+test "Daily previous uses dates across year boundaries and skips filed days and matching titles" {
+    provide { std.sys.MemFs } {
+        let path = "/lab/marrow-lab.db"
+        fixture_profile(path)?
+        let list = inbox("/lab") ?? { fail NotFound {} }
+        let today = std.time.date(2029,1,2)?
+        let old = std.time.date(2028,2,29)?
+        let last = std.time.date(2028,12,31)?
+        for day in [last,today,old] { assert list.daily(day,.Today,0)? == 0 }
+        let _ = transact(path,.Edit { base: .Capture(0), note: plain("2029-01-02") })?
+        let _ = transact(path,.Submit { request: 9, displayed: capture(inspect(path)?) })?
+        assert list.show(.Inbox) && list.row(0) == .Some((4,"2029-01-02"))
+        assert list.daily(today,.Previous,0)? == 3
+        assert list.daily(today,.Previous,3)? == 1
+        assert (try list.daily(today,.Previous,1)).err() == .Some(.Missing)
+        assert list.daily(today,.Today,1)? == 2
+        assert list.change(3,.Archive)
+        assert list.daily(today,.Previous,2)? == 1 && list.row(1) == .Some((3,"2028-02-29"))
+    }
+}
+
+test "Daily journal replays under a fresh account and selected transfer leaves the calendar local" {
+    provide { std.sys.MemFs, std.sys.Random.Fixed, std.sys.Stdio.Capture } {
+        let path = "/lab/marrow-lab.db"
+        fixture_profile(path)?
+        let list = inbox("/lab") ?? { fail NotFound {} }
+        let day = std.time.date(2027,1,8)?
+        assert list.daily(day,.Today,0)? == 0
+        let backup = read_backup(path)?
+        assert backup.journal.rows.len() == 1
+        std.sys.write_text("/lab/copy.json",std.json.encode(backup))?
+        assert launch(["--profile","/lab/restored","restore","/lab/copy.json"])? == 0
+        let restored = inbox("/lab/restored") ?? { fail NotFound {} }
+        assert restored.daily(day,.Today,0)? == 0 && restored.len() == 1
+        let peer = "00000000000000000000000000000002"
+        let notes = selection(inspect(path)?,peer,[1]) ?? { fail NotFound {} }
+        let bundle = Bundle { version: 1, notes }
+        assert valid_bundle(bundle,peer)
+        assert bundle.notes[0].account == "00000000000000000000000000000001"
+        let other = "/peer/marrow-lab.db"
+        initialize(other,peer)?
+        let _ = transact(other,.Import(bundle.notes[0].clone()))?
+        let recipient = inbox("/peer") ?? { fail NotFound {} }
+        assert recipient.daily(day,.Today,0)? == 0 && recipient.len() == 2
+        bundle.notes[0].account = "daily"
+        assert !valid_bundle(bundle,peer)
+    }
+}
+
+test "Daily two missing reads serialize to one journal row and reject a swapped account" {
+    provide { std.sys.MemFs } {
+        let path = "/lab/marrow-lab.db"
+        fixture_profile(path)?
+        let list = inbox("/lab") ?? { fail NotFound {} }
+        let first = inspect(path)?
+        let second = inspect(path)?
+        let day = std.time.date(2029,1,1)?
+        assert daily_id(list,first,day,.Today,0)? == 1
+        assert daily_id(list,second,day,.Today,0)? == 1
+        let journal = read_backup(path)?.journal
+        assert journal.rows.len() == 1
+        let owner = inspect(path)?
+        assert owner.inbox == [1] && owner.imports[0].source == 20290101
+        let invalid = std.time.Date { year: 2029, month: 2, day: 29 }
+        assert (try list.daily(invalid,.Today,0)).err() == .Some(.Unavailable)
+        list.account = "00000000000000000000000000000002"
+        assert (try list.daily(day,.Today,0)).err() == .Some(.Unavailable)
+        assert list.len() == 0 && inspect(path)? == owner
+    }
+}

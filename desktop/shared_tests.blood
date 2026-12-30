@@ -1,0 +1,104 @@
+namespace desktop
+
+test "Actions exposes every Inbox operation at minimum width and rejects mixed catalogue pages" {
+    provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
+        assert marrow.create_profile("/lab")
+        let b = Browser { list: sample_list(2) ?? { fail NotFound {} }, wide: true }
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(800.0,480.0)
+        assert click_note(mut b,107) == .Stay && b.actions
+        let _ = scene.step_host_with(b,mut sh,draw_inbox)
+        let close = scene.rect_of(ui.key("actions").child("close")) ?? { fail NotFound {} }
+        assert close.bottom() <= 480.0
+        for (key,intent) in [(104u8,BrowserIntent.History),(115,.SharedTags),(120,.Exchange),(116,.Daily(.Today)),(106,.Daily(.Previous)),(103,.Daily(.Append))] {
+            b.actions = true
+            assert click_note(mut b,key) == intent && !b.actions
+        }
+        let data = Shared { revision: 3 }
+        let r = Response { version: 1, code: "ok", revision: 2, capabilities: [],
+            objects: [Object { id: "", kind: "draft", tags: [Tag { id: "7", name: "water" }] }] }
+        assert !add_matches(mut data,b.list,0,1,r)
+        r.revision = 3
+        assert !add_matches(mut data,b.list,0,1,r)
+        r.objects[0].id = "42"
+        assert !add_matches(mut data,b.list,0,2,r)
+        assert add_matches(mut data,b.list,0,1,r)
+        shared_matches(mut data,"WATER")
+        assert data.hits.len() == 1
+    }
+}
+
+@target(os: "linux")
+@tag("desktop")
+test "Fibril lookup groups by exact tag and refuses a stale jump without registering untagged notes" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-shared")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let root = dir.join("profile")?
+        assert marrow.create_profile(root)
+        for title in ["Pier","Radio","Buoy [[draft:1]]"] {
+            let s = marrow.open_session(root,false) ?? { fail NotFound {} }
+            assert s.sync(title,.Submit) is .Saved { .. }
+        }
+        let b = Browser { list: marrow.inbox(root) ?? { fail NotFound {} }, wide: true }
+        let api = Picker { api: std.sys.Env.var("MARROW_FIBRIL") ?? { fail NotFound {} }, binary: "", store: dir.join("catalogue")? }
+        std.sys.Fs.make_dir_all(api.store)?
+        let init = std.sys.command(api.api)
+        init.args = ["--init",api.store.clone()]
+        let _ = std.sys.Process.run(init)?
+        let a = Binding { account: b.list.account_token(), draft: 1 }
+        let c = Binding { account: b.list.account_token(), draft: 2 }
+        let first = register(api,mut a) ?? { fail NotFound {} }
+        let second = register(api,mut c) ?? { fail NotFound {} }
+        let added = read_reply(api,"{\"version\":1,\"op\":\"create_tag\",\"revision\":2,\"id\":\"$first\",\"name\":\"sea/pier\"}") ?? { fail NotFound {} }
+        let tag = added.objects[0].tags[0].id
+        assert read_reply(api,"{\"version\":1,\"op\":\"assign\",\"revision\":3,\"id\":\"$second\",\"tag\":\"$tag\"}") is .Some(ok) && ok.code == "ok"
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let config = Option.Some(api)
+        press_list(mut b,.Char('l'))
+        press_list(mut b,.Char('1'))
+        assert b.list.row(b.cursor) == .Some((1,"Pier"))
+        start_shared(mut b,config)
+        assert b.shared is .Some(data) && data.hits.len() == 2 && data.revision == 4
+        shared_input(mut b,sh,.Commit { text: "RADIO", composed: true },.None,config)
+        assert b.shared is .Some(d) && d.hits.len() == 1
+        shared_input(mut b,sh,.Key { key: .Tab, mods: ui.Mods {} },.None,config)
+        assert b.shared is .Some(t) && t.hits.len() == 2 && t.related == tag
+        let enter = ui.Input.Key { key: .Enter, mods: ui.Mods {} }
+        shared_input(mut b,sh,enter,.None,config)
+        assert b.list.row(b.cursor) == .Some((2,"Radio"))
+        assert navigate(mut b,.Char('x'),ui.Mods {}) == .Exchange
+        let .Some(tool) = config else { fail NotFound {} }
+        assert catalogue_revision(tool) == .Some(4)
+        let recipient = dir.join("recipient")?
+        assert marrow.create_profile(recipient)
+        let target = marrow.inbox(recipient) ?? { fail NotFound {} }
+        let file = dir.join("radio.json")?
+        let x = Exchange { look: Look {}, account: b.list.account_token(), cursor: b.cursor }
+        exchange_key(mut x,b.list,sh,.Char('e'))
+        exchange_key(mut x,b.list,sh,.Space)
+        exchange_key(mut x,b.list,sh,.Enter)
+        x.field = page(target.account_token(),.Capture)
+        exchange_key(mut x,b.list,sh,.Enter)
+        x.field = page(file,.Capture)
+        exchange_key(mut x,b.list,sh,.Enter)
+        assert x.step == .Inspect && !std.sys.Fs.exists(file)?
+        exchange_key(mut x,b.list,sh,.Enter,ui.Mods { cmd: true })
+        exchange_key(mut x,b.list,sh,.Char('y'))
+        let raw = std.sys.Fs.read_text(file)?
+        assert raw == "{\"version\":1,\"notes\":[{\"destination\":\"${target.account_token()}\",\"account\":\"${b.list.account_token()}\",\"id\":2,\"revision\":0,\"note\":{\"text\":\"Radio\",\"tags\":[],\"flagged\":false}}]}"
+        let receive = target.review_import(file) ?? { fail NotFound {} }
+        assert receive.apply() == .InboxCopies([1])
+        let received = marrow.inbox(recipient) ?? { fail NotFound {} }
+        assert received.len() == 1 && received.row(0) == .Some((1,"Radio"))
+        assert shared_snapshot(received,tool) is .Some(clean) && clean.rows.is_empty() && clean.revision == 4
+        start_shared(mut b,config)
+        shared_input(mut b,sh,.Key { key: .Down, mods: ui.Mods {} },.None,config)
+        let other = Binding { account: "other", draft: 1 }
+        assert register(tool,mut other).is_some()
+        shared_input(mut b,sh,enter,.None,config)
+        assert b.notice.contains("changed") && b.list.row(b.cursor) == .Some((2,"Radio"))
+    }
+}

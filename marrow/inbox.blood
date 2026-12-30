@@ -218,12 +218,19 @@ pub fn Inbox.locate(list: Inbox, id: u64) -> Option<u64> {
 }
 
 // Literal local references only. Never resolve a path, URL or another profile.
-pub fn Inbox.neighbors(list: Inbox, index: u64) -> Vec<u64> {
+pub fn Inbox.connections(list: Inbox, index: u64, incoming: bool) -> Vec<u64> {
     let found: Vec<u64> = []
     if index >= list.len() || list.folder != .Inbox { return found }
+    if incoming {
+        let token = "[[draft:${list.rows[index].id}]]"
+        for i in 0..list.len() {
+            if i != index && list.rows[i].note.text.contains(token) { found.push(i) }
+        }
+        return found
+    }
     let text = list.rows[index].note.text
     let at = 0u64
-    while at < text.len() && found.len() < 6 {
+    while at < text.len() {
         let start = text.find_from("[[draft:", at) ?? { break }
         at = start + 8
         let end = at
@@ -231,21 +238,6 @@ pub fn Inbox.neighbors(list: Inbox, index: u64) -> Vec<u64> {
         if end == at || text.byte(at) == 48 || !text[end..].starts_with("]]") { continue }
         let id = std.num.parse_u64(text[at..end]) ?? { continue }
         if list.locate(id) is .Some(i) && i != index && !found.contains(i) { found.push(i) }
-    }
-    found
-}
-
-// Match the exact canonical token anywhere in each visible note, even beyond
-// its six map slots. A source appears once, in the current filtered order.
-pub fn Inbox.backlinks(list: Inbox, index: u64) -> Vec<u64> {
-    let found: Vec<u64> = []
-    if index >= list.len() || list.folder != .Inbox { return found }
-    let token = "[[draft:${list.rows[index].id}]]"
-    for i in 0..list.len() {
-        if i != index && list.rows[i].note.text.contains(token) {
-            found.push(i)
-            if found.len() == 6 { break }
-        }
     }
     found
 }

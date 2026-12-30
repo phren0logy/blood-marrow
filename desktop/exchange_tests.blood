@@ -1,0 +1,74 @@
+namespace desktop
+
+priv fn exchange_key(mut x: Exchange, list: marrow.Inbox, sh: ui.Window, key: ui.KeyIn, mods: ui.Mods = ui.Mods {})
+    needs { ui.WindowHost, std.sys.Fs } {
+    exchange_input(mut x,list,sh,.Key { key, mods })
+}
+
+test "visual exchange requires selection and distinct confirmation before writing" {
+    provide { ui.WindowHost, std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test } {
+        for arg in ["--profile","/lab","init"] { std.sys.Env.Test.push_arg(arg) }
+        assert marrow.run_cli() == 0
+        let list = sample_list(3) ?? { fail NotFound {} }
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let x = Exchange { look: Look {}, account: list.account_token(), cursor: 0 }
+        let file = "/lab/swift.json"
+        exchange_key(mut x,list,sh,.Char('e'))
+        exchange_key(mut x,list,sh,.Enter)
+        assert x.step == .Select && x.selected.is_empty()
+        exchange_key(mut x,list,sh,.Space)
+        exchange_key(mut x,list,sh,.Down)
+        exchange_key(mut x,list,sh,.Space)
+        exchange_key(mut x,list,sh,.Space)
+        exchange_key(mut x,list,sh,.Enter)
+        assert x.step == .Recipient && x.selected == [0]
+        x.field = page("0000000000000000000000000000000b",.Capture)
+        exchange_key(mut x,list,sh,.Enter)
+        assert x.step == .File
+        x.field = page(file,.Capture)
+        exchange_key(mut x,list,sh,.Enter)
+        assert x.step == .Inspect
+        let scene = ui.Scene.new<u8>(560.0,340.0)
+        let _ = scene.step_host_with(x,mut sh,draw_exchange)
+        let shown = scene.a11y.speak(ui.key("exchange").child("panel0").child("bytes"))
+        assert shown.contains(file) && shown.contains("wing 2") && !shown.contains("wing 1")
+        exchange_key(mut x,list,sh,.Char('y'))
+        exchange_key(mut x,list,sh,.Enter,ui.Mods { cmd: true })
+        assert x.armed
+        exchange_key(mut x,list,sh,.Char('y'),ui.Mods { shift: true })
+        assert !x.armed && !std.sys.Fs.exists(file)?
+        exchange_key(mut x,list,sh,.Enter,ui.Mods { cmd: true })
+        exchange_key(mut x,list,sh,.Char('y'))
+        assert x.step == .Done && std.sys.Fs.read_text(file)?.contains("wing 2")
+        assert !std.sys.Stdio.Capture.stdout_text()?.contains("wing 2")
+    }
+}
+
+test "visual exchange reviews every page before importing into an empty Inbox" {
+    provide { ui.WindowHost, std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture, std.sys.Env.Test } {
+        for arg in ["--profile","/lab","init"] { std.sys.Env.Test.push_arg(arg) }
+        assert marrow.run_cli() == 0
+        let list = marrow.inbox("/lab") ?? { fail NotFound {} }
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let x = Exchange { look: Look {}, account: list.account_token(), cursor: 0 }
+        let raw = r#"{"version":1,"notes":[{"destination":"TOKEN","account":"0000000000000000000000000000000a","id":8,"revision":7,"note":{"text":"BODY","tags":[],"flagged":false}}]}"#
+        let body = "sparrow"
+        for _ in 0..80 { body.push(" flies") }
+        let file = "/lab/import.json"
+        std.sys.write_text(file,raw.replace("TOKEN",x.account).replace("BODY",body))?
+        exchange_key(mut x,list,sh,.Char('i'))
+        x.field = page(file,.Capture)
+        exchange_key(mut x,list,sh,.Enter)
+        assert x.step == .Inspect && x.body.contains("#8 r7   Add separate Inbox copy.")
+        exchange_key(mut x,list,sh,.Enter,ui.Mods { cmd: true })
+        assert !x.armed && (marrow.inbox("/lab") ?? { fail NotFound {} }).len() == 0
+        while x.offset + REVIEW_PAGE < x.body.len() { exchange_key(mut x,list,sh,.Right) }
+        exchange_key(mut x,list,sh,.Enter,ui.Mods { cmd: true })
+        exchange_key(mut x,list,sh,.Char('y'))
+        assert x.step == .Done && x.body.contains("[1]")
+        let after = marrow.inbox("/lab") ?? { fail NotFound {} }
+        assert after.len() == 1 && after.row(0) == .Some((1,marrow.note_title(body)))
+    }
+}

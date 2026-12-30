@@ -1,0 +1,155 @@
+namespace mobile
+
+test "iPhone combines local tags flags and body search without editing the text" {
+    provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
+        std.sys.Fs.make_dir_all("/lab")?
+        assert marrow.create_profile("/lab")
+        let s = marrow.open_session("/lab", false) ?? { fail NotFound {} }
+        assert s.sync("Rain\nΔ", .Submit) is .Saved { id: 1, .. }
+        assert s.switch(false)
+        assert s.sync("Pond\nΔ  ", .Submit) is .Saved { id: 2, .. }
+        let c = Capture.new(move s, .Press)
+        c.model.line_mode = true
+        c.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 1))
+        let root = ui.key("capture")
+        let actions = root.child("actions")
+        let filters = root.child("filters")
+        let labels = root.child("labels")
+        let commit = wire(ui.engine.EV_COMMIT, 0.0, 0.0, 5)
+        tap(mut c, root.child("tabs").child("notes"), 10)
+        tap(mut c, filters.child("search"), 20)
+        tap(mut c, root.child("query"), 30)
+        line_event(mut c, commit, std.bytes.of_str("Δ"))
+        tap(mut c, root.child("apply"), 40)
+        assert c.model.inbox is .Some(all) && all.len() == 2
+        tap(mut c, root.child("Inbox-0").child("note-2"), 50, 360.0, 420.0, true)
+        tap(mut c, actions.child("tags"), 60)
+        tap(mut c, root.child("local-tag"), 70)
+        line_event(mut c, wire(ui.engine.EV_PREEDIT, 0.0, 0.0, 72), std.bytes.of_str("caf"))
+        c.frame(0)
+        assert c.surface.window.rect_of(labels.child("add")).is_none()
+        assert !c.commit(c.revision(), "stray", ui.doc.Selection {})
+        line_event(mut c, commit, std.bytes.of_str("café"))
+        tap(mut c, labels.child("add"), 80)
+        tap(mut c, labels.child("flag"), 90)
+        tap(mut c, root.child("tool").child("back"), 100)
+        assert c.model.text == "Pond\nΔ  "
+        tap(mut c, actions.child("done"), 110)
+        tap(mut c, filters.child("tag"), 120)
+        tap(mut c, root.child("tag-query"), 130)
+        line_event(mut c, commit, std.bytes.of_str("café"))
+        tap(mut c, root.child("apply"), 140)
+        tap(mut c, filters.child("flagged"), 150)
+        assert c.model.inbox is .Some(hit) && hit.len() == 1 && hit.locate(2) == .Some(0)
+        tap(mut c, root.child("Inbox-0").child("note-2"), 160, 360.0, 420.0, true)
+        tap(mut c, actions.child("tags"), 170)
+        tap(mut c, root.child("tags-0").child("remove-0"), 180)
+        tap(mut c, root.child("tool").child("back"), 190)
+        tap(mut c, actions.child("done"), 200)
+        assert c.model.inbox is .Some(empty) && empty.len() == 0
+        tap(mut c, root.child("folders").child("Inbox"), 210)
+        assert c.model.inbox is .Some(list) && list.len() == 2 && list.labels(0) == (true, [])
+        assert c.model.text == "Pond\nΔ  "
+    }
+}
+
+test "iPhone links select exact IDs preserve CRLF and follow both directions" {
+    provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
+        std.sys.Fs.make_dir_all("/lab")?
+        assert marrow.create_profile("/lab")
+        let s = marrow.open_session("/lab", false) ?? { fail NotFound {} }
+        for body in ["Lake\nA", "Lake\nB", "Pond\r\nΔ"] {
+            assert s.sync(body, .Submit) is .Saved { .. }
+            assert s.switch(false)
+        }
+        let c = Capture.new(move s, .Sonar)
+        c.model.line_mode = true
+        c.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 1))
+        let root = ui.key("capture")
+        let links = root.child("actions").child("links")
+        let result = root.child("results-0")
+        tap(mut c, root.child("tabs").child("notes"), 10)
+        tap(mut c, root.child("Inbox-0").child("note-3"), 20, 360.0, 420.0, true)
+        tap(mut c, root.child("lines").child("prev"), 30)
+        tap(mut c, links, 40)
+        tap(mut c, root.child("links").child("Add link"), 50)
+        tap(mut c, root.child("link-query"), 60)
+        line_event(mut c, wire(ui.engine.EV_COMMIT, 0.0, 0.0, 61), std.bytes.of_str("lake"))
+        tap(mut c, result.child("note-1"), 70)
+        assert c.model.text == "Pond [[draft:1]]\r\nΔ"
+        tap(mut c, links, 80)
+        tap(mut c, result.child("note-1"), 90)
+        assert c.model.text == "Lake\nA"
+        tap(mut c, links, 100)
+        tap(mut c, root.child("links").child("Backlinks"), 110)
+        tap(mut c, result.child("note-3"), 120)
+        assert c.model.text == "Pond [[draft:1]]\r\nΔ"
+        tap(mut c, links, 130)
+        tap(mut c, root.child("links").child("Add link"), 140)
+        let list = marrow.inbox("/lab") ?? { fail NotFound {} }
+        assert list.change(1, .Archive)
+        tap(mut c, result.child("note-2"), 150)
+        assert c.model.tool == .Insert && !c.model.notice.is_empty()
+        assert c.model.text == "Pond [[draft:1]]\r\nΔ"
+        assert list.open(0) is .Some(saved) && saved.text() == "Pond [[draft:1]]\r\nΔ"
+    }
+}
+
+test "iPhone label retries preserve a concurrent edit and reject invalid changes" {
+    provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
+        std.sys.Fs.make_dir_all("/lab")?
+        assert marrow.create_profile("/lab")
+        let s = marrow.open_session("/lab", false) ?? { fail NotFound {} }
+        assert s.edit_label(.Flag).is_none()
+        assert s.sync("Pond", .Submit) is .Saved { .. }
+        let initial = marrow.inbox("/lab") ?? { fail NotFound {} }
+        let writer = initial.open(0) ?? { fail NotFound {} }
+        assert writer.edit_label(.Add("   ")).is_none()
+        assert writer.edit_label(.Add("x\ny")).is_none()
+        assert writer.edit_label(.Remove(0)).is_none()
+        assert initial.open(0).is_some()
+        assert writer.edit_label(.Add("café")) == .Some(.Current)
+        let snapshot = marrow.inbox("/lab") ?? { fail NotFound {} }
+        assert writer.edit_label(.Add("café")).is_none()
+        assert snapshot.open(0).is_some()
+        let c = Capture.new(move s, .Relay)
+        c.model.line_mode = true
+        c.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 1))
+        let root = ui.key("capture")
+        tap(mut c, root.child("tabs").child("notes"), 10)
+        tap(mut c, root.child("Inbox-0").child("note-1"), 20, 360.0, 420.0, true)
+        tap(mut c, root.child("actions").child("tags"), 30)
+        assert writer.sync("Outside edit", .Flush) == .Current
+        tap(mut c, root.child("labels").child("flag"), 40)
+        assert c.model.outcome == .Failed && c.model.tool == .Closed
+        tap(mut c, root.child("retry"), 50)
+        assert c.model.outcome == .Failed && c.model.text == "Pond"
+        let list = marrow.inbox("/lab") ?? { fail NotFound {} }
+        assert list.labels(0) == (false, ["café"])
+        assert list.open(0) is .Some(winner) && winner.text() == "Outside edit"
+    }
+}
+
+test "iPhone opens the thirteenth backlink and preserves the source ID" {
+    provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
+        std.sys.Fs.make_dir_all("/lab")?
+        assert marrow.create_profile("/lab")
+        let s = marrow.open_session("/lab", false) ?? { fail NotFound {} }
+        let c = Capture.new(move s, .Relay)
+        c.model.line_mode = true
+        c.route(wire(ui.engine.EV_RESIZE, 360.0, 420.0, 1))
+        let root = ui.key("capture")
+        assert c.commit(0, "Pond", ui.doc.Selection {})
+        tap(mut c, root.child("actions").child("send"), 10)
+        for i in 0..13 {
+            let other = marrow.open_session("/lab", false) ?? { fail NotFound {} }
+            assert other.sync("Rain $i [[draft:1]]", .Submit) is .Saved { .. }
+        }
+        tap(mut c, root.child("after").child("open"), 20)
+        tap(mut c, root.child("actions").child("links"), 30)
+        tap(mut c, root.child("links").child("Backlinks"), 40)
+        tap(mut c, root.child("pages").child("next"), 50)
+        tap(mut c, root.child("results-12").child("note-2"), 60)
+        assert c.model.editor == .Draft(2) && c.model.text == "Rain 0 [[draft:1]]"
+    }
+}
