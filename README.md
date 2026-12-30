@@ -2,14 +2,16 @@
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/marrow.png">
-  <img src="docs/media/marrow.webp" width="960" alt="Marrow tour. Follow a Sonar link to an antenna checklist, append a battery reminder, find related notes by Fibril tag, see an illustrated Circulation transfer, then review and save a Markdown draft in an Obsidian vault.">
+  <img src="docs/media/marrow.webp" width="960" alt="Marrow tour. Follow a Sonar link to an antenna checklist, append a battery reminder, find notes by Fibril tag, see an illustrated offline file handoff with Circulation, then use Send out to review and save an Obsidian draft.">
 </picture>
 
 Watch “Bring spare batteries” go from Quick Capture to a radio checklist
 and on to an Obsidian vault. Along the way, type `[[Ant` to link the
 checklist by title, follow the link in **Sonar** and find the broadcast
 plan by its **Fibril** tag. The two-device animation illustrates
-[Circulation’s transfer trial](docs/transfer.md).
+[Circulation’s offline handoff](docs/transfer.md#in-the-desktop-app).
+**Send out** prepares a file. Move it privately, then use **Bring in**
+to review the copy after Circulation accepts it.
 
 [Download the tour with sound (MP4, 24 seconds, 3.6 MB)](docs/media/marrow.mp4?raw=true)
 
