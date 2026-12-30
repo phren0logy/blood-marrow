@@ -7,6 +7,23 @@ for tested bounds. Desktop rollout remains on hold.
 
 ## Bring in and Send out · observed locally
 
+Private test installs of `7672404` passed CLI help and disposable
+profile checks on all three desktops. Each repeated one numeric
+`receive` request, observed only ID 1 in Inbox and verified that
+`text 1 0` reproduced the original UTF-8 bytes including CRLF.
+Each retained its previous executable and settings. SHA-256 prefixes
+identify the installed programs.
+
+| Desktop | Marrow | Fibril CLI | Fibril picker |
+| --- | --- | --- | --- |
+| beefmarchy | `791d31e63ad3` | `da176432ea96` | `c277563624fb` |
+| Strix | `b5f9f55e50b2` | `da176432ea96` | `ce2c127d5f5d` |
+| Mac build 13 | `98a04c867da1` | `b2714e897000` | `156ccbbaad07` and `6224e170a321` |
+
+The private Sway pairing below ran on beefmarchy only. Installation
+opened no live windows or existing note libraries. This desktop change
+did not update iOS or lift the release hold.
+
 Based on `bb3722b` with Blood 0.0.26. The [CLI case](marrow/receive_tests.blood)
 kept unfinished Capture and Scratchpad text, reused a numeric delivery ID
 after a local edit and rejected changed input, blank text, an oversized
