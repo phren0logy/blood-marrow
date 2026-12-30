@@ -6,7 +6,7 @@
 </picture>
 
 **Carry a tag. Keep the note.** Capture a reminder, link a checklist and
-explore it in Sonar. Then watch **Send out** prepare just the `radio` tag
+explore it in Sonar. Then watch **Copy & export** prepare just the `radio` tag
 and its history. **Staged** means the file is still on your device.
 The animation illustrates the [manual handoff](docs/transfer.md#carry-one-fibril-tag).
 After Circulation releases the file, the receiver can review it in
@@ -43,37 +43,41 @@ See the [Linux trials](CLAIMS.md#linux-release-review--desktop-hold) and
 | Find or revise a note | **Notes** | Choose an Inbox note and edit its first line to rename it. **Done** returns to Notes. |
 
 Switching spaces leaves your writing where it was. If you start a list in
-Capture, open Capture again to finish it. To put that list in your library,
+Capture, choose **Resume Capture** in Notes to finish it. To put that list in your library,
 choose **Add to Inbox**. A click or tap gives you **Open note**. The desktop
 Ctrl+Enter shortcut saves to Inbox and closes immediately.
 
 Type `[[` and part of a title in the desktop editor, then press Tab to link
 the selected note. **Links → Linked from** shows which notes refer back.
-Select **Related** for connections or **Actions → Version history** to compare versions.
+Select **Actions → Related notes** for connections or **Actions → Version history** to compare versions.
 In the full Inbox, press **Ctrl+K** (**Cmd+K** on Mac) to search
 notes and actions together. Try a phrase from a note, `today`,
 `shared tags` or `layout`. Use **Actions** to
 [review a copy for another profile](docs/transfer.md).
 Archive and Trash keep notes available for recovery.
 
-### Bring in → Tag → Send out
+### Bring in → Add context → Copy & export
 
-In the full desktop **Notes → Inbox**, try this with an invented message.
+Try this in the full desktop **Notes → Inbox** with an invented message.
+See [the text exchange walkthrough](docs/text-exchange.md) for a worked example and planned integrations.
 
 1. Copy the part of an email you need. Choose **Bring in → Paste as new
    Inbox note**. Marrow selects the new note and leaves Capture and
    Scratchpad alone. For spoken input, open Capture and use system dictation
    where available, then choose **Add to Inbox**.
-2. Optionally choose **Tag…** to add context with [Fibril](#if-a-test-copy-is-already-installed).
-   Cancelling keeps the saved note. **Related** finds connections and
+2. Optionally choose **Add Fibril tag…** to add context with [Fibril](#if-a-test-copy-is-already-installed).
+   **Filter by tag** searches local tags. It never attaches one.
+   Cancelling the Fibril picker keeps the saved note. **Actions → Related notes** finds connections and
    **Actions → Shared tags** lets you narrow them to one tag with Tab.
-3. Select **Send out**. Copy just the note text to paste into an email
-   draft or coding agent, review a Markdown proposal for Obsidian, or
+3. Select **Copy & export**. Copy just the note text to paste into an email
+   draft or coding agent. **Copy as Markdown quote** adds `> ` to each line
+   on the clipboard, preserving the original. You can also review a Markdown
+   proposal for Obsidian or
    [prepare a file for Circulation](docs/transfer.md#in-the-desktop-app).
    The original stays in Inbox. Check the text and recipient before you
    send or run anything. Clipboard history may retain a copy.
 
-Want the same tag on another device? Choose **Send out → Carry a Fibril
+Want the same tag on another device? Choose **Copy & export → Carry a Fibril
 tag only…** on a tagged Inbox note. [Set up offline staging and receiver
 review](docs/transfer.md#carry-one-fibril-tag). Exporting the note is a
 separate action.
@@ -99,7 +103,7 @@ before using the output elsewhere.
 
 Try this on desktop with an invented note and a disposable vault.
 
-1. In **Notes**, select the Inbox note and choose **Send out → Review proposal…**.
+1. In **Notes**, select the Inbox note and choose **Copy & export → Review proposal…**.
 2. Enter a new Markdown file’s full path inside an existing `Proposals/`
    folder in your vault, such as `/mnt/Vault/Proposals/Antenna.md`.
 3. Choose **Preview**. Check the destination and text, then press
@@ -133,7 +137,7 @@ Neither compiler is needed to run it.
 Follow Blood's [setup steps](https://github.com/anomalyco/blood#get-started)
 and check `blood --version`. Use the newest official
 [release](https://github.com/anomalyco/blood/releases), including prereleases.
-On Linux Blood itself supports Clang 16+, but its [desktop UI package](https://github.com/anomalyco/blood/blob/v0.0.26/pkg/ui/README.md)
+On Linux Blood itself supports Clang 16+, but its [desktop UI package](https://github.com/anomalyco/blood/blob/v0.0.27/pkg/ui/README.md)
 requires Clang 19 or newer. On macOS use Xcode Command Line Tools
 16.3 or newer.
 

@@ -67,11 +67,11 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
     let store = "$dir/catalogue-$suffix"
     std.sys.Fs.make_dir_all(store)?
     let _ = std.sys.Process.run(isolated(tool, dir, display, ["--init", store.clone()]))?
-    let tags = if trace is .Compose { .. } { "create-tag 1 0 cafe\ncreate-tag 2 0 cafe仮名\ncreate-tag 3 0 cafex\ncreate-tag 4 0 cafe仮名x" }
-        else if trace is .Resume || trace is .Delayed { "create-tag 1 0 cafe\ncreate-tag 2 0 cafeteria" }
-        else { "create-tag 1 0 kitchen/a\ncreate-tag 2 0 kitchen/b" }
+    let tags = if trace is .Compose { .. } { "create-tag 1 0 cafe\ncreate-tag 3 0 cafe仮名\ncreate-tag 5 0 cafex\ncreate-tag 7 0 cafe仮名x" }
+        else if trace is .Resume || trace is .Delayed { "create-tag 1 0 cafe\ncreate-tag 3 0 cafeteria" }
+        else { "create-tag 1 0 kitchen/a\ncreate-tag 3 0 kitchen/b" }
     let seed = catalogue(tool, dir, display, store, "create 0 file fs - seed\n$tags\nquit\n")?
-    let seeded = if trace is .Compose { 5u64 } else { 3u64 }
+    let seeded = if trace is .Compose { 9u64 } else { 5u64 }
     if !seed.ends_with("rev $seeded\n") { return false }
     let profile = "$dir/profile-$suffix"
     let init = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "init"]))?
@@ -123,7 +123,7 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
         hotplug_line(mut app, mut reply)?
         if reply != "Shared tag added. Check note in Notes.\n" { return false }
         let result = std.json.decode<Response>(assignment(tool, dir, display, store, account)?) ?? { return false }
-        if result.code != "ok" || result.revision != 5 || result.objects.len() != 1 ||
+        if result.code != "ok" || result.revision != 7 || result.objects.len() != 1 ||
             result.objects[0].tags.len() != 1 || result.objects[0].tags[0].name != "kitchen/b" { return false }
         let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Escape"]))?
         if app.wait_within(5000000000)? != .Some(.Code(0)) { return false }
@@ -140,7 +140,7 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
         let api = isolated(tool, dir, display, ["--api", store.clone()])
         let raw = query(api, r#"{"version":1,"op":"resolve_tag","name":"cafe"}"#)?
         let target = std.json.decode<Resolution>(raw) ?? { std.sys.Stdio.eprintln("invalid tag resolution"); return false }
-        if target.code != "ok" || target.revision != 4 || target.tag.name != "cafe" || target.tag.id.is_empty() { std.sys.Stdio.eprintln(raw); return false }
+        if target.code != "ok" || target.revision != 6 || target.tag.name != "cafe" || target.tag.id.is_empty() { std.sys.Stdio.eprintln(raw); return false }
         if trace is .Delayed {
             // Registration and the chooser use real Fibril. Only Marrow's
             // next API call goes to the delayed process.
@@ -173,7 +173,7 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
         let actual = assignment(tool, dir, display, store, account.as_str() ?? { std.sys.Stdio.eprintln("invalid account"); return false })?
         std.sys.Stdio.eprintln("expected ${target.tag.id}, read $actual")
         let result = std.json.decode<Response>(actual) ?? { return false }
-        if result.revision != 5 || result.objects.len() != 1 || result.objects[0].tags.len() != 1 ||
+        if result.revision != 7 || result.objects.len() != 1 || result.objects[0].tags.len() != 1 ||
             result.objects[0].tags[0].id != target.tag.id || result.objects[0].tags[0].name != "cafe" || result.code != "ok" {
             return false
         }
@@ -190,7 +190,7 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
             let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Escape"]))?
             if !expect_line(mut app, "Saved to Inbox. Tagging cancelled.\n")? { return false }
             let untagged = catalogue(tool, dir, display, store, "get 1\nquit\n")?
-            if !untagged.ends_with(" 1 []\nrev 6\n") { return false }
+            if !untagged.ends_with(" 1 []\nrev 10\n") { return false }
             let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["r"]))?
             if !mapped(dir, display, ipc, "fibrilpicker")? { return false }
         }
@@ -205,11 +205,11 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
         if !retry_picker(dir, display, ipc, tool, store, account, repeated, mut app)? { return false }
     }
     let (tag, revision) = match trace {
-        .Resume | .Delayed => ("cafe", 5u64),
-        .Compose { outcome: .Commit, .. } => ("cafe仮名x", 7u64),
-        .Compose { outcome: .Cancel, .. } => ("cafex", 7u64),
-        .Compose { outcome: .CancelThenDown, .. } => ("cafe", 7u64),
-        _ => ("kitchen/b", 6u64),
+        .Resume | .Delayed => ("cafe", 7u64),
+        .Compose { outcome: .Commit, .. } => ("cafe仮名x", 11u64),
+        .Compose { outcome: .Cancel, .. } => ("cafex", 11u64),
+        .Compose { outcome: .CancelThenDown, .. } => ("cafe", 11u64),
+        _ => ("kitchen/b", 8u64),
     }
     std.sys.Stdio.eprintln("picker return: verify catalogue and note")
     let found = catalogue(tool, dir, display, store, "find $tag\nquit\n")?
@@ -279,20 +279,20 @@ priv fn retry_picker(dir: str, display: str, ipc: str, tool: str, store: str, ac
     let api = isolated(tool, dir, display, ["--api", store.clone()])
     let raw = query(api, r#"{"version":1,"op":"resolve_tag","name":"kitchen/b"}"#)?
     let target = std.json.decode<Resolution>(raw) ?? { return false }
-    if target.code != "ok" || target.revision != 4 || target.tag.name != "kitchen/b" || target.tag.id.is_empty() { return false }
+    if target.code != "ok" || target.revision != 6 || target.tag.name != "kitchen/b" || target.tag.id.is_empty() { return false }
     for stale in [true, false] {
         let attempt = if stale { "stale" } else { "fresh" }
         std.sys.Stdio.eprintln("picker launch: $attempt retry")
         // Both cancellation and the rejected stale choice must leave this exact draft bare.
         let before = std.json.decode<Response>(assignment(tool, dir, display, store, account)?) ?? { return false }
-        if before.code != "ok" || before.revision != (if stale { 4 } else { 5 }) ||
+        if before.code != "ok" || before.revision != (if stale { 6 } else { 7 }) ||
             before.objects.len() != 1 || !before.objects[0].tags.is_empty() { return false }
         let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [if repeated { "rr" } else { "r" }]))?
         if !mapped(dir, display, ipc, "fibrilpicker")? { return false }
         std.sys.Stdio.eprintln("picker selection: $attempt")
         if stale {
-            let changed = catalogue(tool, dir, display, store, "rename 4 kitchen/a revised\nquit\n")?
-            if !changed.ends_with("rev 5\n") { return false }
+            let changed = catalogue(tool, dir, display, store, "rename 6 kitchen/a revised\nquit\n")?
+            if !changed.ends_with("rev 7\n") { return false }
         }
         // The old name remains an alias after the rename. Select by
         // canonical name again, independent of the revised sort order.
@@ -308,7 +308,7 @@ priv fn retry_picker(dir: str, display: str, ipc: str, tool: str, store: str, ac
         if reply != expected { return false }
     }
     let after = std.json.decode<Response>(assignment(tool, dir, display, store, account)?) ?? { return false }
-    after.code == "ok" && after.revision == 6 && after.objects.len() == 1 && after.objects[0].tags.len() == 1 &&
+    after.code == "ok" && after.revision == 8 && after.objects.len() == 1 && after.objects[0].tags.len() == 1 &&
         after.objects[0].tags[0].id == target.tag.id && after.objects[0].tags[0].name == "kitchen/b"
 }
 
@@ -553,7 +553,7 @@ test "only activation sent before keyboard enter can explain a missing first pre
 @derive(std.Json)
 priv struct Resolution { version: u64, code: str, revision: u32, objects: Vec<Object>, capabilities: Vec<str>, tag: Tag }
 
-// The seed already advanced the catalogue to revision 3 before init.
+// The seed already advanced the catalogue to revision 5 before init.
 // Revision zero can recover an existing tuple but cannot create one.
 priv fn assignment(tool: str, dir: str, display: str, store: str, account: str) -> str
     needs { std.sys.Process } fails { std.sys.IoError } {
@@ -606,7 +606,7 @@ priv fn original_draft(cli: str, dir: str, display: str, profile: str) -> bool
 priv fn untagged(tool: str, dir: str, display: str, store: str, account: str) -> bool
     needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
     let unchanged = catalogue(tool, dir, display, store, "get 1\nfind afé/Δ\nquit\n")?
-    unchanged.ends_with("rev 4\n") && unchanged.contains("#1 draft marrow $account 1 []\nrev 4\n") &&
+    unchanged.ends_with("rev 6\n") && unchanged.contains("#1 draft marrow $account 1 []\nrev 6\n") &&
         !std.sys.Fs.exists("$store/picker-trace")?
 }
 
@@ -655,13 +655,13 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
     let profile = "$dir/notes-$i"
     std.sys.Fs.make_dir_all(store)?
     let _ = std.sys.Process.run(isolated(tool, dir, display, ["--init", store.clone()]))?
-    let seed = catalogue(tool, dir, display, store, "create 0 file fs - seed\ncreate-tag 1 0 afé/Δ\ncreate-tag 2 0 café/Δ\nquit\n")?
-    if !seed.ends_with("rev 3\n") { std.sys.Stdio.eprintln(seed); return false }
+    let seed = catalogue(tool, dir, display, store, "create 0 file fs - seed\ncreate-tag 1 0 afé/Δ\ncreate-tag 3 0 café/Δ\nquit\n")?
+    if !seed.ends_with("rev 5\n") { std.sys.Stdio.eprintln(seed); return false }
     let target = if loss == .IntentionalSuffix { "afé/Δ" } else { "café/Δ" }
     let api = isolated(tool, dir, display, ["--api", store.clone()])
     let resolved = query(api, "{\"version\":1,\"op\":\"resolve_tag\",\"name\":\"$target\"}")?
     let expected_tag = std.json.decode<Resolution>(resolved) ?? { return false }
-    if expected_tag.code != "ok" || expected_tag.revision != 3 || expected_tag.tag.name != target || expected_tag.tag.id.is_empty() { return false }
+    if expected_tag.code != "ok" || expected_tag.revision != 5 || expected_tag.tag.name != target || expected_tag.tag.id.is_empty() { return false }
     trace.stage = "start editor"
     let init = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "init"]))?
     let field = std.json.Cursor.new(init.stdout).field("account") ?? { return false }
@@ -821,17 +821,17 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
     std.sys.Stdio.eprintln("hotplug $i $status")
     trace.stage = "assignment readback"
     let found = catalogue(tool, dir, display, store, "find $target\nquit\n")?
-    if !found.contains("#1 draft") || !found.ends_with("[$target]\nrev 5\n") { std.sys.Stdio.eprintln(found); return false }
+    if !found.contains("#1 draft") || !found.ends_with("[$target]\nrev 7\n") { std.sys.Stdio.eprintln(found); return false }
     {
         trace.stage = "confirmation identity"
         let raw = assignment(tool, dir, display, store, trace.account)?
         let reply = std.json.decode<Response>(raw) ?? { return false }
-        if reply.code != "ok" || reply.revision != 5 || reply.objects.len() != 1 { return false }
+        if reply.code != "ok" || reply.revision != 7 || reply.objects.len() != 1 { return false }
         let object = reply.objects[0]
         if object.tags.len() != 1 || object.tags[0].name != target || object.tags[0].id != expected_tag.tag.id { return false }
         if std.sys.Env.var("MARROW_REQUIRE_TRACE") == .Some("1") || std.sys.Fs.exists("$store/picker-trace")? {
             let row = std.sys.Fs.read_regular_bounded_nofollow("$store/picker-trace", 16384)?.to_str() ?? { return false }
-            let expected = "{\"query\":\"$target\",\"draft\":${std.json.encode(object.id)},\"tag\":${std.json.encode(object.tags[0].id)},\"name\":\"$target\",\"revision\":4,\"code\":\"ok\"}\n"
+            let expected = "{\"query\":\"$target\",\"draft\":${std.json.encode(object.id)},\"tag\":${std.json.encode(object.tags[0].id)},\"name\":\"$target\",\"revision\":6,\"code\":\"ok\"}\n"
             if row != expected { return false }
             std.sys.Stdio.eprintln("confirmation $i $row")
         }

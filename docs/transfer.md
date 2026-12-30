@@ -7,6 +7,9 @@ your writing private. The file includes the tag's history, which may
 reveal earlier names. It excludes the note, its assignments and other tags.
 To copy the actual writing, use [Inbox snapshots](#reviewed-inbox-snapshots).
 
+Use Fibril `eb8a709` with fresh test catalogues. Earlier exports can include
+the identifier of the item used to create a tag. Do not share those files.
+
 Use two disposable homes with separate [Fibril configurations](../README.md#if-a-test-copy-is-already-installed).
 For staging inside Marrow, put this in the sender's
 `~/.config/marrow/circulation.json` with the absolute path to your trusted
@@ -17,8 +20,8 @@ digits, hyphens or underscores.
 {"binary":"/absolute/path/to/circulation-link","sender":"desk","receiver":"laptop"}
 ```
 
-1. In **Notes → Inbox**, select a saved note. Use **Tag…** to attach
-   `radio` if needed. Choose **Send out → Carry a Fibril tag only…**.
+1. In **Notes → Inbox**, select a saved note. Use **Add Fibril tag…** to attach
+   `radio` if needed. Choose **Copy & export → Carry a Fibril tag only…**.
    Review one tag in Fibril. **Write file** creates a local
    `~/fibril-tags-….txt`. Escape before writing creates nothing.
 2. Review the device labels, paths, run ID and BLAKE3 digest in Marrow.
@@ -59,7 +62,7 @@ which can use Circulation, a library for exchanging records between devices.
 
 ## In the desktop app
 
-For one note, select it in **Notes → Inbox** and choose **Send out →
+For one note, select it in **Notes → Inbox** and choose **Copy & export →
 Export this note for Circulation**. Enter the receiving account and a new
 absolute JSON path. Review and confirm as in step 2 below. The file stays
 on this device until you move it.

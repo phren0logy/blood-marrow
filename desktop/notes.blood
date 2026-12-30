@@ -16,15 +16,16 @@ priv fn notes_header(b: Browser, mut v: ui.View<u8>) {
         }
         return
     }
-    switcher(l, mut v, .Browse, b.list.pad_title() ?? "")
+    switcher(l, mut v, .Browse, b.list.pad_title() ?? "", b.list.has_capture())
     let folder = b.list.folder()
-    let tag = if b.tag.is_empty() { "Tag…" } else { "#${b.tag}" }
+    let tag = if b.tag.is_empty() { "Filter by tag" } else { "#${b.tag}" }
     let search = if b.query.is_empty() { "Search Inbox…" } else { "Find · ${b.query}" }
-    let controls: [(u8,str,bool);7] = [(150,if filtered(b) { "Clear filters" } else { "Inbox" },folder == .Inbox && !filtered(b)),
+    let controls: [(u8,str,bool);8] = [(150,if filtered(b) { "Clear filters" } else { "Inbox" },folder == .Inbox && !filtered(b)),
         (153,"Flagged",b.flagged),(154,tag,!b.tag.is_empty()),(155,search,!b.query.is_empty()),
-        (151,"Archive",folder == .Archive),(152,"Trash",folder == .Trash),(107,"Actions…",false)]
+        (151,"Archive",folder == .Archive),(152,"Trash",folder == .Trash),(158,"Bring in…",false),(107,"Actions…",false)]
     v.row("folders", ui.Box { h: .Fixed(35.0), gap: 4.0, align: .Center }) { mut v =>
         for (id,label,active) in controls {
+            if id == 158 && (!b.wide || folder != .Inbox || b.stale || b.list.len() == 0) { continue }
             if id == 107 && (folder != .Inbox || b.stale || b.list.len() > 0) { continue }
             let style = mono(if active { l.accent } else { l.ink },12.0)
             style.bg = .Some(if active { l.selection } else { l.bg })
@@ -60,7 +61,7 @@ priv fn empty_notes(b: Browser, mut v: ui.View<u8>) {
             let title = if b.stale { "List changed or unavailable" } else if filtered(b) { "No matching notes in Inbox" }
                 else { match b.list.folder() { .Inbox => "Inbox is empty", .Archive => "Archive is empty", .Trash => "Trash is empty" } }
             v.text("message",title,v.style(heading_style(l)))
-            let label = if b.stale { "Refresh" } else if filtered(b) || b.list.folder() != .Inbox { "Show all Inbox notes" } else { "Open Capture" }
+            let label = if b.stale { "Refresh" } else if filtered(b) || b.list.folder() != .Inbox { "Show all Inbox notes" } else if b.list.has_capture() { "Resume Capture" } else { "Open Capture" }
             let style = mono(l.bg,13.0)
             style.bg = .Some(l.accent)
             let id: u8 = if b.stale { 114 } else if filtered(b) || b.list.folder() != .Inbox { 150 } else { 201 }

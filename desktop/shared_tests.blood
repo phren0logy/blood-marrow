@@ -26,7 +26,7 @@ test "Actions exposes every Inbox operation at minimum width and rejects mixed c
         let enter = ui.Input.Key { key: .Enter, mods: ui.Mods {} }
         assert action_input(mut b,sh,enter,.None) == .Related
         for (button,term,intent) in [(158u8,"paste",BrowserIntent.PasteNote),(158,"circulation",.BringFile),
-            (159,"circulation",.SendFile),(159,"email",.CopyNote),(159,"carry",.CarryTag),
+            (159,"circulation",.SendFile),(159,"email",.CopyNote(.Plain)),(159,"quote",.CopyNote(.Quote)),(159,"carry",.CarryTag),
             (158,"tag file",.TagPath),(159,"obsidian",.Stay)] {
             assert click_note(mut b,button) == .Stay
             assert action_input(mut b,sh,.Commit { text: term.clone(), composed: true },.None) == .Stay
@@ -82,7 +82,7 @@ test "Fibril lookup groups by exact tag and refuses a stale jump without registe
         let second = register(api,mut c) ?? { fail NotFound {} }
         let added = read_reply(api,"{\"version\":1,\"op\":\"create_tag\",\"revision\":2,\"id\":\"$first\",\"name\":\"sea/pier\"}") ?? { fail NotFound {} }
         let tag = added.objects[0].tags[0].id
-        assert read_reply(api,"{\"version\":1,\"op\":\"assign\",\"revision\":3,\"id\":\"$second\",\"tag\":\"$tag\"}") is .Some(ok) && ok.code == "ok"
+        assert read_reply(api,"{\"version\":1,\"op\":\"assign\",\"revision\":${added.revision},\"id\":\"$second\",\"tag\":\"$tag\"}") is .Some(ok) && ok.code == "ok"
         let sh = ui.Window.headless(.Dark)
         defer sh.close()
         let config = Option.Some(api)
@@ -90,7 +90,7 @@ test "Fibril lookup groups by exact tag and refuses a stale jump without registe
         press_list(mut b,.Char('1'))
         assert b.list.row(b.cursor) == .Some((1,"Pier"))
         start_shared(mut b,config)
-        assert b.shared is .Some(data) && data.hits.len() == 2 && data.revision == 4
+        assert b.shared is .Some(data) && data.hits.len() == 2 && data.revision == 5
         shared_input(mut b,sh,.Commit { text: "RADIO", composed: true },.None,config)
         assert b.shared is .Some(d) && d.hits.len() == 1
         shared_input(mut b,sh,.Key { key: .Tab, mods: ui.Mods {} },.None,config)
@@ -100,7 +100,7 @@ test "Fibril lookup groups by exact tag and refuses a stale jump without registe
         assert b.list.row(b.cursor) == .Some((2,"Radio"))
         assert navigate(mut b,.Char('x'),ui.Mods {}) == .Exchange
         let .Some(tool) = config else { fail NotFound {} }
-        assert catalogue_revision(tool) == .Some(4)
+        assert catalogue_revision(tool) == .Some(5)
         let recipient = dir.join("recipient")?
         assert marrow.create_profile(recipient)
         let target = marrow.inbox(recipient) ?? { fail NotFound {} }
@@ -122,7 +122,7 @@ test "Fibril lookup groups by exact tag and refuses a stale jump without registe
         assert receive.apply() == .InboxCopies([1])
         let received = marrow.inbox(recipient) ?? { fail NotFound {} }
         assert received.len() == 1 && received.row(0) == .Some((1,"Radio"))
-        assert shared_snapshot(received,tool) is .Some(clean) && clean.rows.is_empty() && clean.revision == 4
+        assert shared_snapshot(received,tool) is .Some(clean) && clean.rows.is_empty() && clean.revision == 5
         start_shared(mut b,config)
         shared_input(mut b,sh,.Key { key: .Down, mods: ui.Mods {} },.None,config)
         let other = Binding { account: "other", draft: 1 }
@@ -142,9 +142,8 @@ priv fn exported_tag(tool: str, dir: str, source: str, name: str) -> str
     std.sys.Fs.read_text(path) ?? ""
 }
 
-priv fn carry_tag(api: Picker, dir: str, source: str, name: str, expected: str) -> bool
-    needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
-    let file = exported_tag(api.api,dir,source,name)?
+priv fn accept_tag(api: Picker, dir: str, file: str, expected: str) -> bool
+    needs { std.sys.Process } fails { std.sys.IoError } {
     if file.is_empty() { return false }
     let review = query(isolated(api.api,dir,"",["--receive",api.store.clone()]),file)?.trim().split("\ncode ")
     if review.len() != 2 || review[0] != expected { return false }
@@ -172,8 +171,15 @@ test "Same tag closes a stale selection after a carried merge and rename" {
             let _ = std.sys.Process.run(isolated(api.api,dir.path(),"",["--init",store.clone()]))?
         }
         // The sender's key 2 also exists locally. Only the tag travels.
-        let _ = catalogue(api.api,dir.path(),"",desk,"create 0 draft marrow $account 2\ncreate-tag 1 0 harbor\ncreate-tag 2 0 private\nquit\n")?
-        assert carry_tag(api,dir.path(),desk,"harbor","new tag harbor")?
+        let _ = catalogue(api.api,dir.path(),"",desk,"create 0 draft marrow $account 2\ncreate-tag 1 0 harbor\ncreate-tag 3 0 private\nquit\n")?
+        let sender = Picker { api: api.api.clone(), binary: "", store: desk.clone() }
+        let source = lookup_notes(sender,account,["2"]) ?? { fail NotFound {} }
+        assert source.objects.len() == 1 && source.objects[0].tags.len() == 2
+        let first_use = source.objects[0].id
+        assert !first_use.is_empty()
+        let file = exported_tag(api.api,dir.path(),desk,"harbor")?
+        assert file.contains("harbor") && !file.contains(first_use) && !file.contains("private")
+        assert accept_tag(api,dir.path(),file,"new tag harbor")?
         let _ = catalogue(api.api,dir.path(),"",api.store,"create 1 draft marrow $account 1\nassign 2 0 harbor\nquit\n")?
         let sh = ui.Window.headless(.Dark)
         defer sh.close()
@@ -186,8 +192,10 @@ test "Same tag closes a stale selection after a carried merge and rename" {
         assert old.hits == [0u64] && !old.related.is_empty() && old.rows[0].index == 1
         let retired = old.related.clone()
         let api = config ?? { fail NotFound {} }
-        let _ = catalogue(api.api,dir.path(),"",desk,"create-tag 3 0 sea\nmerge 4 harbor sea\nrename 5 sea ocean\nquit\n")?
-        assert carry_tag(api,dir.path(),desk,"ocean","harbor becomes ocean (also harbor, sea)\nitem #0 changes from [harbor] to [ocean]")?
+        let _ = catalogue(api.api,dir.path(),"",desk,"create-tag 5 0 sea\nmerge 7 harbor sea\nrename 8 sea ocean\nquit\n")?
+        let merged = exported_tag(api.api,dir.path(),desk,"ocean")?
+        assert !merged.contains(first_use)
+        assert accept_tag(api,dir.path(),merged,"harbor becomes ocean (also harbor, sea)\nitem #0 changes from [harbor] to [ocean]")?
         shared_input(mut b,sh,enter,.None,config)
         assert b.shared.is_none() && b.cursor == 0 && b.notice.contains("changed")
         press_list(mut b,.Char('r'))
@@ -205,4 +213,12 @@ test "Same tag closes a stale selection after a carried merge and rename" {
         shared_input(mut b,sh,enter,.None,config)
         assert b.list.row(b.cursor) == .Some((1,"Local pier"))
     }
+}
+
+test "copy as quote preserves indentation, empty lines and the final line ending" {
+    let text = "Tide Δ\r\n\r\n  café  \r\n"
+    assert copy_text(text,.Plain) == text
+    assert copy_text(text,.Quote) == "> Tide Δ\r\n> \r\n>   café  \r\n"
+    assert copy_text("a\nb",.Quote) == "> a\n> b"
+    assert copy_text("",.Quote) == ""
 }

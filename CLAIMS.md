@@ -5,6 +5,34 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Capture and exchange · observed on Linux
+
+The invariant is that browsing, cancelling an archive and copying a
+transformed note leave the original intact. Only an explicit paste adds
+another note. On the changes following `a93c82b`, Blood 0.0.27 passed
+195 uncached headless tests and both lint checks. The [toolbar
+test](desktop/browser_tests.blood) exercised Relay, Press and Sonar at
+800 × 480. [Mobile touch events](mobile/surface_tests.blood) moved
+between two Unicode lines at 740 × 145 and submitted once. These are
+headless samples. No physical phone or macOS verification for this change.
+
+Thirteen isolated desktop tests passed in network-disabled Linux Sway
+with invented data. The [clipboard trial](desktop/inbox_tests.blood)
+read back the original, plain paste and quoted paste by ID. The
+[composition trials](desktop/ime_tests.blood) required a picker built
+with Wayland text-input-v3 headers. An earlier build without them never
+activated the input method. SHA-256 prefixes were `932288398c59` for
+development Marrow, `2b24656394eb` for the optimized Fibril picker
+(source `eb8a709`, disposable manifests updated for Blood 0.0.27),
+`3dbe23240437` for the Fibril CLI (same source on 0.0.26) and
+`8503299d36cd` for Circulation. The [editor trial](workflow/editor.blood)
+also passed with optimized Marrow `70687e6383fa`.
+
+The [tag export test](desktop/shared_tests.blood) checks that neither
+initial export nor export after a merge includes the first draft ID.
+Use fresh catalogues with Fibril `eb8a709`. The earlier trial below
+did not check this ID and the earlier format could disclose it.
+
 ## One tag through Circulation · observed locally
 
 At `afa3f8d` with Blood 0.0.26 the [private Notes trial](desktop/carry_tests.blood)

@@ -27,10 +27,9 @@ priv fn note_tools(b: Browser, mut v: ui.View<u8>) {
             if !b.trail.is_empty() { v.button_box("back", "← Back", .Fixed(76.0), .Fill, button, 8) }
             v.button_box("edit", "Edit note", .Fixed(96.0), .Fill, primary, 13)
             v.button_box("links", if b.links != .Closed { "Hide links" } else { "Links…" }, .Fixed(91.0), .Fill, button, 108)
-            v.button_box("related", "Related", .Fixed(78.0), .Fill, button, 113)
-            v.button_box("tag", "Tag…", .Fixed(68.0), .Fill, button, 162)
-            v.button_box("bring", "Bring in", .Fixed(84.0), .Fill, button, 158)
-            v.button_box("send", "Send out", .Fixed(84.0), .Fill, button, 159)
+            v.button_box("tag", "Add Fibril tag…", .Fixed(132.0), .Fill, button, 162)
+            v.button_box("send", "Copy & export", .Fixed(124.0), .Fill, button, 159)
+            v.button_box("archive", "Archive…", .Fixed(86.0), .Fill, button, 97)
             v.rect("space", ui.Box { w: .Fill })
             v.button_box("more", "Actions   ${modifier()}+K", .Fixed(134.0), .Fill, button, 107)
         }

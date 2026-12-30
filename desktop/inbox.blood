@@ -74,7 +74,7 @@ priv fn destination(action: marrow.InboxAction) -> str {
 }
 
 @derive(Copy, Eq)
-priv enum BrowserIntent { Stay, Close, Edit, CopyNote, PasteNote, TagNote, CarryTag, TagPath, ReceiveTags, BringFile, SendFile, Preview, History, Exchange, SharedTags, Related, Sonar, Switch(Task), SetLayout(Layout), Daily(marrow.DailyAction) }
+priv enum BrowserIntent { Stay, Close, Edit, CopyNote(CopyStyle), PasteNote, TagNote, CarryTag, TagPath, ReceiveTags, BringFile, SendFile, Preview, History, Exchange, SharedTags, Related, Sonar, Switch(Task), SetLayout(Layout), Daily(marrow.DailyAction) }
 
 priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent needs { std.sys.Fs } {
     let plain = !mods.cmd && !mods.ctrl && !mods.opt && !mods.shift
@@ -211,7 +211,7 @@ priv fn draw_inbox(b: Browser, mut v: ui.View<u8>) {
             v.text("heading", heading, if press { strong } else { marker })
             v.text("range", "${layout_hint(b.look)}      $range", muted)
         }
-        if b.review.is_none() && b.pending.is_none() { switcher(b.look, mut v, .Browse) }
+        if b.review.is_none() && b.pending.is_none() { switcher(b.look, mut v, .Browse, "", b.list.has_capture()) }
         let panels = v.open_row("panels", ui.Box { h: .Fill, gap: 16.0 })
         v.col("rows", ui.Box { h: .Fill, gap: 3.0 }) { mut v =>
             if count == 0 { v.text("empty", "No drafts in $title", muted) }
@@ -332,7 +332,7 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
         }
         match intent {
                 .Daily(action) => daily(mut b,action),
-                .CopyNote => copy_note(mut b,sh),
+                .CopyNote(style) => copy_note(mut b,sh,style),
                 .TagNote => tag_note(mut b,appearance.optional_picker),
                 .CarryTag => { let message = carry_note_tag(mut b,appearance.optional_picker); b.notice = message },
                 .TagPath => begin_prompt(mut b,.TagFile),

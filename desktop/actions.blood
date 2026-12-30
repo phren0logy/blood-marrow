@@ -18,7 +18,8 @@ priv fn note_commands(b: Browser, needle: str) -> Vec<(str,Command)> {
     let (id,_) = b.list.row(b.cursor) ?? { return rows }
     for (menu,name,cmd) in [(Menu.All,"Related notes",Command.Go(.Related)),
         (.All,"Add a Fibril tag…",.Go(.TagNote)),
-        (Menu.Send,"Copy note text for email or agent",.Go(.CopyNote)),
+        (Menu.Send,"Copy note text for email or agent",.Go(.CopyNote(.Plain))),
+        (.Send,"Copy as Markdown quote",.Go(.CopyNote(.Quote))),
         (.Send,"Review proposal…   /   Obsidian",.Shortcut(109)),
         (.Send,"Export this note for Circulation…",.Go(.SendFile)),
         (.Send,"Carry a Fibril tag only…   /   Keep note private",.Go(.CarryTag)),
@@ -94,13 +95,13 @@ priv fn draw_actions(b: Browser, mut v: ui.View<u8>) {
     v.col("actions",ui.Box { h: .Fill, gap: 7.0, style: paper }.with_pad_all(20.0)) { mut v =>
         let rows = commands(b)
         let (start,end) = page_bounds(b.action_cursor,rows.len())
-        let title = match b.actions { .Bring => "BRING IN", .Send => "SEND OUT", _ => "ACTIONS" }
+        let title = match b.actions { .Bring => "BRING IN", .Send => "COPY & EXPORT", _ => "ACTIONS" }
         masthead(l,mut v,"INBOX   /   $title","↑ ↓   Select     Enter   Run     $end / ${rows.len()}")
         let q = b.field.doc.text()
         let at = b.field.selection.caret
         let prompt = match b.actions {
             .Bring => "Paste selected text or review a file. Capture stays separate.",
-            .Send => "Choose note text or a tag. The original stays here.",
+            .Send => "Your note stays in Inbox. Choose what to copy.",
             _ => "Find an action, layout or note in this view…",
         }
         v.text("query",if q.is_empty() && b.field.preedit.is_empty() { prompt } else { "${q[..at]}${b.field.preedit}▏${q[at..]}" },v.style(heading_style(l)))
@@ -122,9 +123,21 @@ priv fn draw_actions(b: Browser, mut v: ui.View<u8>) {
     }
 }
 
-priv fn copy_note(mut b: Browser, sh: ui.Window) needs { ui.WindowHost, std.sys.Fs } {
+@derive(Copy, Eq)
+priv enum CopyStyle { Plain, Quote }
+
+priv fn copy_text(text: str, style: CopyStyle) -> str {
+    if style == .Plain || text.is_empty() { return text.clone() }
+    let final_break = text.ends_with("\n")
+    let end = if final_break { text.len()-1 } else { text.len() }
+    let lines = text[..end].clone().replace("\n","\n> ")
+    if final_break { "> $lines\n" } else { "> $lines" }
+}
+
+priv fn copy_note(mut b: Browser, sh: ui.Window, style: CopyStyle) needs { ui.WindowHost, std.sys.Fs } {
     let note = b.list.open(b.cursor) ?? { b.notice = "Note changed · Refresh before copying"; return }
-    b.notice = if sh.clipboard_write(note.text()) { "Note copied · Paste into your destination" } else { "Clipboard unavailable" }
+    b.notice = if !sh.clipboard_write(copy_text(note.text(),style)) { "Clipboard unavailable" }
+        else if style == .Quote { "Markdown quote copied · Original unchanged" } else { "Note copied · Paste into your destination" }
 }
 
 priv fn paste_note(mut b: Browser, sh: ui.Window) needs { ui.WindowHost, std.sys.Fs, std.sys.Random } {
@@ -149,7 +162,7 @@ priv fn tag_note(mut b: Browser, config: Option<Picker>) needs { std.sys.Fs, std
     let binding = Binding { account: b.list.account_token(), draft: id }
     let state = pick(api,mut binding,.Pending)
     b.notice = match state {
-        .Attached(_) => "Tagged #$id · Send out → Carry a Fibril tag only",
+        .Attached(_) => "Tagged #$id · Copy & export → Carry a Fibril tag only",
         .Cancelled => "Tagging cancelled · Note #$id kept",
         .Stale => "Tags changed · Review tags again for #$id",
         .Failed => "Could not tag #$id · Check Fibril",

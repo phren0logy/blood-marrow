@@ -70,7 +70,7 @@ priv fn carry_trial(dir: str, display: str, ipc: str, binary: str) -> bool
         let list = marrow.inbox(profile) ?? { return false }
         if sender {
             std.sys.write_text("$config/circulation.json",std.json.encode(Route { binary: link.clone(), sender: "desk", receiver: "laptop" }))?
-            let _ = catalogue(tool,dir,display,store,"create 0 file fs - seed\ncreate-tag 1 0 radio\ncreate-tag 2 0 private\nquit\n")?
+            let _ = catalogue(tool,dir,display,store,"create 0 file fs - seed\ncreate-tag 1 0 radio\ncreate-tag 3 0 private\nquit\n")?
             if (list.paste("Secret beacon") ?? 0u64) != 1 || (list.paste("Another note") ?? 0u64) != 2 { return false }
         }
         let before = std.sys.Fs.read("$store/catalogue.fibril")?

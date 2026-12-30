@@ -2,7 +2,7 @@ namespace desktop
 
 test "editor distinguishes a new capture from the Scratchpad and preserves conflicting post-submit text" {
     provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture } {
-        assert page("",.Capture).status == "New · Type to autosave"
+        assert page("",.Capture).status == "Type to autosave in Capture"
         assert page("",.Pad).status == "Empty Scratchpad"
         assert marrow.create_profile("/writing")
         let s = marrow.open_session("/writing",false) ?? { fail NotFound {} }
@@ -31,7 +31,7 @@ test "editor buttons name each destination and accept pointer and accessibility 
         let close = bar.child("close")
         for width in [320.0f32, 400.0, 480.0, 560.0] {
             let scene = ui.Scene.new<u8>(width, 340.0)
-            for (surface, label, status) in [(Surface.Capture, "Add to Inbox", "Saved in Quick Capture"),
+            for (surface, label, status) in [(Surface.Capture, "Add to Inbox", "Saved in Capture · Resume here"),
                 (.Pad, "Move to Inbox", "Saved in Scratchpad"), (.Saved(7), "Done", "Saved in Inbox")] {
                 let p = page("River walk\nLeave at six", surface)
                 editor_focus(mut p, mut scene, true)

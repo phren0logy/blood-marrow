@@ -98,7 +98,7 @@ priv fn status(m: Model) -> str {
         .Empty => "Write something first",
         .Saved { .. } => if m.editor == .Pad { "Moved to Inbox" } else { "Added to Inbox" },
         .Hidden | .Current => if m.composing { "Finish composing" } else {
-            match m.editor { .Capture => "Saved in Capture", .Pad => "Saved in Scratchpad", .Draft(_) => "Saved in Inbox" }
+            match m.editor { .Capture => if m.text.is_empty() { "Type to autosave in Capture" } else { "Saved in Capture" }, .Pad => "Saved in Scratchpad", .Draft(_) => "Saved in Inbox" }
         },
     }
 }
@@ -154,7 +154,7 @@ priv fn draw_header(m: Model, mut v: ui.View<Action>, active: ui.StyleId, second
     if navigable(m) && (v.height() >= 340.0 || m.inbox.is_some()) {
         v.row("tabs", ui.Box { gap: 6.0 }) { mut v =>
             let editing = m.inbox.is_none()
-            v.button_box("capture", "Capture", .Fill, .Fixed(44.0), if editing && m.editor == .Capture { active } else { secondary }, .Capture)
+            v.button_box("capture", if m.inbox is .Some(list) && list.has_capture() { "Resume" } else { "Capture" }, .Fill, .Fixed(44.0), if editing && m.editor == .Capture { active } else { secondary }, .Capture)
             v.button_box("pad", "Scratchpad", .Fill, .Fixed(44.0), if editing && m.editor == .Pad { active } else { secondary }, .Pad)
             v.button_box("notes", "Notes", .Fill, .Fixed(44.0), if editing { secondary } else { active }, .Notes(.Inbox))
         }
@@ -186,7 +186,7 @@ priv fn draw_editor(m: Model, mut v: ui.View<Action>, secondary: ui.StyleId, com
                     else { "${m.text[..from]}› $current${m.text[until..]}" }, ui.StyleId.none())
             }
         }
-        if !m.composing && v.height() >= 340.0 && (from > 0 || until < m.text.len()) {
+        if !m.composing && !compact_bar && v.height() >= 270.0 && (from > 0 || until < m.text.len()) {
             v.row("lines", ui.Box { gap: 10.0 }) { mut v =>
                 if from > 0 { v.button_box("prev", "Previous line", .Fill, .Fixed(44.0), secondary, .Previous) }
                 if until < m.text.len() { v.button_box("next", "Next line", .Fill, .Fixed(44.0), secondary, .Next) }
@@ -219,7 +219,9 @@ priv fn draw_actions(m: Model, mut v: ui.View<Action>, active: ui.StyleId, secon
     } else if !m.composing && (m.outcome == .Current || m.outcome == .Empty) {
         v.row("actions", ui.Box { gap: 10.0 }) { mut v =>
             if compact_bar {
-                layout_button(m.mode, mut v, secondary)
+                let (from,until) = current_line(m)
+                if from > 0 { v.button_box("prev", "Prev", .Fixed(58.0), .Fixed(52.0), secondary, .Previous) }
+                if until < m.text.len() { v.button_box("next", "Next", .Fixed(58.0), .Fixed(52.0), secondary, .Next) }
             }
             if m.editor is .Draft(_) {
                 if m.line_mode {

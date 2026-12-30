@@ -31,7 +31,7 @@ Follow the [README build steps](../README.md#build-marrow). On Linux, run
 
 - If `libwgpu_native.so` is absent from the list, the standard build omitted
   window support. You can still use the command line. To enable the window,
-  check the [Blood UI requirements](https://github.com/anomalyco/blood/blob/v0.0.26/pkg/ui/README.md)
+  check the [Blood UI requirements](https://github.com/anomalyco/blood/blob/v0.0.27/pkg/ui/README.md)
   and rebuild with the headers and libraries installed.
 - If a library is listed as `not found`, the executable needs that library
   to start. Fix the library installation before trying either interface.
@@ -72,7 +72,7 @@ The trial discards registration and tag replies, switches drafts and checks
 both stores. Each draft is saved once. A fork registers the same local ID
 under a new account with no inherited shared tags. An idle catalogue
 session stays open during removal, lookup and reassignment of an unused tag.
-See the [editor contract](https://github.com/phren0logy/blood-fibril/blob/0d8de63fd2d0fcbcaa41994810af4426c14b024e/docs/editor-api.md).
+See the [editor contract](https://github.com/phren0logy/blood-fibril/blob/eb8a709bd5b925ece48fe2a77e10a2b10957963e/docs/editor-api.md).
 
 ## Recover unsaved text
 
@@ -101,7 +101,7 @@ Wait for the search field before typing. Select again after a query edit,
 focus change or IME commit or cancellation. Wait for the displayed
 canonical name and verify it before confirming. Queued keys can confirm
 before repaint. Plain Return never attaches a tag. Escape cancels.
-These are [picker bindings](https://github.com/phren0logy/blood-fibril/blob/0d8de63fd2d0fcbcaa41994810af4426c14b024e/desktop/main.blood),
+These are [picker bindings](https://github.com/phren0logy/blood-fibril/blob/eb8a709bd5b925ece48fe2a77e10a2b10957963e/desktop/main.blood),
 separate from submitting a Marrow capture.
 
 The [picker reply](../desktop/tagging.blood) pairs stdout with the process
@@ -405,7 +405,7 @@ Append a filter to isolate a [picker trial](../desktop/tagging_tests.blood).
 | `-k "private replacement loss"` | One idle recovery and eight focused cases wait for keyboard enter with no held keys. |
 | `-k "private editor checks"` | Send 100 unpaced replacement sequences within the 420-second limit. |
 
-Set `MARROW_REQUIRE_TRACE=1` with the [diagnostic picker](https://github.com/phren0logy/blood-fibril/blob/0d8de63fd2d0fcbcaa41994810af4426c14b024e/lab/README.md#picker-confirmation-probe)
+Set `MARROW_REQUIRE_TRACE=1` with the [diagnostic picker](https://github.com/phren0logy/blood-fibril/blob/eb8a709bd5b925ece48fe2a77e10a2b10957963e/lab/README.md#picker-confirmation-probe)
 to require matching confirmation traces. Keep traces private. On timeout
 inspect the printed path. Use `BLOOD_JOBS=1` on a busy host.
 

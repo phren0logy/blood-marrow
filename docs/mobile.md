@@ -15,7 +15,8 @@ Relay, Sonar and Press change the appearance while keeping your place.
   **Add to Inbox** creates a note and clears Capture.
 * **Scratchpad** holds a separate work in progress. **Move to Inbox** moves
   that same note out of the pad. Its history stays with it.
-* **Notes** opens the Inbox. A nonblank Scratchpad appears above the first
+* **Notes** opens the Inbox. If Capture has unfinished text, its tab reads
+  **Resume**. A nonblank Scratchpad appears above the first
   page so you can resume it. Tap a title or excerpt to edit an Inbox note.
   Edits save in place. **Done** returns to its page. Use **Previous** and
   **Next** for lists longer than 12 notes. **Archive** and **Trash** show
@@ -30,7 +31,7 @@ Device layout and keyboard behavior need separate verification.
 ### Search, tags and links
 
 In **Notes → Inbox**, combine **Search** (literal, case-sensitive body
-text), **Tag** (one exact local tag) and **Flagged**. Tap **Apply filter**
+text), **Tag filter** (one exact local tag) and **Flagged**. Tap **Apply filter**
 or press Return. A blank field clears that filter. **Back** cancels.
 **Done** keeps the filters when you return from a note. Tap **Inbox** to
 reset them and show the Scratchpad again.
@@ -189,12 +190,13 @@ session. A new launch opens the profile in the app container.
 
 UIKit mirrors a single-line field. Blood shows the document above it,
 replaces only the current line on commit and inserts a line after it on
-Return. With at least 340 points of height, use Previous line or Next line
+Return. With at least 270 points of height, use Previous line or Next line
 to revise completed rows. Finish composing first. The stock controller rejects
 multiline paste. A host with a multiline editor can use the full
 `marrow_input` interface above. The [touch and host tests](../mobile/surface_tests.blood)
 run headlessly. Below 270 points of available height the header collapses.
-On wide screens the layout switch moves beside the writing actions. Below 170
+At least 480 points wide, **Prev** and **Next** replace the layout switch
+beside the writing actions when there are adjacent lines. Below 170
 points the earlier lines are hidden until more room becomes available.
 
 ## Simulator app

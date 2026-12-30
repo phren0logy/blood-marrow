@@ -165,14 +165,15 @@ test "landscape keyboard preserves the stock field through rotation and composit
         c.frame(0)
         assert line_focus(c) && c.model.text == "café\n"
         let field = c.surface.window.rect_of(line) ?? { fail NotFound {} }
-        let mode = c.surface.window.rect_of(actions.child("layout")) ?? { fail NotFound {} }
+        assert c.surface.window.rect_of(actions.child("layout")).is_none()
+        let prev = c.surface.window.rect_of(actions.child("prev")) ?? { fail NotFound {} }
         let keep = c.surface.window.rect_of(actions.child("keep")) ?? { fail NotFound {} }
         let submit = c.surface.window.rect_of(send) ?? { fail NotFound {} }
-        for r in [field, mode, keep, submit] {
+        for r in [field, prev, keep, submit] {
             assert r.x >= 0.0 && r.y >= 0.0 && r.right() <= 740.0 && r.bottom() <= 145.0
             assert r.w >= 44.0 && r.h >= 44.0
         }
-        assert field.bottom() <= mode.y && mode.right() <= keep.x && keep.right() <= submit.x
+        assert field.bottom() <= prev.y && prev.right() <= keep.x && keep.right() <= submit.x
         line_event(mut c, wire(ui.engine.EV_PREEDIT, 0.0, 0.0, 40), std.bytes.of_str("かな"))
         c.frame(0)
         assert c.surface.window.rect_of(send).is_none()
@@ -194,8 +195,11 @@ test "landscape keyboard preserves the stock field through rotation and composit
         c.frame(0)
         assert !c.done() && marrow.tray_state("/lab") == .Some((0, true))
         c.route(wire(ui.engine.EV_RESIZE, 740.0, 145.0, 74))
-        tap(mut c, actions.child("layout"), 75, 740.0, 145.0)
-        assert c.layout() == .Press && c.model.text == "café\n仮名"
+        tap(mut c, actions.child("prev"), 75, 740.0, 145.0)
+        assert current_line(c.model) == (0,5)
+        tap(mut c, actions.child("next"), 77, 740.0, 145.0)
+        assert current_line(c.model) == (6,12)
+        assert c.layout() == .Sonar && c.model.text == "café\n仮名"
         tap(mut c, send, 80, 740.0, 145.0)
         assert c.done() && marrow.tray_state("/lab") == .Some((1, false))
         let list = marrow.inbox("/lab") ?? { fail NotFound {} }

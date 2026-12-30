@@ -293,7 +293,12 @@ test "Notes keeps links and append reviews reachable in all layouts at minimum d
             let scene = ui.Scene.new<u8>(800.0,480.0)
             let _ = scene.step_host_with(b,mut sh,draw_inbox)
             let right = 0.0f32
-            for (key,code) in [("edit",13u8),("links",108),("related",113),("tag",162),("bring",158),("send",159),("more",107)] {
+            assert scene.a11y.speak(root.child("modes").child("1")).contains("Resume Capture")
+            assert scene.a11y.speak(root.child("folders").child("154")).contains("Filter by tag")
+            assert scene.a11y.speak(root.child("folders").child("158")).contains("Bring in")
+            assert click_note(mut b,97) == .Stay && b.pending.is_some()
+            assert click_note(mut b,110) == .Stay && b.pending.is_none() && b.list.len() == 7
+            for (key,code) in [("edit",13u8),("links",108),("tag",162),("send",159),("archive",97),("more",107)] {
                 let id = tools.child(key)
                 let area = scene.rect_of(id) ?? { fail NotFound {} }
                 assert area.x >= right && area.right() <= 800.0 && area.h >= 30.0 && area.bottom() <= 480.0

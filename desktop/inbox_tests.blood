@@ -272,12 +272,14 @@ priv fn clipboard_trial(dir: str, display: str, ipc: str, binary: str) -> bool
     let app = launch_child(isolated(binary,dir,display,["--profile",profile.clone(),"inbox"]))?
     defer std.sys.IoChild.abort(move app)
     if !mapped(dir,display,ipc,"io.github.phren0logy.marrowlab")? { return false }
-    for action in ["copy note","paste as new"] {
+    for action in ["copy note","paste as new","markdown quote","paste as new"] {
         let _ = std.sys.Process.run(isolated("/usr/bin/wtype",dir,display,["-M","ctrl","k","-m","ctrl",action.clone(),"-k","Return"]))?
         std.sys.Clock.sleep(std.time.millis(350))
     }
     let list = marrow.inbox(profile) ?? { return false }
-    if list.len() != 2 { std.sys.Stdio.eprintln("Expected a separate pasted note"); return false }
+    if list.len() != 3 { std.sys.Stdio.eprintln("Expected a separate pasted note"); return false }
+    let quote = std.sys.Process.run(isolated(binary,dir,display,["--profile",profile.clone(),"text","3","0"]))?
+    if quote.stdout != "> Voice memo Δ\n> Email the studio.  " { return false }
     for id in ["1","2"] {
         let output = std.sys.Process.run(isolated(binary,dir,display,["--profile",profile.clone(),"text",id.clone(),"0"]))?
         if output.stdout != text { return false }

@@ -64,7 +64,7 @@ test "mobile resume refuses a replacement profile after keep and submit" {
             std.sys.Fs.rename("$path/original",file)?
             tap(mut c,root.child("after").child("resume"),40)
             assert !c.done() && c.model.text == (if send { "" } else { "tide\nΔ" })
-            assert status(c.model) == "Saved in Capture"
+            assert status(c.model) == (if send { "Type to autosave in Capture" } else { "Saved in Capture" })
         }
     }
 }

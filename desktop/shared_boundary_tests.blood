@@ -59,8 +59,8 @@ test "Fibril joins 257 Inbox notes across pages and rechecks the selected note b
         let added = read_reply(api,"{\"version\":1,\"op\":\"create_tag\",\"revision\":3,\"id\":\"${refs[0]}\",\"name\":\"sea/pier\"}") ?? { fail NotFound {} }
         assert added.code == "ok"
         let tag = added.objects[0].tags[0].id
-        assert read_reply(api,"{\"version\":1,\"op\":\"assign\",\"revision\":4,\"id\":\"${refs[1]}\",\"tag\":\"$tag\"}") is .Some(assigned) && assigned.code == "ok"
-        assert read_reply(api,"{\"version\":1,\"op\":\"create_tag\",\"revision\":5,\"id\":\"${refs[2]}\",\"name\":\"sea/piers\"}") is .Some(other) && other.code == "ok"
+        assert read_reply(api,"{\"version\":1,\"op\":\"assign\",\"revision\":${added.revision},\"id\":\"${refs[1]}\",\"tag\":\"$tag\"}") is .Some(assigned) && assigned.code == "ok"
+        assert read_reply(api,"{\"version\":1,\"op\":\"create_tag\",\"revision\":6,\"id\":\"${refs[2]}\",\"name\":\"sea/piers\"}") is .Some(other) && other.code == "ok"
         let sh = ui.Window.headless(.Dark)
         defer sh.close()
         let config = Option.Some(api)
@@ -69,7 +69,7 @@ test "Fibril joins 257 Inbox notes across pages and rechecks the selected note b
         let enter = ui.Input.Key { key: .Enter, mods: ui.Mods {} }
         assert navigate(mut b,.Char('s'),ui.Mods {}) == .SharedTags
         start_shared(mut b,config)
-        assert b.shared is .Some(all) && all.rows.len() == 3 && all.revision == 6
+        assert b.shared is .Some(all) && all.rows.len() == 3 && all.revision == 8
         shared_input(mut b,sh,.Commit { text: "Far", composed: false },.None,config)
         assert b.shared is .Some(far) && far.hits.len() == 1 && far.rows[far.hits[0]].index == 256
         shared_input(mut b,sh,tab,.None,config)
@@ -114,6 +114,6 @@ test "Fibril joins 257 Inbox notes across pages and rechecks the selected note b
         }
         assert b.list.len() == 1 && b.list.locate(2).is_none()
         let .Some(tool) = config else { fail NotFound {} }
-        assert catalogue_revision(tool) == .Some(6)
+        assert catalogue_revision(tool) == .Some(8)
     }
 }

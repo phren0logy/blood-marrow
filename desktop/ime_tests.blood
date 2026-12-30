@@ -233,7 +233,7 @@ priv fn compose_picker(dir: str, display: str, tool: str, store: str, outcome: C
     }
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-k", "Return", "-k", "Down", "-M", "ctrl", "-k", "Return", "-k", "Return", "-m", "ctrl"]))?
     let pending = catalogue(tool, dir, display, store, "get 1\nquit\n")?
-    if !pending.ends_with(" 1 []\nrev 6\n") || !pending.contains("#1 draft marrow ") {
+    if !pending.ends_with(" 1 []\nrev 10\n") || !pending.contains("#1 draft marrow ") {
         std.sys.Stdio.eprintln("attachment during preedit: $pending")
         return false
     }
@@ -254,7 +254,7 @@ priv fn compose_picker(dir: str, display: str, tool: str, store: str, outcome: C
     if serial == 0 { return false }
     let cleared = catalogue(tool, dir, display, store, "get 1\nquit\n")?
     if cleared != pending { std.sys.Stdio.eprintln("attachment before reselection: $cleared"); return false }
-    std.sys.Stdio.eprintln("commit=$commit, untagged at revision 6 before reselection, IME serial $serial")
+    std.sys.Stdio.eprintln("commit=$commit, untagged at revision 10 before reselection, IME serial $serial")
     select_first(dir, display)?
 }
 

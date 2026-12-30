@@ -13,7 +13,7 @@ priv fn draw_notes(list: marrow.Inbox, index: u64, failed: bool, filters: Filter
     if folder == .Inbox {
         v.row("filters", ui.Box { gap: 6.0 }) { mut v =>
             v.button_box("search", "Search", .Fill, .Fixed(44.0), if filters.query.is_empty() { secondary } else { active }, .Tool(.Search))
-            v.button_box("tag", "Tag", .Fill, .Fixed(44.0), if filters.tag.is_empty() { secondary } else { active }, .Tool(.ByTag))
+            v.button_box("tag", "Tag filter", .Fill, .Fixed(44.0), if filters.tag.is_empty() { secondary } else { active }, .Tool(.ByTag))
             v.button_box("flagged", "Flagged", .Fill, .Fixed(44.0), if filters.flagged { active } else { secondary }, .Flagged)
         }
     }

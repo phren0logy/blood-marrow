@@ -34,7 +34,7 @@ priv struct Page {
 
 priv fn saved_in(surface: Surface, empty: bool) -> str {
     match surface {
-        .Capture => if empty { "New · Type to autosave" } else { "Saved in Quick Capture" },
+        .Capture => if empty { "Type to autosave in Capture" } else { "Saved in Capture · Resume here" },
         .Pad => if empty { "Empty Scratchpad" } else { "Saved in Scratchpad" },
         .Saved(_) => "Saved in Inbox",
     }

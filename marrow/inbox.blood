@@ -9,6 +9,7 @@ pub struct Inbox {
     priv links: Vec<Connections>,
     priv order: u64,
     priv pad: Option<str>,
+    priv unfinished: bool,
     priv query: str,
     priv tag: str,
     priv flagged: bool,
@@ -103,9 +104,10 @@ priv fn snapshot(path: str, folder: Folder, query: str = "", flagged: bool = fal
     }
     let links = if folder == .Inbox { index_links(rows) } else { [] }
     .Some(Inbox { path: path.clone(), account: owner.account.clone(), folder, rows, links, order: ordering(owner),
-        pad, query: query.clone(), flagged, tag: tag.clone() })
+        unfinished: !owner.stash.text.is_empty(), pad, query: query.clone(), flagged, tag: tag.clone() })
 }
 
+pub fn Inbox.has_capture(list: Inbox) -> bool { list.unfinished }
 pub fn Inbox.pad_title(list: Inbox) -> Option<str> { list.pad.clone() }
 
 pub fn Inbox.filter(mut list: Inbox, query: str, flagged: bool, tag: str) -> bool needs { std.sys.Fs } {

@@ -191,7 +191,7 @@ priv fn carry_note_tag(mut b: Browser, config: Option<Picker>) -> str needs { st
     let reply = lookup_notes(api,b.list.account_token(),["$id"]) ?? { return unavailable }
     if reply.code != "ok" || reply.objects.len() != 1 || reply.objects[0].kind != "draft" { return unavailable }
     let obj = reply.objects[0]
-    if obj.tags.is_empty() { return "No Fibril tags on #$id · Choose Tag… first" }
+    if obj.tags.is_empty() { return "No Fibril tags on #$id · Choose Add Fibril tag… first" }
     if obj.id.is_empty() { return unavailable }
     let result = tag_file(config,"--carry",obj.id) ?? { return "Check Fibril before retrying" }
     let home = std.sys.Env.var("HOME") ?? { return "Check Fibril before retrying" }
