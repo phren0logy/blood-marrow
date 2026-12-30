@@ -49,9 +49,14 @@ priv fn shared_matches(mut data: Shared, query: str) {
     }
 }
 
+priv fn lookup_notes(config: Picker, account: str, keys: Vec<str>) -> Option<Response> needs { std.sys.Process } {
+    let request = "{\"version\":1,\"op\":\"lookup\",\"app\":\"marrow\",\"account\":${std.json.encode(account)},\"keys\":${std.json.encode(keys)}}"
+    read_reply(config,request)
+}
+
 priv fn shared_snapshot(list: marrow.Inbox, config: Picker) -> Option<Shared> needs { std.sys.Process } {
     let data = Shared { revision: catalogue_revision(config)? }
-    let account = std.json.encode(list.account_token())
+    let account = list.account_token()
     let start = 0u64
     while start < list.len() {
         let count = std.num.min(256u64,list.len()-start)
@@ -60,8 +65,7 @@ priv fn shared_snapshot(list: marrow.Inbox, config: Picker) -> Option<Shared> ne
             let (id,_) = list.row(i)?
             keys.push("$id")
         }
-        let request = "{\"version\":1,\"op\":\"lookup\",\"app\":\"marrow\",\"account\":$account,\"keys\":${std.json.encode(keys)}}"
-        if !add_matches(mut data,list,start,count,read_reply(config,request)?) { return .None }
+        if !add_matches(mut data,list,start,count,lookup_notes(config,account,keys)?) { return .None }
         start += count
     }
     shared_matches(mut data,"")

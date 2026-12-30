@@ -26,7 +26,8 @@ test "Actions exposes every Inbox operation at minimum width and rejects mixed c
         let enter = ui.Input.Key { key: .Enter, mods: ui.Mods {} }
         assert action_input(mut b,sh,enter,.None) == .Related
         for (button,term,intent) in [(158u8,"paste",BrowserIntent.PasteNote),(158,"circulation",.BringFile),
-            (159,"circulation",.SendFile),(159,"email",.CopyNote),(159,"obsidian",.Stay)] {
+            (159,"circulation",.SendFile),(159,"email",.CopyNote),(159,"carry",.CarryTag),
+            (158,"tag file",.TagPath),(159,"obsidian",.Stay)] {
             assert click_note(mut b,button) == .Stay
             assert action_input(mut b,sh,.Commit { text: term.clone(), composed: true },.None) == .Stay
             assert action_input(mut b,sh,enter,.None) == intent
@@ -131,11 +132,20 @@ test "Fibril lookup groups by exact tag and refuses a stale jump without registe
     }
 }
 
+priv fn exported_tag(tool: str, dir: str, source: str, name: str) -> str
+    needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+    let offer = query(isolated(tool,dir,"",["--share",source.clone(),name.clone()]),"")?.trim().split("\ncode ")
+    if offer.len() != 2 || !std.enc.is_lower_hex(offer[1]) { return "" }
+    let path = "$dir/check-${offer[1]}.txt"
+    let status = query(isolated(tool,dir,"",["--send",source.clone(),offer[1].clone(),path.clone(),name.clone()]),"")?
+    if status != "wrote $path\n" { return "" }
+    std.sys.Fs.read_text(path) ?? ""
+}
+
 priv fn carry_tag(api: Picker, dir: str, source: str, name: str, expected: str) -> bool
-    needs { std.sys.Process } fails { std.sys.IoError } {
-    let offer = query(isolated(api.api,dir,"",["--share",source.clone(),name.clone()]),"")?.trim().split("\ncode ")
-    if offer.len() != 2 { return false }
-    let file = query(isolated(api.api,dir,"",["--send",source.clone(),offer[1].clone(),name.clone()]),"")?
+    needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+    let file = exported_tag(api.api,dir,source,name)?
+    if file.is_empty() { return false }
     let review = query(isolated(api.api,dir,"",["--receive",api.store.clone()]),file)?.trim().split("\ncode ")
     if review.len() != 2 || review[0] != expected { return false }
     query(isolated(api.api,dir,"",["--accept",api.store.clone(),review[1].clone()]),file)? == "saved\n"

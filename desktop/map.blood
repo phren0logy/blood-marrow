@@ -94,6 +94,7 @@ priv fn desk(b: Browser, mut v: ui.View<u8>) {
                 v.text("status", status, v.style(mono(l.accent)))
             }
             let help = if b.review.is_some() || b.pending.is_some() { "Y  Confirm    Esc  Cancel" }
+            else if !b.notice.is_empty() { "" }
             else if folder != .Inbox { "↑ ↓  Select    U  Restore    Tab  Folder    Esc  Close" }
             else {
                 if total > 6 {

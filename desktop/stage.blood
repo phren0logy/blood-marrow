@@ -1,0 +1,94 @@
+namespace desktop
+
+@derive(std.Json)
+priv struct Route { binary: str, sender: str, receiver: str }
+
+priv struct Stage {
+    route: Route, source: str, run: str, digest: str, output: str,
+    done: bool = false,
+}
+
+// Only the picker returns a path. CLI acknowledgements are never file names.
+priv fn carried_path(result: std.sys.Output, home: str) -> Option<str> {
+    if result.timed_out || result.status != .Code(0) { return .None }
+    let path = result.stdout.trim()
+    let name = std.path.file_name(path) ?? { return .None }
+    if result.stdout != "$path\n" || !home.starts_with("/") || path != std.path.join(home,name) ||
+        ambiguous_name(path) || name.len() != 28 || !name.starts_with("fibril-tags-") ||
+        !name.ends_with(".txt") || !std.enc.is_lower_hex(name[12..24]) { return .None }
+    .Some(path)
+}
+
+priv fn tag_bytes(path: str) -> Option<str> needs { std.sys.Fs } {
+    let bytes = std.sys.Fs.read_regular_bounded_nofollow(path,1048576) ?? { return .None }
+    let hash = std.enc.hex_32(std.crypto.sha256(bytes))
+    if (std.path.file_name(path) ?? { return .None }) != "fibril-tags-${hash[..12]}.txt" { return .None }
+    try bytes.to_str()
+}
+
+priv fn prepare_stage(home: str, path: str) -> Option<Stage> needs { std.sys.Fs, std.sys.Process, std.sys.Random } {
+    let config = std.sys.Fs.read_text("$home/.config/marrow/circulation.json") ?? { return .None }
+    let route = std.json.decode<Route>(config) ?? { return .None }
+    if !route.binary.starts_with("/") || route.sender == route.receiver { return .None }
+    for label in [route.sender.clone(),route.receiver.clone()] {
+        if label.is_empty() || label.len() > 48 { return .None }
+        for i in 0..label.len() {
+            let c = label.byte(i)
+            if !std.text.is_ascii_alnum(c) && c != 45 && c != 95 { return .None }
+        }
+    }
+    let run = std.text.to_hex(std.sys.Random.bytes(8) ?? { return .None })
+    let raw = tag_bytes(path)?
+    let review = pipe_request(route.binary,["offline-digest",run.clone()],raw) ?? { return .None }
+    let digest = review.stdout
+    if review.timed_out || review.status != .Code(0) || digest.len() != 64 || !std.enc.is_lower_hex(digest) { return .None }
+    .Some(Stage { route, source: path.clone(), run, digest: digest.clone(), output: "$home/$run.pending" })
+}
+
+priv fn stage_file(s: Stage) -> str needs { std.sys.Fs, std.sys.Process } {
+    let raw = tag_bytes(s.source) ?? { return "Tag file changed or unavailable · Review again" }
+    let uncertain = "Check the pending file before retrying"
+    let reply = pipe_request(s.route.binary,["stage-file",s.run.clone(),s.route.sender.clone(),s.route.receiver.clone(),s.digest.clone(),s.output.clone()],raw) ?? { return uncertain }
+    if reply.timed_out || !reply.stdout.is_empty() { return uncertain }
+    if reply.status == .Code(3) { return "Changed file or name taken · Nothing staged" }
+    if reply.status != .Code(0) { return uncertain }
+    "Staged locally · Move ${s.run}.pending privately"
+}
+
+priv fn stage_input(mut b: Browser, input: ui.Input, click: Option<u8>) needs { std.sys.Fs, std.sys.Process } {
+    if click == .Some(170) || input is .Key { key: .Escape, .. } { b.stage = .None; b.stage_armed = false; return }
+    let .Some(s) = std.mem.replace(mut b.stage,.None) else { return }
+    defer { b.stage = .Some(move s) }
+    if s.done || !b.wide { return }
+    let prepare = click == .Some(171) || (input is .Key { key: .Enter, mods } && mods.cmd && !mods.shift && !mods.opt)
+    let confirm = click == .Some(172) || (input is .Key { key: .Char('y'), mods } && !mods.cmd && !mods.ctrl && !mods.opt && !mods.shift)
+    if b.stage_armed && confirm {
+        b.notice = stage_file(s)
+        s.done = true
+        b.stage_armed = false
+    } else if prepare || input is .Key { .. } || input is .Preedit { .. } { b.stage_armed = prepare }
+}
+
+priv fn draw_stage(b: Browser,s: Stage,mut v: ui.View<u8>) {
+    let l = b.look
+    let paper = v.style(ui.Style { bg: .Some(l.bg) })
+    let ink = v.style(mono(l.ink,14.0))
+    let accent = v.style(mono(l.accent,14.0))
+    v.col("stage",ui.Box { h: .Fill, style: paper, gap: 12.0 }.with_pad_all(20.0)) { mut v =>
+        masthead(l,mut v,"CIRCULATION   /   TAG ONLY","LOCAL   ·   NOT SENT")
+        v.text("sender","From   ${s.route.sender}",ink)
+        v.text("receiver","To     ${s.route.receiver}",ink)
+        v.text("intro","One tag and its history. No note text or assignments. The pending file is plaintext.",ink)
+        v.scroll("paths",ui.Box { h: .Fill }) { mut v =>
+            v.text("details","Source    ${s.source}\nPending   ${s.output}\nRun       ${s.run}\nBLAKE3    ${s.digest}",ink)
+        }
+        v.text("notice",if !b.wide { "Enlarge the window to review" } else if b.stage_armed { "Create the pending file here? The recipient reviews separately." } else { b.notice.clone() },accent)
+        v.row("buttons",ui.Box { h: .Fixed(40.0), gap: 10.0 }) { mut v =>
+            v.button_box("back","Esc   Back to note",.Fill,.Fill,ink,170)
+            if !s.done && b.wide {
+                if b.stage_armed { v.button_box("approve","Y   Create pending file",.Fill,.Fill,accent,172) }
+                else { v.button_box("prepare","${modifier()}+Enter   Prepare to stage",.Fill,.Fill,accent,171) }
+            }
+        }
+    }
+}

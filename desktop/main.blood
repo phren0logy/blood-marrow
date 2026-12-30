@@ -87,7 +87,7 @@ priv fn needs_sync(mut batch: EditorBatch, p: Page, before: u64, request: str) -
 
 priv fn show(mut anchor: marrow.Session, task: Task, picker: Option<Picker>, seat: bool, args: Vec<str>,
     mut appearance: Appearance) -> u8
-    needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+    needs { ui.WindowHost, std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
     let wide = task == .Browse || task == .Review
     let sh = ui.Window.open(if wide { 920.0 } else { 560.0 }, if wide { 520.0 } else { 340.0 },
         "io.github.phren0logy.MarrowLab", .Dark, .Standard {})

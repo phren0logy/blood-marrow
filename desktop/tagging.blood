@@ -50,9 +50,9 @@ priv fn tag_detail(state: TagState) -> Option<str> {
     }
 }
 
-priv fn exchange(config: Picker, input: str, timeout: u64) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
-    let cmd = std.sys.command(config.api)
-    cmd.args = ["--api", config.store.clone()]
+priv fn pipe_request(binary: str, move args: Vec<str>, input: str, timeout: u64 = 5000000000) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command(binary)
+    cmd.args = move args
     cmd.timeout_ns = timeout
     let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
     child.write_all(std.bytes.of_str(input)) catch {
@@ -79,7 +79,7 @@ priv struct Response {
 }
 
 priv fn read_reply(config: Picker, input: str, timeout: u64 = 5000000000) -> Option<Response> needs { std.sys.Process } {
-    let output = exchange(config, input, timeout) ?? { return .None }
+    let output = pipe_request(config.api,["--api",config.store.clone()],input,timeout) ?? { return .None }
     if output.timed_out || !output.stdout.ends_with("\n") { return .None }
     let reply = std.json.decode<Response>(output.stdout) ?? { return .None }
     if reply.version != 1 { return .None }
@@ -179,4 +179,41 @@ priv fn membership(reply: Response, id: str) -> Option<str> {
         omit = names.len() > 48
     }
     .Some(if omit { "Current tags: $count (names omitted)" } else { "Current tags: $names" })
+}
+
+// Look up just the selected Inbox row. Carry never registers a new object.
+priv fn carry_note_tag(mut b: Browser, config: Option<Picker>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Random } {
+    let api = config ?? { return "Configure Fibril to carry a tag" }
+    let changed = "Note changed · Refresh before carrying a tag"
+    if b.stale || b.list.folder() != .Inbox || b.list.open(b.cursor).is_none() { return changed }
+    let (id,_) = b.list.row(b.cursor) ?? { return changed }
+    let unavailable = "Cannot check tags · Check Fibril"
+    let reply = lookup_notes(api,b.list.account_token(),["$id"]) ?? { return unavailable }
+    if reply.code != "ok" || reply.objects.len() != 1 || reply.objects[0].kind != "draft" { return unavailable }
+    let obj = reply.objects[0]
+    if obj.tags.is_empty() { return "No Fibril tags on #$id · Choose Tag… first" }
+    if obj.id.is_empty() { return unavailable }
+    let result = tag_file(config,"--carry",obj.id) ?? { return "Check Fibril before retrying" }
+    let home = std.sys.Env.var("HOME") ?? { return "Check Fibril before retrying" }
+    let path = carried_path(result,home) ?? { return tag_status(result,false) }
+    b.stage = prepare_stage(home,path)
+    let name = std.path.file_name(path) ?? ""
+    if b.stage.is_none() { return "Local ~/$name · Not staged · Check Circulation" }
+    "Local ~/$name · Not sent"
+}
+
+priv fn tag_file(config: Option<Picker>, mode: str, selection: str) -> Option<std.sys.Output> needs { std.sys.Process } {
+    let api = config?
+    let cmd = std.sys.command(api.binary)
+    cmd.args = [api.store.clone(),mode.clone(),selection.clone()]
+    try std.sys.Process.run_status(cmd)
+}
+
+priv fn tag_status(output: std.sys.Output, receiving: bool) -> str {
+    if !output.timed_out {
+        if output.status == .Code(2) && output.stdout == "cancelled\n" { return "Tag review cancelled" }
+        if output.status == .Code(3) && output.stdout.is_empty() { return "Cannot open review · Check Fibril and file" }
+        if receiving && output.status == .Code(0) && output.stdout == "ok\n" { return "Tags accepted in Fibril · No notes attached" }
+    }
+    "Check Fibril before retrying"
 }

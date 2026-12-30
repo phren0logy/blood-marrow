@@ -1,7 +1,7 @@
 namespace desktop
 
 @derive(Copy, Eq)
-priv enum Prompt { Search, Tag, Proposal }
+priv enum Prompt { Search, Tag, Proposal, TagFile }
 
 priv fn notes_header(b: Browser, mut v: ui.View<u8>) {
     let l = b.look
@@ -76,17 +76,18 @@ priv fn empty_notes(b: Browser, mut v: ui.View<u8>) {
 priv fn begin_prompt(mut b: Browser, kind: Prompt) {
     b.notice = ""
     b.prompt = .Some(kind)
-    let value = match kind { .Search => b.query.clone(), .Tag => b.tag.clone(), .Proposal => "" }
+    let value = match kind { .Search => b.query.clone(), .Tag => b.tag.clone(), .Proposal | .TagFile => "" }
     b.field = page(value,.Capture)
 }
 
 priv fn draw_prompt(b: Browser, kind: Prompt, mut v: ui.View<u8>) {
     let l = b.look
     let paper = v.style(ui.Style { bg: .Some(l.bg) })
-    let title = match kind { .Search => "Search Inbox", .Tag => "Filter Inbox by tag", .Proposal => "Create Markdown proposal" }
+    let title = match kind { .Search => "Search Inbox", .Tag => "Filter Inbox by tag", .Proposal => "Create Markdown proposal", .TagFile => "Review tags in Fibril" }
     let hint = match kind {
         .Search => "Exact text, case sensitive. Leave blank to clear search.",
         .Tag => "Enter an exact tag name. Leave blank to clear this filter.",
+        .TagFile => "Enter the full path released by Circulation. Review before accepting. No note is tagged.",
         .Proposal => "Enter a new absolute .md path in Proposals/. Preview before writing.",
     }
     v.col("prompt",ui.Box { h: .Fill, style: paper, gap: 14.0 }.with_pad_all(18.0)) { mut v =>
@@ -103,7 +104,7 @@ priv fn draw_prompt(b: Browser, kind: Prompt, mut v: ui.View<u8>) {
             let style = mono(l.bg,13.0)
             style.bg = .Some(l.accent)
             v.button_box("cancel","Cancel",.Fixed(104.0),.Fill,v.style(mono(l.ink,13.0)),160)
-            v.button_box("apply",if kind == .Proposal { "Preview" } else { "Apply" },.Fixed(128.0),.Fill,v.style(style),161)
+            v.button_box("apply",if kind == .Proposal || kind == .TagFile { "Preview" } else { "Apply" },.Fixed(128.0),.Fill,v.style(style),161)
         }
     }
 }
@@ -127,6 +128,11 @@ priv fn prompt_input(mut b: Browser, sh: ui.Window, kind: Prompt, input: ui.Inpu
         .Search => select_folder(mut b,.Inbox,value,flag,tag),
         .Tag => select_folder(mut b,.Inbox,query,flag,value),
         .Proposal => { return .Preview },
+        .TagFile => {
+            if !value.starts_with("/") || ambiguous_name(value) { b.notice = "Use an absolute path without hidden characters."; return .Stay }
+            b.prompt = .None
+            return .ReceiveTags
+        },
     }
     b.prompt = .None
     .Stay

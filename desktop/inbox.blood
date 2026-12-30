@@ -19,6 +19,8 @@ priv fn resume_view(mut b: Browser, id: u64, view: Option<InboxView>) needs { st
 }
 
 priv struct Browser {
+    stage: Option<Stage> = .None,
+    stage_armed: bool = false,
     actions: Menu = .Closed,
     action_cursor: u64 = 0,
     shared: Option<Shared> = .None,
@@ -72,7 +74,7 @@ priv fn destination(action: marrow.InboxAction) -> str {
 }
 
 @derive(Copy, Eq)
-priv enum BrowserIntent { Stay, Close, Edit, CopyNote, PasteNote, TagNote, BringFile, SendFile, Preview, History, Exchange, SharedTags, Related, Sonar, Switch(Task), SetLayout(Layout), Daily(marrow.DailyAction) }
+priv enum BrowserIntent { Stay, Close, Edit, CopyNote, PasteNote, TagNote, CarryTag, TagPath, ReceiveTags, BringFile, SendFile, Preview, History, Exchange, SharedTags, Related, Sonar, Switch(Task), SetLayout(Layout), Daily(marrow.DailyAction) }
 
 priv fn navigate(mut b: Browser, key: ui.KeyIn, mods: ui.Mods) -> BrowserIntent needs { std.sys.Fs } {
     let plain = !mods.cmd && !mods.ctrl && !mods.opt && !mods.shift
@@ -174,6 +176,7 @@ priv fn page_bounds(cursor: u64, count: u64) -> (u64,u64) {
 }
 
 priv fn draw_inbox(b: Browser, mut v: ui.View<u8>) {
+    if b.stage is .Some(s) { draw_stage(b,s,mut v); return }
     if b.actions != .Closed { draw_actions(b,mut v); return }
     if b.shared is .Some(data) { draw_shared(b,data,mut v); return }
     if b.prompt is .Some(kind) { draw_prompt(b,kind,mut v); return }
@@ -260,7 +263,7 @@ priv fn draw_inbox(b: Browser, mut v: ui.View<u8>) {
 priv fn ignore_list(mut _b: Browser, move _msg: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> { cmds }
 
 priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance: Appearance) -> u8
-    needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+    needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Random, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
     let b = Browser { list: move list, wide: true }
     let view = std.mem.replace(mut appearance.return_view,.None)
     if std.mem.replace(mut appearance.return_note,.None) is .Some(id) { resume_view(mut b,id,view) }
@@ -270,13 +273,13 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
     // Leave input following Enter in the host queue for the editor.
     let events: [ui.engine.HostEvent; 1] = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }]
     loop {
-        if !appearance.request.is_empty() && b.review.is_none() && b.pending.is_none() && b.prompt.is_none()
+        if b.stage.is_none() && !appearance.request.is_empty() && b.review.is_none() && b.pending.is_none() && b.prompt.is_none()
             && requested(appearance.request) is .Some(task) && task != .Browse {
             appearance.destination = .Some(task)
             return 0
         }
-        if update_look(mut appearance, mut b.look, .Browse, std.sys.Clock.now()) { b.review = .None; scene.invalidate() }
-        if focused && !b.stale && b.actions == .Closed && b.shared.is_none() && b.pending.is_none() && b.review.is_none() && b.prompt.is_none() && std.sys.Clock.now() >= next_refresh {
+        if update_look(mut appearance, mut b.look, .Browse, std.sys.Clock.now()) { b.review = .None; b.stage_armed = false; scene.invalidate() }
+        if focused && b.stage.is_none() && !b.stale && b.actions == .Closed && b.shared.is_none() && b.pending.is_none() && b.review.is_none() && b.prompt.is_none() && std.sys.Clock.now() >= next_refresh {
             refresh(mut b, true)
             next_refresh = std.sys.Clock.now() + 1000000000
             scene.invalidate()
@@ -287,13 +290,15 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
         if sh.poll_window(16, mut events, mut scene, ui.OutlineText {}) == 0 { continue }
         let event = events[0]
         if event.kind == ui.engine.EV_QUIT { return 0 }
-        if event.kind == ui.engine.EV_BLUR { focused = false; b.actions = .Closed; b.shared = .None; b.pending = .None; b.review = .None; b.prompt = .None; b.notice = ""; scene.invalidate() }
+        // The picker runs synchronously. Its blur can arrive after its result.
+        if event.kind == ui.engine.EV_BLUR || event.kind == ui.engine.EV_FOCUS { b.stage_armed = false }
+        if event.kind == ui.engine.EV_BLUR { focused = false; b.actions = .Closed; b.shared = .None; b.pending = .None; b.review = .None; b.prompt = .None; scene.invalidate() }
         if event.kind == ui.engine.EV_FOCUS {
             focused = true
             next_refresh = 0
         }
         let .Some(input) = sh.event_input(event, 0.0, 0.0) else { continue }
-        if focused && inbox_mode(mut b, mut scene, input) is .Some(task) && b.review.is_none() && b.pending.is_none() && b.prompt.is_none() {
+        if focused && inbox_mode(mut b, mut scene, input) is .Some(task) && b.stage.is_none() && b.review.is_none() && b.pending.is_none() && b.prompt.is_none() {
             if task == .Browse { continue }
             appearance.destination = .Some(task)
             return 0
@@ -303,10 +308,13 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
         if input is .Wheel { .. } || input is .Pan { .. } {
             scene.input_with(mut b, input, draw_inbox, ignore_list)
         } else if input is .Resize { width, height } {
+            b.stage_armed = false
             b.review = .None
             b.wide = width >= 800.0 && height >= 480.0
             if !b.wide { b.links = .Closed; b.link_start = 0; b.actions = .Closed; b.shared = .None }
             scene.input_with(mut b, input, draw_inbox, ignore_list)
+        } else if focused && b.stage.is_some() {
+            stage_input(mut b,input,click)
         } else if focused && b.actions != .Closed {
             intent = action_input(mut b,sh,input,click)
         } else if focused && b.shared.is_some() {
@@ -326,6 +334,13 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
                 .Daily(action) => daily(mut b,action),
                 .CopyNote => copy_note(mut b,sh),
                 .TagNote => tag_note(mut b,appearance.optional_picker),
+                .CarryTag => { let message = carry_note_tag(mut b,appearance.optional_picker); b.notice = message },
+                .TagPath => begin_prompt(mut b,.TagFile),
+                .ReceiveTags => {
+                    let path = b.field.doc.to_str()
+                    b.notice = if tag_file(appearance.optional_picker,"--receive",path) is .Some(out) { tag_status(out,true) }
+                        else { "Check Fibril configuration before retrying" }
+                },
                 .PasteNote => paste_note(mut b,sh),
                 .SharedTags => start_shared(mut b,appearance.optional_picker),
                 .Related => start_related(mut b,appearance.optional_picker),

@@ -105,7 +105,7 @@ test "picker burst keeps the draft untagged until explicit IME reselection" {
 }
 
 @derive(Copy)
-priv enum Trial { Cold, Picker, Replacements, Resident, Launcher, Switch, Tray, Composition, PickerComposition, Inbox, Backlinks, Unavailable, Burst, Conflict, Loss, ActiveDetach, Resume, Delayed }
+priv enum Trial { Cold, Picker, Replacements, Resident, Launcher, Switch, Tray, Composition, PickerComposition, Inbox, Backlinks, Unavailable, Burst, Conflict, Loss, ActiveDetach, Resume, Delayed, Carry }
 
 @target(os: "linux")
 @tag("desktop")
@@ -287,6 +287,7 @@ priv fn exercise_seat(trial: Trial) -> bool
         // opening either window, without sending any priming keystroke.
         let seat = launch_child(isolated("/usr/bin/wtype", dir, display, ["-s", "240000"]))?
         defer std.sys.IoChild.abort(move seat)
+        if trial is .Carry { return carry_trial(dir,display,ipc,binary)? }
         if trial is .Backlinks { return backlink_trial(dir, display, ipc, binary)? }
         if trial is .Inbox {
             for i in 0..5 {

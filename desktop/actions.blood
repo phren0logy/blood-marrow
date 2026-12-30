@@ -21,6 +21,7 @@ priv fn note_commands(b: Browser, needle: str) -> Vec<(str,Command)> {
         (Menu.Send,"Copy note text for email or agent",.Go(.CopyNote)),
         (.Send,"Review proposal…   /   Obsidian",.Shortcut(109)),
         (.Send,"Export this note for Circulation…",.Go(.SendFile)),
+        (.Send,"Carry a Fibril tag only…   /   Keep note private",.Go(.CarryTag)),
         (.All,"Explore Sonar map",.Go(.Sonar)),(.All,"Version history",.Go(.History)),
         (.All,"Shared tags with Fibril",.Go(.SharedTags)),(.All,"Linked from",.Shortcut(98)),
         (.All,"Outgoing links",.Shortcut(108)),(.All,"Append Capture…",.Shortcut(112)),
@@ -36,7 +37,8 @@ priv fn commands(b: Browser) -> Vec<(str,Command)> {
     let rows = note_commands(b,needle)
     if b.actions == .Send { return rows }
     for (name,intent) in [("Open Capture for typing or system dictation",BrowserIntent.Switch(.Capture)),
-        ("Paste as new Inbox note",.PasteNote),("Import a file accepted by Circulation…",.BringFile)] {
+        ("Paste as new Inbox note",.PasteNote),("Import a note file accepted by Circulation…",.BringFile),
+        ("Review a Fibril tag file…   /   No notes",.TagPath)] {
         if std.text.lower(name).contains(needle) { rows.push((name.clone(),.Go(intent))) }
     }
     if b.actions == .Bring { return rows }
@@ -98,7 +100,7 @@ priv fn draw_actions(b: Browser, mut v: ui.View<u8>) {
         let at = b.field.selection.caret
         let prompt = match b.actions {
             .Bring => "Paste selected text or review a file. Capture stays separate.",
-            .Send => "Keep the original. Only the selected note goes out.",
+            .Send => "Choose note text or a tag. The original stays here.",
             _ => "Find an action, layout or note in this view…",
         }
         v.text("query",if q.is_empty() && b.field.preedit.is_empty() { prompt } else { "${q[..at]}${b.field.preedit}▏${q[at..]}" },v.style(heading_style(l)))
@@ -145,5 +147,12 @@ priv fn tag_note(mut b: Browser, config: Option<Picker>) needs { std.sys.Fs, std
     let (id,_) = b.list.row(b.cursor) ?? { return }
     if b.list.open(b.cursor).is_none() { b.notice = "Note changed · Refresh before tagging"; return }
     let binding = Binding { account: b.list.account_token(), draft: id }
-    b.notice = feedback(pick(api,mut binding,.Pending))
+    let state = pick(api,mut binding,.Pending)
+    b.notice = match state {
+        .Attached(_) => "Tagged #$id · Send out → Carry a Fibril tag only",
+        .Cancelled => "Tagging cancelled · Note #$id kept",
+        .Stale => "Tags changed · Review tags again for #$id",
+        .Failed => "Could not tag #$id · Check Fibril",
+        _ => "Check Shared tags for #$id before retrying",
+    }
 }

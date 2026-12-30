@@ -1,0 +1,208 @@
+namespace desktop
+
+test "Bring in previews an explicit tag file without applying it to the selected note" {
+    provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
+        assert marrow.create_profile("/lab")
+        let b = Browser { list: sample_list(2) ?? { fail NotFound {} }, wide: true, cursor: 1 }
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        begin_prompt(mut b,.TagFile)
+        for path in ["", "relative.txt", "/tmp/a\nb", "/tmp/a​b"] {
+            b.field = page(path,.Capture)
+            assert prompt_input(mut b,sh,.TagFile,.Cancel,.Some(161)) == .Stay
+            assert b.prompt == .Some(.TagFile)
+        }
+        b.field = page("/tmp/Radio Δ.txt",.Capture)
+        b.field.preedit = "編"
+        assert prompt_input(mut b,sh,.TagFile,.Cancel,.Some(161)) == .Stay
+        b.field.preedit = ""
+        assert prompt_input(mut b,sh,.TagFile,.Cancel,.Some(161)) == .ReceiveTags
+        assert b.prompt.is_none() && b.field.doc.text() == "/tmp/Radio Δ.txt"
+        assert b.list.len() == 2 && b.cursor == 1
+    }
+}
+
+@target(os: "linux")
+@tag("desktop")
+@timeout(ms: 120000)
+test "private Notes carries one tag through Circulation without sharing the saved note" {
+    provide { std.sys.Host } { assert exercise_seat(.Carry)? }
+}
+
+priv fn carry_keys(dir: str, display: str, move keys: Vec<str>)
+    needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError, std.sys.Nonzero } {
+    std.sys.Clock.sleep(std.time.millis(350))
+    let _ = std.sys.Process.run(isolated("/usr/bin/wtype",dir,display,move keys))?
+}
+
+priv fn picker_closed(dir: str, display: str, ipc: str) -> bool
+    needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError, std.sys.Nonzero } {
+    for _ in 0..100 {
+        let tree = std.sys.Process.run(isolated("/usr/bin/swaymsg",dir,display,["-s","$dir/$ipc","-r","-t","get_tree"]))?
+        if !tree.stdout.contains("fibrilpicker") && tree.stdout.contains("marrowlab") { return true }
+        std.sys.Clock.sleep(std.time.millis(40))
+    }
+    false
+}
+
+priv fn carry_trial(dir: str, display: str, ipc: str, binary: str) -> bool
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Random, std.sys.Stdio }
+    fails { std.sys.IoError, std.sys.Nonzero } {
+    let tool = std.sys.Env.var("MARROW_FIBRIL") ?? { return false }
+    let picker = std.sys.Env.var("MARROW_PICKER") ?? { return false }
+    let link = std.sys.Env.var("MARROW_LINK") ?? { return false }
+    let phase = "setup"
+    defer { std.sys.Stdio.eprintln("tag handoff · $phase") }
+    let file = ""
+    let approve: Vec<str> = ["-M","ctrl","-k","Return","-m","ctrl"]
+    for sender in [true,false] {
+        let home = if sender { "$dir/desk" } else { "$dir/laptop" }
+        let profile = "$home/profile"
+        let store = "$home/catalogue"
+        let config = "$home/.config/marrow"
+        std.sys.Fs.make_dir_all(config)?
+        std.sys.Fs.make_dir_all(store)?
+        let api = Picker { api: tool.clone(), binary: picker.clone(), store: store.clone() }
+        std.sys.write_text("$config/profile",profile)?
+        std.sys.write_text("$config/fibril.json",std.json.encode(api))?
+        let _ = std.sys.Process.run(isolated(tool,dir,display,["--init",store.clone()]))?
+        if !marrow.create_profile(profile) { return false }
+        let list = marrow.inbox(profile) ?? { return false }
+        if sender {
+            std.sys.write_text("$config/circulation.json",std.json.encode(Route { binary: link.clone(), sender: "desk", receiver: "laptop" }))?
+            let _ = catalogue(tool,dir,display,store,"create 0 file fs - seed\ncreate-tag 1 0 radio\ncreate-tag 2 0 private\nquit\n")?
+            if (list.paste("Secret beacon") ?? 0u64) != 1 || (list.paste("Another note") ?? 0u64) != 2 { return false }
+        }
+        let before = std.sys.Fs.read("$store/catalogue.fibril")?
+        let b = Browser { list: marrow.inbox(profile) ?? { return false }, wide: true }
+        if sender && !carry_note_tag(mut b,.Some(api.clone())).contains("No Fibril tags") { return false }
+        if std.sys.Fs.read("$store/catalogue.fibril")? != before { return false }
+        let command = isolated(binary,home,"$dir/$display",["inbox"])
+        command.timeout_ns = 30000000000
+        let app = launch_child(command)?
+        defer std.sys.IoChild.abort(move app)
+        if !mapped(dir,display,ipc,"marrowlab")? { return false }
+        if sender {
+            phase = "tag older saved note"
+            carry_keys(dir,display,["-k","End"])?
+            carry_keys(dir,display,["-M","ctrl","k","-m","ctrl","add a fibril","-k","Return"])?
+            if !mapped(dir,display,ipc,"fibrilpicker")? { return false }
+            carry_keys(dir,display,["-M","ctrl","k","-m","ctrl","radio","-k","Down","-M","ctrl","-k","Return","-m","ctrl"])?
+            if !picker_closed(dir,display,ipc)? { return false }
+            let tagged = shared_snapshot(b.list,api) ?? { return false }
+            if tagged.rows.len() != 1 || tagged.rows[0].index != 1 || tagged.rows[0].label != "\"radio\"" { return false }
+        }
+        let attached = std.sys.Fs.read("$store/catalogue.fibril")?
+        for cancel in [true,false] {
+            phase = "sender $sender · cancel $cancel"
+            let term = if sender { "carry" } else { "tag file" }
+            carry_keys(dir,display,["-M","ctrl","k","-m","ctrl",term.clone(),"-k","Return"])?
+            if !sender { carry_keys(dir,display,[file.clone(),"-k","Return"])? }
+            if !mapped(dir,display,ipc,"fibrilpicker")? { return false }
+            carry_keys(dir,display,if cancel { ["-k","Escape"] } else { approve.clone() })?
+            if !picker_closed(dir,display,ipc)? { return false }
+            if (cancel || sender) && std.sys.Fs.read("$store/catalogue.fibril")? != attached { return false }
+            if sender {
+                for entry in std.sys.Fs.list(home)? {
+                    if entry.name.starts_with("fibril-tags-") {
+                        if cancel || !file.is_empty() { return false }
+                        file = "$home/${entry.name}"
+                    }
+                }
+            }
+        }
+        if sender {
+            phase = "scope and approve"
+            carry_keys(dir,display,approve.clone())?
+            for entry in std.sys.Fs.list(home)? { if entry.name.ends_with(".pending") { return false } }
+            carry_keys(dir,display,["y","-s","100"])?
+            let staged = ""
+            for entry in std.sys.Fs.list(home)? {
+                if entry.name.ends_with(".pending") {
+                    if !staged.is_empty() { return false }
+                    staged = entry.name.clone()
+                }
+            }
+            if staged.len() != 24 || std.sys.Fs.stat("$home/$staged")?.mode % 512 != 384 { return false }
+            let run = staged[..16].clone()
+            let pending = std.sys.Fs.read_text("$home/$staged") ?? { return false }
+            carry_keys(dir,display,["-k","Escape","-s","100"])?
+            phase = "original selection"
+            carry_keys(dir,display,["-k","Return","-s","300","!","-M","ctrl","-k","Return","-m","ctrl","-s","100"])?
+            if app.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+            let fresh = marrow.inbox(profile) ?? { return false }
+            let note = fresh.open(fresh.locate(1) ?? { return false }) ?? { return false }
+            if fresh.len() != 2 || note.text() != "Secret beacon!" { return false }
+            phase = "export bytes"
+            let raw = (std.sys.Fs.read_text(file) ?? { return false })
+            if raw.is_empty() || raw != exported_tag(tool,dir,store,"radio")? { return false }
+            if raw.contains("Secret beacon") || raw.contains("private") || raw.contains(list.account_token()) { return false }
+            phase = "transport"
+            let name = std.path.file_name(file) ?? { return false }
+            file = "$dir/laptop/$name"
+            std.sys.Fs.make_dir_all("$dir/laptop")?
+            let digest = query(isolated(link,dir,"",["offline-digest",run.clone()]),raw)?
+            if digest.len() != 64 || !std.enc.is_lower_hex(digest) { return false }
+            for (recipient,status) in [("wrong",3u8),("laptop",0)] {
+                let result = query_result(isolated(link,dir,"",["accept",run.clone(),"desk",recipient.clone(),digest.clone(),file.clone()]),pending)?
+                if result.status != .Code(status) || !result.stdout.is_empty() || std.sys.Fs.exists(file)? != (status == 0) { return false }
+            }
+            if (std.sys.Fs.read_text(file) ?? { return false }) != raw { return false }
+        } else {
+            phase = "receiver readback"
+            if std.sys.Fs.read("$store/catalogue.fibril")? == before { return false }
+            phase = "receiver focus"
+            carry_keys(dir,display,["-k","Escape","-s","100"])?
+            phase = "receiver exit"
+            if app.wait_within(5000000000)? != .Some(.Code(0)) { return false }
+            phase = "receiver catalogue"
+            let received = marrow.inbox(profile) ?? { return false }
+            let review = query(isolated(tool,dir,"",["--share",store.clone(),"radio"]),"")?
+            if received.len() != 0 || !review.contains("tag radio") || review.contains("private") { return false }
+        }
+    }
+    phase = "complete"
+    true
+}
+
+test "Only an exact picker path in this home can start staging" {
+    let path = "/lab/fibril-tags-ba7816bf8f01.txt"
+    let reply = std.sys.Output { status: .Code(0), stdout: "$path\n", stderr: "" }
+    assert carried_path(reply,"/lab") == .Some(path.clone())
+    assert carried_path(reply,"/elsewhere").is_none()
+    assert carried_path(std.sys.Output { timed_out: true, ..reply.clone() },"/lab").is_none()
+    assert carried_path(std.sys.Output { status: .Code(2), ..reply.clone() },"/lab").is_none()
+    for line in ["ok\n","wrote $path\n","$path","$path\n$path\n","/lab/fibril-tags-xxxxxxxxxxxx.txt\n"] {
+        assert carried_path(std.sys.Output { stdout: line.clone(), ..reply.clone() },"/lab").is_none()
+    }
+}
+
+@target(os: "linux")
+@tag("desktop")
+test "Circulation staging refuses stale input and an occupied path and never retries automatically" {
+    provide { std.sys.Host } {
+        let temp = std.r#test.TempDir.with_prefix("marrow-stage")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let home = temp.path()
+        let binary = std.sys.Env.var("MARROW_LINK") ?? { fail NotFound {} }
+        std.sys.Fs.make_dir_all("$home/.config/marrow")?
+        let route = Route { binary, sender: "desk", receiver: "laptop" }
+        std.sys.write_text("$home/.config/marrow/circulation.json",std.json.encode(route))?
+        let path = "$home/fibril-tags-ba7816bf8f01.txt"
+        std.sys.write_text(path,"abc")?
+        let s = prepare_stage(home,path) ?? { fail NotFound {} }
+        std.sys.write_text(path,"abd")?
+        assert stage_file(s).contains("changed") && !std.sys.Fs.exists(s.output)?
+        let refused = pipe_request(route.binary,["stage-file",s.run.clone(),"desk","laptop",s.digest.clone(),s.output.clone()],"abd")?
+        assert refused.status == .Code(3) && refused.stdout.is_empty() && !std.sys.Fs.exists(s.output)?
+        std.sys.write_text(path,"abc")?
+        std.sys.write_text(s.output,"outside edit")?
+        assert stage_file(s).contains("Nothing staged") && std.sys.Fs.read_text(s.output)? == "outside edit"
+        assert marrow.create_profile("$home/inbox")
+        let b = Browser { wide: true, list: marrow.inbox("$home/inbox") ?? { fail NotFound {} }, stage: .Some(s.clone()) }
+        stage_input(mut b,.Cancel,.Some(171))
+        assert b.stage_armed
+        stage_input(mut b,.Cancel,.Some(170))
+        assert !b.stage_armed && b.stage.is_none() && std.sys.Fs.read_text(s.output)? == "outside edit"
+    }
+}
