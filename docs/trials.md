@@ -304,13 +304,18 @@ original. **Y** appends to the selected draft and leaves Quick Capture
 intact. Review again if either has changed. If the result is uncertain,
 refresh with **R** and check the draft before proposing another append.
 
-For a new Markdown draft choose **Actions → Review proposal…** (M), enter an absolute
-path under an existing `Proposals/` directory and choose **Preview**.
+To keep a checklist in Obsidian, select it in the desktop Inbox and choose
+**Actions → Review proposal…** (M). For this trial use a disposable vault
+with an existing `Proposals/` directory. Enter an absolute path to a new
+file such as `/mnt/Vault/Proposals/Antenna.md` and choose **Preview**.
 Opening the preview writes nothing. You can also start Marrow with
 `--profile DIR review 42 /absolute/disposable/Proposals/Pond.md`.
 Inspect the destination, draft ID, revision and Markdown. Tab toggles
 escaped text so trailing whitespace and line endings can be checked.
-Ctrl+Enter arms publication. Press Y to confirm or Escape to close.
+Ctrl+Enter (Cmd+Enter on Mac) asks for confirmation. Press Y to write the
+draft or Escape to close. Look for **Draft bytes verified at destination**.
+Reopen the checklist in Notes. The original stays there, and changes to
+the vault file do not sync back.
 After a conflict, retain the local and outside copies and review again.
 An uncertain result requires checking the destination before retry.
 The new file has `status: draft`. Only the user promotes it in the source

@@ -5,6 +5,18 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Tour handoff to a vault folder · observed
+
+At `55ecce1` with Blood 0.0.26, an isolated Linux Sway session appended
+“Bring spare batteries.” to the antenna checklist and used **Review proposal…**
+to preview and confirm a new file in a disposable `Vault/Proposals/` folder.
+The 99 bytes read back matched the expected draft front matter and checklist
+exactly. All four Inbox notes remained, and reopening the checklist returned
+the same text without the front matter. This checks one local file handoff.
+It does not test Obsidian itself, synchronization or promotion. See the
+[desktop steps](docs/trials.md#browse-linked-drafts-and-review-a-proposal)
+and [proposal tests](marrow/proposal_tests.blood).
+
 ## Returning to a note · sampled
 
 Based on `dcdbfc1`, Blood 0.0.26. The final serial workflow passed 189

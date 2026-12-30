@@ -2,19 +2,22 @@
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/marrow.png">
-  <img src="docs/media/marrow.webp" width="960" alt="Preparing a midnight radio broadcast in Marrow. Capture a battery reminder, type [[Ant to link the antenna checklist, follow Sonar links and backlinks, search and append the reminder, then find both broadcast notes under radio/rooftop in Fibril.">
+  <img src="docs/media/marrow.webp" width="960" alt="Marrow tour. Follow a Sonar link to an antenna checklist, append a battery reminder, find related notes by Fibril tag, see an illustrated Circulation transfer, then review and save a Markdown draft in an Obsidian vault.">
 </picture>
 
-Watch “Bring spare batteries” go from Quick Capture to the antenna checklist.
-Type `[[Ant` to link the checklist by title, then use Fibril’s **Same tag**
-to find the broadcast plan. The tour ends with an illustration of
-Circulation’s two-note transfer trial.
+Watch “Bring spare batteries” go from Quick Capture to a radio checklist
+and on to an Obsidian vault. Along the way, type `[[Ant` to link the
+checklist by title, follow the link in **Sonar** and find the broadcast
+plan by its **Fibril** tag. The two-device animation illustrates
+[Circulation’s transfer trial](docs/transfer.md).
 
-[Download the tour with sound (MP4, 24 seconds, 3.5 MB)](docs/media/marrow.mp4?raw=true)
+[Download the tour with sound (MP4, 24 seconds, 3.6 MB)](docs/media/marrow.mp4?raw=true)
 
-Marrow is a local notebook with two places to write and one library.
-It saves as you type and keeps earlier versions of your notes.
-Once built, it needs no account, server or network connection.
+Marrow is a local workspace for quick thoughts and drafts. It saves as
+you type and keeps earlier versions of your notes. In our current workflow,
+anything worth keeping long term goes to Obsidian. Archiving a note in
+Marrow keeps it local. Once built, Marrow needs no account, server or
+network connection.
 
 It is an experiment for people comfortable with a command line, and for
 developers studying how a note editor can avoid losing text. It is written in
@@ -50,6 +53,21 @@ notes and actions together. Try a phrase from a note, `today`,
 `shared tags` or `layout`. Use **Actions** to
 [review a copy for another profile](docs/transfer.md).
 Archive and Trash keep notes available for recovery.
+
+### Keep a note in Obsidian
+
+Try this on desktop with an invented note and a disposable vault.
+
+1. In **Notes**, select the Inbox note and choose **Actions → Review proposal…**.
+2. Enter a new Markdown file’s full path inside an existing `Proposals/`
+   folder in your vault, such as `/mnt/Vault/Proposals/Antenna.md`.
+3. Choose **Preview**. Check the destination and text, then press
+   **Ctrl+Enter** (**Cmd+Enter** on Mac) and **Y** to write the file.
+
+Marrow verifies the new file and keeps the original note. The Markdown
+includes `status: draft` in its front matter. Only you promote it in
+Obsidian. Later edits in either app stay separate. Marrow won’t overwrite
+an existing file in this flow.
 
 See the [desktop walkthrough](docs/trials.md#browse-linked-drafts-and-review-a-proposal)
 and [iPhone guide](docs/mobile.md#writing-and-finding-notes) for controls and limits.

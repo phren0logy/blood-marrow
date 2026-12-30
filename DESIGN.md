@@ -10,7 +10,13 @@ executable `marrow`, application ID `io.github.phren0logy.MarrowLab`,
 IPC endpoint and data directory distinct. Use invented notes exclusively.
 Leave installed libraries, desktop bindings and existing profiles untouched.
 
-## One library and two ways to write
+## Capture in Marrow, keep in Obsidian
+
+Marrow is the workspace for quick thoughts and work in progress. For now,
+anything worth keeping indefinitely goes to Obsidian. Design the Inbox
+around deciding what to do next. Make the Obsidian handoff easy to find
+and show which Markdown file will be written and what stays in Marrow.
+Archive only sets a note aside locally. It never sends it to Obsidian.
 
 The three navigation choices answer “Where will I find this again?”
 Capture and Scratchpad each resume their own text. Notes opens Inbox,
