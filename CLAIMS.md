@@ -5,6 +5,26 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## One tag through Circulation · observed locally
+
+At `afa3f8d` with Blood 0.0.26 the [private Notes trial](desktop/carry_tests.blood)
+used two disposable homes in isolated Linux Sway without networking.
+Marrow (development build SHA-256 prefix `e67a28a000c5`) called Fibril
+`7499e3d` and Circulation `ca8b68e` (`--opt 1`, `8503299d36cd`).
+The sender tagged the older of two notes, cancelled carry, then wrote
+one tag. Its bytes matched Fibril's single-tag export. The note text,
+account token and unrelated tag were absent. Preparing alone made no
+pending file. Confirmation created one with mode 0600. Returning to
+the editor changed the original note without adding a copy.
+
+Circulation refused the wrong receiver and released identical bytes
+for the right one. Cancelling receiver review preserved the catalogue.
+Approval added the tag with an empty Inbox. Separate cases covered a
+changed source, wrong digest and occupied destination. The root workflow
+passed 194 uncached tests. Five isolated desktop checks passed separately.
+This exercises local file exchange only. Physical delivery, sender identity,
+power loss and Apple UI behavior remain unverified for this flow.
+
 ## Bring in and Send out · observed locally
 
 Private test installs of `7672404` passed CLI help and disposable

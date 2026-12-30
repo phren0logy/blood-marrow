@@ -1,4 +1,49 @@
-# Reviewed Inbox snapshots
+# Offline handoffs
+
+## Carry one Fibril tag
+
+Choose this when you want the same tag on a second device while keeping
+your writing private. The file includes the tag's history, which may
+reveal earlier names. It excludes the note, its assignments and other tags.
+To copy the actual writing, use [Inbox snapshots](#reviewed-inbox-snapshots).
+
+Use two disposable homes with separate [Fibril configurations](../README.md#if-a-test-copy-is-already-installed).
+For staging inside Marrow, put this in the sender's
+`~/.config/marrow/circulation.json` with the absolute path to your trusted
+Circulation executable. Use distinct device labels of 1–48 ASCII letters,
+digits, hyphens or underscores.
+
+```json
+{"binary":"/absolute/path/to/circulation-link","sender":"desk","receiver":"laptop"}
+```
+
+1. In **Notes → Inbox**, select a saved note. Use **Tag…** to attach
+   `radio` if needed. Choose **Send out → Carry a Fibril tag only…**.
+   Review one tag in Fibril. **Write file** creates a local
+   `~/fibril-tags-….txt`. Escape before writing creates nothing.
+2. Review the device labels, paths, run ID and BLAKE3 digest in Marrow.
+   **Prepare to stage**, then **Create pending file** (Ctrl+Enter, then Y
+   on Linux) creates a plaintext `~/<run>.pending`. Nothing leaves this
+   computer. Escape returns to the note and keeps files already written.
+   If staging is unavailable, keep the tag file and follow
+   [Circulation's manual procedure](https://github.com/phren0logy/blood-circulation/blob/main/docs/paired-link.md#release-directly-to-a-picker).
+3. Move the pending file privately. Independently confirm the run ID,
+   labels, digest and original tag filename with the receiver. On the
+   receiver, set `RUN`, `DIGEST`, `PENDING` and `OUTPUT` from that review.
+   Use a fresh absolute output path with the original tag filename.
+   For the example labels, run
+
+   ```sh
+   circulation-link accept "$RUN" desk laptop "$DIGEST" "$OUTPUT" < "$PENDING"
+   ```
+
+4. Only after exit zero, choose **Bring in → Review a Fibril tag file…**
+   and enter the released output path. Check the proposed change in
+   Fibril. Accept to update the catalogue or cancel to leave it alone.
+   No note is created or tagged. Neither the file nor its name proves
+   who sent it.
+
+## Reviewed Inbox snapshots
 
 Use this to copy chosen Marrow drafts from one profile to another through a
 file. A profile is the folder that holds one set of drafts. The sender reviews

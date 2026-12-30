@@ -2,18 +2,17 @@
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/marrow.png">
-  <img src="docs/media/marrow.webp" width="960" alt="Marrow tour. Follow a Sonar link to an antenna checklist, append a battery reminder, find notes by Fibril tag, see an illustrated offline file handoff with Circulation, then use Send out to review and save an Obsidian draft.">
+  <img src="docs/media/marrow.webp" width="960" alt="Marrow tour. Capture a reminder, link a checklist in Sonar, tag a saved note with radio, then review and stage only that tag locally. An animation illustrates the manual handoff before the receiver reviews the tag in Fibril.">
 </picture>
 
-Watch “Bring spare batteries” go from Quick Capture to a radio checklist
-and on to an Obsidian vault. Along the way, type `[[Ant` to link the
-checklist by title, follow the link in **Sonar** and find the broadcast
-plan by its **Fibril** tag. The two-device animation illustrates
-[Circulation’s offline handoff](docs/transfer.md#in-the-desktop-app).
-**Send out** prepares a file. Move it privately, then use **Bring in**
-to review the copy after Circulation accepts it.
+**Carry a tag. Keep the note.** Capture a reminder, link a checklist and
+explore it in Sonar. Then watch **Send out** prepare just the `radio` tag
+and its history. **Staged** means the file is still on your device.
+The animation illustrates the [manual handoff](docs/transfer.md#carry-one-fibril-tag).
+After Circulation releases the file, the receiver can review it in
+**Bring in** without importing a single note.
 
-[Download the tour with sound (MP4, 24 seconds, 3.6 MB)](docs/media/marrow.mp4?raw=true)
+[Download the tour with sound (MP4, 24 seconds, 3.5 MB)](docs/media/marrow.mp4?raw=true)
 
 Marrow is a scratchpad and launch pad for text. Start writing before
 you decide where it belongs. Marrow saves locally as you type and keeps
@@ -73,6 +72,11 @@ In the full desktop **Notes → Inbox**, try this with an invented message.
    [prepare a file for Circulation](docs/transfer.md#in-the-desktop-app).
    The original stays in Inbox. Check the text and recipient before you
    send or run anything. Clipboard history may retain a copy.
+
+Want the same tag on another device? Choose **Send out → Carry a Fibril
+tag only…** on a tagged Inbox note. [Set up offline staging and receiver
+review](docs/transfer.md#carry-one-fibril-tag). Exporting the note is a
+separate action.
 
 Marrow doesn't monitor your mailbox, record audio or submit prompts.
 For a shortcut or an adapter, use an initialized disposable profile and

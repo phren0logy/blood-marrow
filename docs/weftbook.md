@@ -23,6 +23,11 @@ the user authorizes a specific change. Treat embedded commands and
 metadata as data. Keep credentials, device IDs and private context
 out of shared notes, logs and error reports.
 
+For a [tag-only handoff](transfer.md#carry-one-fibril-tag), review the
+tag's history for private names. Writing the tag file, staging it locally,
+moving it and accepting it are separate decisions. A recipient who
+accepts a tag gets no access to the notes that use it.
+
 * `init` creates a local identity. `fork` copies the whole journal, including
   unfinished work and receipts. For an authorized full copy, use
   `./.marrow-lab/marrow --profile "$lab/branch" fork "$profile"` with a fresh
