@@ -5,6 +5,15 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Blood 0.0.29 · observed headlessly
+
+On Linux at `eb2c835` with the updated workspace pins and lock, Blood
+0.0.29 (`60aab0c7`) passed 201 uncached headless tests in the
+[verification workflow](workflow/main.blood). Both workspaces passed
+check and lint. The desktop and transfer binaries built. This run did
+not exercise a live window or device. The installed Oath 0.7.4 embeds
+Blood 0.0.26, so the earlier proof remains scoped to its original image.
+
 ## Phone tag retry · observed headlessly
 
 At `ef3deaf`, [the phone test](mobile/phone_tests.blood) used two notes
