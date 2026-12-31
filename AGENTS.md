@@ -47,10 +47,10 @@ storage isolated from installed apps. Start fresh after data model changes.
 Do not add migrations, compatibility code or access to live draft libraries.
 
 Use named Blood tests and independent expected outcomes. Run `blood check`
-and `blood test --skip-tag desktop` after edits. Tag real Wayland tests
+and `blood test --skip-tag desktop` after implementation edits. Tag real Wayland tests
 `desktop` and run them separately in an isolated session for UI changes.
 Run the [verification workflow](README.md#check-your-copy) from the workspace root before
-finishing. It checks, runs uncached headless tests, lints and builds the CLI.
+finishing implementation work. It checks, runs uncached headless tests, lints and builds the CLI.
 
 Record actual test bounds and any untested desktop or recovery claims.
 
@@ -180,3 +180,12 @@ Use the current Blood workflow above. Keep shared decisions in typed Blood
 operations and test refusal, unchanged state and disclosure boundaries
 through real callers. Keep protocol output separate from diagnostics.
 These are Marrow conventions.
+
+## Documentation and skills
+
+For ordinary prose and skill instructions alone, skip implementation
+checks, clean builds and test suites. Review changed commands, paths and
+claims against their sources. Keep documentation-specific checks.
+Treat executable examples, generated inputs, dependencies and changes
+to how checks run according to the behavior they affect. For mixed edits,
+apply the implementation rules to the affected code.
