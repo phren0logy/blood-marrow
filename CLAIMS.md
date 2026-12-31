@@ -5,6 +5,17 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Nested compiler selection · observed on Linux
+
+At `1a907b2`, a disposable copy of [the workflow](workflow/main.blood)
+kept `run` and `build_env` and called `blood --version --json` from
+the root and platform directories. Direct commands selected the pinned
+0.0.27 (`b574eb11`). With the ordinary launcher on PATH, both children
+reported the host default 0.0.28 (`de7e0ab5`). With the
+[documented PATH](README.md#check-your-copy), both reported 0.0.27.
+The 201-test uncached verification at that revision used the latter
+invocation. This check covers managed Linux toolchains only.
+
 ## Desktop tag release · observed on Linux
 
 The receiver should only see the tag bytes approved for this run.

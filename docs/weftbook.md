@@ -193,5 +193,5 @@ If a source is unavailable,
 record the gap and retain the last reviewed pin. Update the link, date,
 local rules and affected tests together. Recheck package behavior after
 compiler upgrades. Check the README and AGENTS links, run
-`blood run workflow.main -- verify` and record gaps in [CLAIMS.md](../CLAIMS.md).
+the [verification workflow](../README.md#check-your-copy) and record gaps in [CLAIMS.md](../CLAIMS.md).
 Notify affected owners of shared changes.

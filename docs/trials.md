@@ -65,7 +65,7 @@ Build `cli.main` as `build/fibril` in a sibling Fibril checkout. From Marrow
 run the [two-CLI trial](../workflow/editor.blood).
 
 ```sh
-blood run workflow.main -- editor "$PWD/.marrow-lab/marrow" "$PWD/../blood-fibril/build/fibril"
+PATH="$HOME/.blood/toolchains/v0.0.27:$PATH" blood run workflow.main -- editor "$PWD/.marrow-lab/marrow" "$PWD/../blood-fibril/build/fibril"
 ```
 
 The trial discards registration and tag replies, switches drafts and checks
@@ -178,7 +178,7 @@ use a trusted kernel with built-in virtio PCI, virtio block, ext4, devtmpfs
 and serial console support.
 
 ```sh
-blood run workflow.main -- power /absolute/path/to/vmlinuz
+PATH="$HOME/.blood/toolchains/v0.0.27:$PATH" blood run workflow.main -- power /absolute/path/to/vmlinuz
 ```
 
 The [drill](../workflow/power.blood) boots eight temporary disk images
@@ -343,9 +343,9 @@ no isolation. Use Sway, swaymsg, Foot, wtype, Blood UI development
 libraries, wgpu-native v29 and a Vulkan driver for headless Wayland.
 
 ```sh
-BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "100 private" --show-output
-BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "keyboard attached" --show-output
-BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "private Inbox" --show-output
+PATH="$HOME/.blood/toolchains/v0.0.27:$PATH" BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "100 private" --show-output
+PATH="$HOME/.blood/toolchains/v0.0.27:$PATH" BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "keyboard attached" --show-output
+PATH="$HOME/.blood/toolchains/v0.0.27:$PATH" BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "private Inbox" --show-output
 ```
 
 In the isolated session `--profile /absolute/disposable/profile inbox`
@@ -379,9 +379,10 @@ use Fibril `b6873cf5b4dbdc74e0ab3828f0a7ed88f38e13da`. Use the
 Record revisions and hashes of the three programs. The harness builds
 a disposable Marrow executable by default. To test an optimized build,
 set `MARROW_RELEASE_DIR` to the trusted absolute directory containing
-`marrow` printed by `blood run workflow.main -- desktop /private`.
+`marrow` printed by the [desktop build](tray.md).
 
 ```sh
+PATH="$HOME/.blood/toolchains/v0.0.27:$PATH" \
 MARROW_LINK="$PWD/../blood-circulation/build/circulation-link" \
 MARROW_FIBRIL="$PWD/../blood-fibril/build/fibril" \
 MARROW_PICKER="$PWD/../blood-fibril/build/fibril-picker" \

@@ -175,8 +175,13 @@ check Blood's trap indicator after each call.
 
 ## Physical iPhone development build
 
-On a Mac with Xcode, run `blood run workflow.main -- device "$out"`
-with a private absolute output parent. It builds for iPhoneOS arm64,
+On a Mac with Xcode, set `out` to a private absolute output parent and run
+
+```sh
+PATH="$HOME/.blood/toolchains/v0.0.27:$PATH" blood run workflow.main -- device "$out"
+```
+
+This builds for iPhoneOS arm64,
 minimum 17.4, and leaves the app unsigned. Provision and sign the fresh
 `io.github.phren0logy.MarrowLab.isolated` bundle with an authorized
 development identity before installing it. Preserve existing containers.
@@ -220,7 +225,7 @@ Use an Apple Silicon Mac with Xcode and an existing private output directory.
 Fetch the locked dependencies first. From the workspace root run
 
 ```sh
-blood run workflow.main -- simulator "$out"
+PATH="$HOME/.blood/toolchains/v0.0.27:$PATH" blood run workflow.main -- simulator "$out"
 ```
 
 The [Blood workflow](../workflow/simulator.blood) stages two Blood archives

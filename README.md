@@ -350,10 +350,13 @@ See [how the five Blood projects fit together](docs/blood-ecosystem.md).
 ## Check your copy
 
 The [workflow](workflow/main.blood) checks the code, runs the tests that need
-no window, looks for style problems and rebuilds `marrow`.
+no window, looks for style problems and rebuilds `marrow`. It launches
+Blood again, as do some tests. With a managed install, put the pinned
+release first on the command's `PATH` so child builds use the same
+compiler even when the host default differs.
 
 ```sh
-blood run workflow.main -- verify
+PATH="$HOME/.blood/toolchains/v0.0.27:$PATH" blood run workflow.main -- verify
 ```
 
 Without Clang, run `blood check` and

@@ -153,7 +153,7 @@ automation in Blood. Use compiler commands and first-party packages. The
 existing editor is a comparison target only. No separate scripting runtime
 is needed for verification.
 
-Run `blood run workflow.main -- verify` for the headless gate. Run the
+Run the [headless verification workflow](README.md#check-your-copy). Run the
 [isolated Wayland trials](docs/trials.md#isolated-linux-input-trials)
 separately under the `desktop` tag. Headless success leaves
 focus, clipboard and compositor behavior unverified.

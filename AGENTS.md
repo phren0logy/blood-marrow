@@ -5,9 +5,8 @@ with `blood toolchain install X.Y.Z` (substitute the manifest version) or
 run `BLOOD_TOOLCHAIN_AUTO=1 blood --version` once in that workspace.
 Do not override selection with `BLOOD_TOOLCHAIN` or change the host default.
 For workflows that launch Blood again, put the matching release directory
-first on the command’s `PATH` if a child picks up the host default. For
-example, after confirming the manifest version, use
-`PATH="$HOME/.blood/toolchains/vX.Y.Z:$PATH" blood run workflow.main -- verify`.
+first on the command’s `PATH`. This also applies to tests that build
+subprocess fixtures. See the [verification command](README.md#check-your-copy).
 
 Read the selected release's `share/skill/SKILL.md` before project guidance.
 Check its sibling `.version` against the effective compiler first. Use
@@ -50,7 +49,7 @@ Do not add migrations, compatibility code or access to live draft libraries.
 Use named Blood tests and independent expected outcomes. Run `blood check`
 and `blood test --skip-tag desktop` after edits. Tag real Wayland tests
 `desktop` and run them separately in an isolated session for UI changes.
-Run `blood run workflow.main -- verify` from the workspace root before
+Run the [verification workflow](README.md#check-your-copy) from the workspace root before
 finishing. It checks, runs uncached headless tests, lints and builds the CLI.
 
 Record actual test bounds and any untested desktop or recovery claims.
