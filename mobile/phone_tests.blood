@@ -1,13 +1,13 @@
 namespace mobile
 
-test "iPhone creates and explicitly attaches a phone tag without disclosing note text or local labels" {
+test "iPhone requires a fresh tag choice after reordering and keeps note text and local labels private" {
     provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
         std.sys.Fs.make_dir_all("/lab")?
         assert marrow.create_profile("/lab")
         let session = marrow.open_session("/lab",false) ?? { fail NotFound {} }
-        assert session.sync("Private pond Δ",.Submit) is .Saved { .. }
+        assert session.sync("Private\npond Δ",.Submit) is .Saved { .. }
         assert session.switch(false)
-        assert session.sync("Private cloud",.Submit) is .Saved { .. }
+        assert session.sync("Private\ncloud",.Submit) is .Saved { .. }
         let list = session.inbox() ?? { fail NotFound {} }
         let source = list.open(1) ?? { fail NotFound {} }
         assert source.edit_label(.Add("excluded")) == .Some(.Current)
@@ -49,16 +49,38 @@ test "iPhone creates and explicitly attaches a phone tag without disclosing note
         c.route(wire(ui.engine.EV_FOCUS,0.0,0.0,143))
         assert c.model.pick.is_none() && std.sys.Fs.read(file)? == before
         tap(mut c,pick,150)
+        // Another note with the same title introduces a new first row
+        // while the second note is reviewing sky/air.
+        let other = Capture.new(move source,.Relay)
+        other.model.catalogue = c.model.catalogue.clone()
+        other.model.editor = .Draft(1)
+        run_tool(mut other.model,.Tool(.Phone))
+        other.model.entry = "rain"
+        run_tool(mut other.model,.Pick(.Create))
+        run_tool(mut other.model,.Confirm)
+        assert other.model.notice == "Attached on this phone"
+        let changed = std.sys.Fs.read(file)?
         tap(mut c,root.child("attach"),160)
+        assert c.model.notice == "Tags changed · Reopen and choose"
+        assert c.model.pick.is_none() && c.model.phone.is_none() && std.sys.Fs.read(file)? == changed
+        tap(mut c,phone.child("back"),161)
+        tap(mut c,phone,163)
+        assert c.model.phone is .Some(fresh) && fresh.draft == 2 && fresh.object.tags.is_empty()
+            && fresh.options.choices[0].name == "rain" && fresh.options.choices[1].name == "sky/air"
+        assert c.surface.window.rect_of(root.child("attach")).is_none()
+        tap(mut c,root.child("choices-0").child("pick-1"),165)
+        assert std.sys.Fs.read(file)? == changed
+        tap(mut c,root.child("attach"),167)
         assert c.model.notice == "Attached on this phone"
         tap(mut c,phone.child("back"),170)
         tap(mut c,phone,180)
-        assert c.model.phone is .Some(current) && current.object.tags.len() == 1 && current.object.tags[0].name == "sky/air"
+        assert c.model.phone is .Some(current) && current.draft == 2 && current.object.tags.len() == 1 && current.object.tags[0].name == "sky/air"
         let after = std.sys.Fs.read_text(file)?
-        assert !after.contains("Private") && !after.contains("excluded")
+        assert !after.contains("Private") && !after.contains("pond") && !after.contains("cloud") && !after.contains("excluded")
         let saved = marrow.inbox("/lab") ?? { fail NotFound {} }
         assert saved.len() == 2 && saved.labels(1) == (false,["excluded"]) && saved.labels(0) == (false,[])
-        assert saved.open(1) is .Some(first) && first.text() == "Private pond Δ"
+        assert saved.open(1) is .Some(first) && first.text() == "Private\npond Δ"
+        assert saved.open(0) is .Some(second) && second.text() == "Private\ncloud"
     }
 }
 
