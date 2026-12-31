@@ -1,23 +1,24 @@
 # Marrow
 
+Write a thought before deciding where to file it. Marrow saves locally
+as you type and keeps earlier versions of your notes.
+
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/marrow.png">
-  <img src="docs/media/marrow.webp" width="960" alt="Marrow tour. Capture a reminder, link a checklist in Sonar, tag a saved note with radio, then review and stage only that tag locally. Move the file privately, check the digest and release it in Marrow, then review the tag separately in Fibril.">
+  <img src="docs/media/marrow.gif" width="960" alt="Marrow saves a reminder to test the mic at dusk. Follow the sound checklist link and tag the saved note with radio. Move only the tag file privately to another device, check it against the sender’s digest, then approve the tag in Fibril.">
 </picture>
 
-**Carry a tag. Keep the note.** Capture a reminder, link a checklist and
-explore it in Sonar. Then watch **Copy & export** prepare just the `radio` tag
-and its history. **Staged** means the file is still on your device.
-Move the file privately. In **Bring in**, the receiver checks the
-[handoff details](docs/transfer.md#carry-one-fibril-tag) and releases the
-file through Circulation. Fibril asks separately before adding the tag.
-No terminal or second path entry is needed after setup.
+[Watch the silent tour (MP4, 24 seconds)](docs/media/marrow.mp4?raw=true) ·
+[Animated WebP](docs/media/marrow.webp) · [Still image](docs/media/marrow.png)
 
-[Download the tour with sound (MP4, 24 seconds, 3.5 MB)](docs/media/marrow.mp4?raw=true)
+To [carry the radio tag to another device](docs/transfer.md#carry-one-fibril-tag),
+stage the tag and its history in **Copy & export**. The note stays here.
+Move the pending file privately. In **Bring in**, check the digest with the
+sender over a separate trusted channel before releasing the file.
+Fibril asks separately before adding the tag. If you cancel, **Review again**
+reopens the same file without asking for its path again.
 
-Marrow is a scratchpad and launch pad for text. Start writing before
-you decide where it belongs. Marrow saves locally as you type and keeps
-earlier versions of your notes. In our current workflow,
+In our current workflow,
 anything worth keeping long term goes to Obsidian. Archiving a note in
 Marrow keeps it local. Once built, Marrow needs no account, server or
 network connection.
