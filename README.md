@@ -154,8 +154,8 @@ note and add it to the Inbox. No window opens, and you need no other project.
 Marrow is written in Blood. Blood uses Clang to build the executable.
 Neither compiler is needed to run it.
 Follow Blood's [setup steps](https://github.com/anomalyco/blood#get-started)
-and check `blood --version`. Use the newest official
-[release](https://github.com/anomalyco/blood/releases), including prereleases.
+and install the pinned version on POSIX with `blood toolchain install 0.0.27`.
+Check `blood --version` inside the checkout before building.
 On Linux Blood itself supports Clang 16+, but its [desktop UI package](https://github.com/anomalyco/blood/blob/v0.0.27/pkg/ui/README.md)
 requires Clang 19 or newer. On macOS use Xcode Command Line Tools
 16.3 or newer.

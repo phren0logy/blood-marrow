@@ -137,8 +137,8 @@ exports a library. The [simulator entry](../platform/iosapp/app.blood)
 creates one window and loads the controller supplied by Blood. A separate
 [workspace](../platform/workspace.blood) keeps UIKit out of desktop builds.
 
-Build in a disposable checkout with the newest official Blood release,
-including prereleases, as the installed default. On Linux use a shared
+Build in a disposable checkout with the Blood release pinned in both
+workspace manifests. On Linux use a shared
 library because the UI package supplies desktop linker flags.
 
 ```sh

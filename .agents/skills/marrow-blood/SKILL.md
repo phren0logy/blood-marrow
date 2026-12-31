@@ -11,5 +11,7 @@ Distinguish a saved local draft from delivery to another device. If the
 backing record changed, preserve both versions for review. A successful
 write alone cannot establish delivery.
 
-Follow [project instructions](../../../AGENTS.md) for the installed Blood
-skill and verification steps. This guide grants no access.
+Use the root or `platform` workspace pin and its matching installed release skill.
+Follow [project instructions](../../../AGENTS.md) for setup and verification.
+Upgrade only on explicit request. Leave overrides unset and the host default
+unchanged. This guide grants no access.

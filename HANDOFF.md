@@ -21,9 +21,8 @@ Private desktop test copies only. General release remains on hold.
 
 ## Restart
 
-1. Check git status and origin/main, then read AGENTS.md and the Blood
-   skill. Check official releases including prereleases and blood update
-   --check before building. No uncommitted code or pending branch at handoff.
+1. Check git status and origin/main. Follow AGENTS.md to verify the root
+   and platform workspace pins and read the matching release skill.
 2. All three desktop installers finished. No linked checkout needs
    to push. Preserve private evidence, settings and rollback copies.
 3. For new changes use the root verification workflow and the isolated

@@ -1,15 +1,21 @@
-At task start and after a handoff, run `blood --version` in the target
-workspace. Read the matching release's `share/skill/SKILL.md` first.
-For managed installs use `~/.blood/toolchains/v<version>/share/skill/`.
-For standalone installs use the release directory. Check the skill's
-`.version` before relying on it, including under `~/.blood/default`.
-If missing or mismatched, report the gap and consult the active compiler's
-`blood guide` and `blood guide std`. Keep only project guidance here.
+Use the `toolchain` in the target workspace's `workspace.blood`. At task
+start and after a handoff, run `blood --version` there and confirm it matches.
+On a trusted POSIX checkout, install a missing pin before offline checks
+with `blood toolchain install X.Y.Z` (substitute the manifest version) or
+run `BLOOD_TOOLCHAIN_AUTO=1 blood --version` once in that workspace.
+Do not override selection with `BLOOD_TOOLCHAIN` or change the host default.
+For workflows that launch Blood again, put the matching release directory
+first on the command’s `PATH` if a child picks up the host default. For
+example, after confirming the manifest version, use
+`PATH="$HOME/.blood/toolchains/vX.Y.Z:$PATH" blood run workflow.main -- verify`.
 
-Record the effective compiler with verification results. One coordinator
-per host handles upgrades. Parallel agents leave the default alone.
-If the build changes during a task, reload its skill and repeat affected
-checks before handing off. Never copy release files into a project skill.
+Read the selected release's `share/skill/SKILL.md` before project guidance.
+Check its sibling `.version` against the effective compiler first. Use
+`~/.blood/toolchains/v<version>/share/skill/` for managed installs or the
+matching standalone release directory. If missing or mismatched, report
+the gap and consult `blood guide` and `blood guide std`. Keep language
+guidance upstream. Record the compiler with verification results. If the
+build changes, reload its skill and rerun affected checks.
 For this workspace read [the project guidance](.agents/skills/marrow-blood/SKILL.md).
 
 This is a Blood workspace (`workspace.blood` lists member packages).
@@ -28,17 +34,11 @@ the behavior again. Optimize only measured costs using matched before and
 after workloads with unchanged coverage. Keep the simpler implementation
 when gains do not justify added complexity.
 
-Start projects and packages with `blood new`. The upgrade coordinator
-checks [official releases](https://github.com/anomalyco/blood/releases)
-including prereleases and runs `blood update --check`. Rollout checks alone
-can miss a published build. As coordinator, install the newest official release
-and make it the default. Use no branch snapshots, workspace toolchain
-pins or compiler overrides, including in nested workspaces and CI.
-Check `blood --version --json` in each workspace. Document any exceptional
-hold with its reason and removal condition.
-For upgrades follow `blood guide upgrading` except for pinning. Use
-`blood pkg update` and review rewrites with an explicit starting version.
-Review the diff, keep dependency locks and verify again.
+Start projects and packages with `blood new`. Upgrade only on explicit
+request. Follow `blood guide upgrading`, install the requested version
+and change the root and `platform` workspace pins together. Confirm
+`blood --version` in both, run `blood pkg update` where dependencies
+exist, review rewrites from the previous version and verify again.
 
 ## Safety and verification
 
