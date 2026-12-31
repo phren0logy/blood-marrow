@@ -5,6 +5,17 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Phone tag retry · observed headlessly
+
+At `ef3deaf`, [the phone test](mobile/phone_tests.blood) used two notes
+with the same title in MemFs. While note 2 reviewed `sky/air`, note 1
+added `rain`, moving `sky/air` to the second row. The stale confirmation
+left the catalogue byte-for-byte unchanged. Reopening showed no selection.
+Only a fresh choice and confirmation attached `sky/air` to note 2.
+Both note bodies and local labels stayed intact. This covers one ordering
+with Fibril `eb8a709` and Blood 0.0.27 on Linux (201 uncached tests passed).
+It does not exercise native iOS input or a process restart.
+
 ## Nested compiler selection · observed on Linux
 
 At `1a907b2`, a disposable copy of [the workflow](workflow/main.blood)
