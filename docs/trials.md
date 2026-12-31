@@ -7,8 +7,8 @@ its command line. Start with the [first example](../README.md#try-a-disposable-p
 Use only invented data in private disposable directories. Each trial is
 independent. Keep command output, profiles and traces private.
 
-Two other projects appear here. **Fibril** is a separate catalogue of tags. Its
-*picker* is the small window for choosing a tag. **Circulation** is a library
+The shared tag trials use commands from the archived **Fibril** project.
+The *picker* is the small window for choosing a tag. **Circulation** is a library
 for exchanging selected records between devices. See
 [how they fit together](blood-ecosystem.md).
 

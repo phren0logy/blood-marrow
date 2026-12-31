@@ -330,23 +330,28 @@ Try each of these in a disposable profile.
 
 ## Where other projects fit
 
-Marrow does not need any of these.
+You can capture and reopen notes offline without setting up a tag catalogue
+or a transfer service. For new tagging and search integrations, start with
+[Hound](https://github.com/phren0logy/blood-hound). Marrow still uses
+the archived Fibril project in two ways.
 
-- [Fibril](https://github.com/phren0logy/blood-fibril) is a catalogue of tags
-  for files, links and drafts from different programs. Marrow's desktop window
-  can [give it a reference to a saved draft](docs/trials.md#confirm-a-shared-tag).
+- **Desktop** uses the [configured Fibril command and picker](#if-a-test-copy-is-already-installed)
+  to [share a reference to a saved draft](docs/trials.md#confirm-a-shared-tag).
   The text and Marrow's own tags stay here. If the reply is lost, check whether
   the tag is there before retrying it. Never resubmit the draft. You can
   [test this recovery](docs/trials.md#fibril-editor-recovery) with both
   command line programs.
-- [Circulation](https://github.com/phren0logy/blood-circulation) is a library
-  for exchanging selected records between devices. A separate
-  [two-note trial](docs/trials.md#selected-note-transfer-lab) can use it.
-- Weftbook is a separate set of rules for handling shared notes. Its repository
-  needs permission to open, so the
-  [rules Marrow follows are written here](docs/weftbook.md).
+- **iPhone** builds the [pinned Fibril library](mobile/package.blood)
+  (`eb8a709`) into Marrow. Its [phone catalogue](docs/mobile.md#fibril-on-this-phone)
+  stays on the device.
 
-See [how the five Blood projects fit together](docs/blood-ecosystem.md).
+[Circulation](https://github.com/phren0logy/blood-circulation) supports the
+[tag handoff](docs/transfer.md#carry-one-fibril-tag) and a separate
+[two-note trial](docs/trials.md#selected-note-transfer-lab).
+See the [Blood projects overview](docs/blood-ecosystem.md).
+
+Weftbook sets rules for handling shared notes. Its repository needs permission
+to open, so [Marrow documents the rules here](docs/weftbook.md).
 
 ## Check your copy
 
