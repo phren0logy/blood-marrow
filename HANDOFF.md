@@ -7,6 +7,11 @@ See [evidence](CLAIMS.md) for the resize failure and fix. All 201 uncached
 headless tests, both lints, optimized build and five selected Linux desktop
 checks passed. The prior CLI receipt regression is in `2ccb28e`.
 
+At `1583599`, Oath 0.7.5 proved and replayed the [Inbox page cap](CLAIMS.md#inbox-page-length--proved)
+with embedded Blood 0.0.27. The seven-row control failed as intended.
+There is no existing Oath contract for draft revisions. Use the
+[documented PATH](README.md#check-your-copy) for nested builds.
+
 Private desktop test copies only. General release remains on hold.
 
 - beefmarchy and Strix have backed-up installs updated to `07c612d`.

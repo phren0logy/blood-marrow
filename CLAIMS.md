@@ -610,14 +610,17 @@ expose BIR, so its BIR version was not independently confirmed.
 
 ## Inbox page length · proved
 
-On Linux x86-64 (beefmarchy, Codex), Blood Oath 0.7.4 with embedded
-Blood 0.0.26 `5e39bf1`, BIR 32, proved and replayed
+On 2026-12-30 at `1583599` on Linux x86-64, Blood Oath 0.7.5 with
+embedded Blood 0.0.27 (`635fdfc`, BIR 33) proved and replayed
 [page_rows](desktop/page_index.blood) blob `1d3f75c`. For every unsigned
 64-bit count of remaining rows, the result is at most six, at most the
 remaining count and equal to one of those bounds. All 2^64 inputs were
-admitted. This is a source contract checked with Oath's embedded
-compiler image `ab760444`. The installed Blood 0.0.26 compiler reports
-`9278c48e`. No equivalence or native binary proof is claimed.
+admitted with no added axioms. The embedded revision matches the
+[release source and its BIR wire version](https://github.com/anomalyco/blood/blob/635fdfc3b31d20361847ba01d5da6d3fd8193937/compiler/bir/bir.blood).
+Oath used compiler image `9c5f3ea9` and model `oath-bir-v4`. Installed
+Blood reports `b574eb11` and does not report BIR. The proof covers
+Oath's intermediate code only. It establishes neither compiler
+equivalence nor native behavior, draft persistence or revision checks.
 [Compact Inbox and editor context](desktop/inbox.blood) and
 [wide Relay](desktop/map.blood) share this cap before adding the start
 offset. The certificate covers only the cap. The two-input reverse index
@@ -629,6 +632,7 @@ the release's bundled standard library.
 
 ```sh
 unset BLOOD_STD_STORE
+export PATH="$HOME/.local/share/blood-oath-0.7.5/bin:$PATH"
 blood-oath --version --json
 blood-oath prove desktop/page_index.blood desktop.page_rows --out "$out/page.ocp"
 blood-oath replay desktop/page_index.blood desktop.page_rows "$out/page.ocp"
@@ -637,10 +641,12 @@ blood-oath replay desktop/page_index.blood desktop.page_rows "$out/page.ocp"
 For the negative control, copy the file to `$out/wrong.blood` and
 change only the final return value from 6 to 7. Use that copy for both
 commands and `$out/wrong.ocv` for evidence. Both exited 1 with
-`ensures_violation` at `n <= 6` for 18446744073709551614. Unknown
+`ensures_violation` at `n <= 6` for 18446744073709551614. Replaying
+the original certificate against the changed source exited 2 because
+the reconstructed subject differed. Unknown
 results, compiler errors and timeouts do not count as refutations.
 
-The Linux workflow passed 122 uncached tests. The private Sway trial
+During the earlier Blood 0.0.26 run the Linux workflow passed 122 uncached tests. The private Sway trial
 failed in the fifth round during concurrent arrival while that workflow
 ran. This phase covers mapping the window, opening the pad and submitting
 it. The failing step is unknown. A serial rerun passed all five rounds.
