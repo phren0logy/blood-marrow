@@ -180,7 +180,7 @@ test "phone reviews plain files, rejects changed input and never overwrites anot
         c.model.transfer = "/lab/Marrow.json"
         let input = "/lab/Marrow-in.txt"
         let output = "/lab/Marrow-out.txt"
-        let source = "café\r\nPack tent  "
+        let source = "* [x] café\r\n- Pack tent  "
         std.sys.write_text(input,source)?
         assert c.commit(0,"unfinished",ui.doc.Selection {})
         navigate(mut c.model,.Notes(.Inbox))
@@ -211,7 +211,7 @@ test "phone reviews plain files, rejects changed input and never overwrites anot
             if occupied {
                 assert std.sys.Fs.read_text(output)? == "outside"
                 std.sys.Fs.remove(output)?
-            } else { assert std.sys.Fs.read_text(output)? == "- [ ] café\n- [ ] Pack tent" }
+            } else { assert std.sys.Fs.read_text(output)? == "- [x] café\n- [ ] Pack tent" }
         }
         assert std.sys.Fs.read_text(input)? == source
         assert marrow.inbox("/lab") is .Some(list) && list.len() == 1 && list.open(0) is .Some(note) && note.text() == source

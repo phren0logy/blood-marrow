@@ -125,6 +125,16 @@ are unchanged.
 
 ## App text exchange · observed on Linux
 
+Following `15bd215`, Blood 0.0.29 (`60aab0c7`) passed 202 uncached
+headless tests. The [built CLI](marrow/receive_tests.blood) took a
+receipt on stdin and returned a checklist without duplicating boxes
+or losing completion. Quoting preserved mixed CR, LF and CRLF endings.
+Plain output and both reopened profiles matched the originals.
+The [phone model](mobile/review_tests.blood) exported a completed
+and an open task in MemFs, keeping the input file and note unchanged.
+These examples cover one level of list markers. No live clipboard,
+phone or external destination was exercised for this change.
+
 The [built CLI regression](marrow/receive_tests.blood) following
 `aa09650` passes stdout from `receive 42` unchanged to `text -`.
 Two independently initialized profiles both have note 1 at revision 0

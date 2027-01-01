@@ -33,10 +33,17 @@ command to select another. Neither command opens a window.
 | Format | Output |
 | --- | --- |
 | `plain` (default) | Original text including spaces and line endings |
-| `quote` | Each line prefixed with `> ` |
-| `checklist` | Trimmed nonblank lines as Markdown tasks, preserving existing task boxes |
+| `quote` | Each line prefixed with `> `, keeping its original LF, CRLF or CR ending |
+| `checklist` | One Markdown task per nonblank line, keeping checked and unchecked boxes |
 | `clean` | Trimmed nonblank lines joined by a space |
 | `brief` | JSON-quoted context and a blank task for you to fill in |
+
+For example, copy a list from an email and choose **Copy as checklist**.
+Marrow turns `* [x] Book tickets` into `- [x] Book tickets` and
+`2. Pack tent` into `- [ ] Pack tent`. It replaces one leading Markdown
+bullet (`-`, `+` or `*`) or number and period followed by a space.
+It flattens indentation. Choose **Copy note text** on desktop or `plain`
+on the command line to keep the original layout.
 
 Keep references local. Each identifies a profile, note and revision.
 It grants no access by itself. The receiving app needs access to that

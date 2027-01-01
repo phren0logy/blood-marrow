@@ -1,5 +1,15 @@
 namespace marrow
 
+test "outgoing lists keep completion and quotes retain mixed line endings" {
+    let source = "  1. [X] Pack\r\n\r* [ ] Call\n+ café\r[x] Done\r\n- [ ]\r"
+    let tasks = "- [X] Pack\n- [ ] Call\n- [ ] café\n- [x] Done\n- [ ]"
+    assert format_text(source,.Checklist) == tasks
+    assert format_text(tasks,.Checklist) == tasks
+    assert format_text(source,.Quote) == ">   1. [X] Pack\r\n> \r> * [ ] Call\n> + café\r> [x] Done\r\n> - [ ]\r"
+    assert format_text("a\rb\r\nc",.Clean) == "a b c"
+    assert format_text("3.14\n[x]ylophone\n# A\n+1",.Checklist) == "- [ ] 3.14\n- [ ] [x]ylophone\n- [ ] # A\n- [ ] +1"
+}
+
 test "receive keeps unfinished writing, retries one delivery and sends only the reviewed text" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture, std.sys.Random.Live } {
         let path = "/lab/marrow-lab.db"
@@ -89,7 +99,7 @@ test "built CLI pipes a receipt only to its original profile and revision" {
         let a = dir.join("a")?
         let b = dir.join("b")?
         let first = "  Café Δ\r\n👩🏽‍💻\n"
-        let second = "別のメモ\n"
+        let second = "* [x] 別のメモ\r\n+ Pack\r2. Call\n[X] Sent\n-5 °C\n"
         for path in [a.clone(),b.clone()] {
             let init = cli_output(binary,path,["init"])?
             assert init.status == .Code(0) && init.stderr.is_empty()
@@ -108,6 +118,12 @@ test "built CLI pipes a receipt only to its original profile and revision" {
         assert read.status == .Code(0) && read.stdout == first && read.stderr.is_empty()
         let local = cli_output(binary,b,["text","-"],other.stdout)?
         assert local.status == .Code(0) && local.stdout == second && local.stderr.is_empty()
+        let tasks = cli_output(binary,b,["text","-","checklist"],other.stdout)?
+        assert tasks.status == .Code(0) && tasks.stderr.is_empty()
+        assert tasks.stdout == "- [x] 別のメモ\n- [ ] Pack\n- [ ] Call\n- [X] Sent\n- [ ] -5 °C"
+        let quote = cli_output(binary,b,["text","-","quote"],other.stdout)?
+        assert quote.status == .Code(0) && quote.stderr.is_empty()
+        assert quote.stdout == "> * [x] 別のメモ\r\n> + Pack\r> 2. Call\n> [X] Sent\n> -5 °C\n"
         assert inspect("$a/marrow-lab.db")? == left && inspect("$b/marrow-lab.db")? == right
 
         let edit = r#"{"Edit":{"base":{"Inbox":{"id":1,"revision":0}},"note":{"text":"revised β","tags":[],"flagged":false}}}"#

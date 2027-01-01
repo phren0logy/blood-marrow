@@ -10,25 +10,40 @@ priv fn text_style(name: str) -> Option<TextStyle> {
     }
 }
 
+// Include the original terminator so a quote can preserve mixed line endings.
+priv fn after_line(text: str, start: u64) -> u64 {
+    let at = start
+    while at < text.len() && text.byte(at) != '\r' && text.byte(at) != '\n' { at += 1 }
+    if at < text.len() && text.byte(at) == '\r' { at += 1 }
+    if at < text.len() && text.byte(at) == '\n' { at += 1 }
+    at
+}
+
 // Only the outgoing copy changes. A brief treats the entire note as quoted data.
 pub fn format_text(text: str, style: TextStyle) -> str {
     if style == .Plain || text.is_empty() { return text.clone() }
     if style == .Brief { return "Context for review (JSON string)\n${std.json.encode(text)}\n\nTask: " }
-    if style == .Quote {
-        let final_break = text.ends_with("\n")
-        let end = if final_break { text.len()-1 } else { text.len() }
-        let lines = text[..end].clone().replace("\n","\n> ")
-        return if final_break { "> $lines\n" } else { "> $lines" }
-    }
     let out = ""
-    for line in text.split("\n") {
+    let at: u64 = 0
+    while at < text.len() {
+        let start = at
+        at = after_line(text,start)
+        let line = text[start..at]
+        if style == .Quote {
+            out.push("> ")
+            out.push(line)
+            continue
+        }
         let item = line.trim()
         if item.is_empty() { continue }
         if !out.is_empty() { out.push(if style == .Clean { " " } else { "\n" }) }
-        if style == .Checklist && !item.starts_with("- [ ] ") && !item.starts_with("- [x] ") && !item.starts_with("- [X] ") {
-            out.push("- [ ] ")
-        }
-        out.push(item)
+        if style == .Clean { out.push(item); continue }
+        let (_, offset) = list_marker(item)
+        let task = item[offset..item.len()].trim()
+        let boxed = task.starts_with("[ ] ") || task.starts_with("[x] ") || task.starts_with("[X] ")
+            || task == "[ ]" || task == "[x]" || task == "[X]"
+        out.push(if boxed { "- " } else { "- [ ] " })
+        out.push(task)
     }
     out
 }
