@@ -191,6 +191,64 @@ priv fn check_offline_guide(binary: str) needs { std.sys.Process } fails { std.s
     }
 }
 
+// Run the short commands exactly as a caller with a configured HOME would.
+priv fn configured_output(binary: str, home: str, move args: Vec<str>, input: str) -> std.sys.Output
+    needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command(binary)
+    cmd.env = .Some(["HOME=$home"])
+    cmd.args = move args
+    std.sys.IoChild.close(move pipe_cli(move cmd,input)?)?
+}
+
+@timeout(ms: 120000)
+test "configured apps share request numbers but a profile switch cannot redirect a receipt" {
+    provide { std.sys.Host } {
+        let base = if std.sys.Fs.exists("/private/tmp")? { "/private/tmp" } else { "/tmp" }
+        let dir = std.r#test.TempDir.new_in(base,"marrow-apps")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let binary = build_cli(dir)?
+        let home = dir.path()
+        let config = "$home/.config/marrow"
+        let a = dir.join("first profile")?
+        let b = dir.join("second")?
+        let body = "Café\nCall"
+        let missing = configured_output(binary,home,["receive","42"],body)?
+        assert missing.status == .Code(2) && missing.stdout.is_empty()
+        assert std.json.decode<Failure>(missing.stderr)?.code == "missing_profile"
+        for path in [a.clone(),b.clone()] {
+            assert cli_output(binary,path,["init"])?.status == .Code(0)
+        }
+        std.sys.Fs.make_dir_all(config)?
+        std.sys.write_text("$config/profile","$a\n")?
+        let saved = configured_output(binary,home,["receive","42"],body)?
+        assert saved.status == .Code(0) && saved.stderr.is_empty()
+        let first = inspect("$a/marrow-lab.db")?
+        assert saved.stdout == "${first.account}:1:0\n"
+        let replay = configured_output(binary,home,["receive","42"],body)?
+        assert replay.status == .Code(0) && replay.stdout == saved.stdout
+        let collision = configured_output(binary,home,["receive","42"],"Other")?
+        assert collision.status == .Code(3) && collision.stdout.is_empty()
+        assert std.json.decode<Failure>(collision.stderr)?.code == "conflict"
+        let tasks = configured_output(binary,home,["text","-","checklist"],saved.stdout)?
+        assert tasks.status == .Code(0) && tasks.stdout == "- [ ] Café\n- [ ] Call"
+        std.sys.write_text("$config/profile","$b\n")?
+        let other = configured_output(binary,home,["receive","42"],"Other")?
+        assert other.status == .Code(0) && other.stdout != saved.stdout
+        let second = inspect("$b/marrow-lab.db")?
+        assert other.stdout == "${second.account}:1:0\n"
+        let refused = configured_output(binary,home,["text","-","checklist"],saved.stdout)?
+        assert refused.status == .Code(3) && refused.stdout.is_empty()
+        assert std.json.decode<Failure>(refused.stderr)?.code == "wrong_profile"
+        let explicit = configured_output(binary,home,["--profile",a.clone(),"text","-"],saved.stdout)?
+        assert explicit.status == .Code(0) && explicit.stdout == body
+        assert inspect("$a/marrow-lab.db")? == first && inspect("$b/marrow-lab.db")? == second
+        let fresh = configured_output(binary,home,["receive"],body)?
+        assert fresh.status == .Code(0) && fresh.stdout == "${second.account}:2:0\n"
+        let result = configured_output(binary,home,["text","-","checklist"],fresh.stdout)?
+        assert result.status == .Code(0) && result.stdout == "- [ ] Café\n- [ ] Call"
+    }
+}
+
 @timeout(ms: 120000)
 test "built CLI pipes a receipt only to its original profile and revision" {
     provide { std.sys.Host } {

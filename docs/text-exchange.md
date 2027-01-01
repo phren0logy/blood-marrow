@@ -22,6 +22,29 @@ selection and size limits, `marrow guide formats` for the
 Read the reference as one LF-terminated line and the returned text as
 bytes so trailing newlines survive.
 
+### Connect two apps
+
+For a one-off capture, send the selected UTF-8 bytes to `marrow receive`
+and close stdin. After exit 0, pass the returned line unchanged to
+`marrow text - checklist` on stdin. Check the second exit status before
+using its output. The [Blood caller](../marrow/receive_tests.blood)
+shows both steps in the test named “configured apps share request numbers”.
+
+For a delivery that might need a retry, keep the selected profile, an
+unused request number and the original bytes together until you get a
+receipt. Use the same explicit `--profile` path on every attempt.
+
+- **Two apps, one profile.** If a mail rule and a dictation shortcut
+  both start counting at 1, each can mistake the other's delivery for
+  a retry. Matching bytes return the earlier receipt. Different bytes
+  give `conflict`. Coordinate numbers across apps or omit the number
+  and check Inbox manually after an interrupted save.
+- **One app, two profiles.** The configured profile is read on each
+  invocation. A retry in a different profile can save another copy.
+  Reading an existing receipt in a different independent profile gives
+  `wrong_profile` with no text. Confirm the original profile before
+  reading again. Keep the receipt intact.
+
 ### Send part of a note
 
 Run `marrow text "$ref" numbered` in a private terminal to see the

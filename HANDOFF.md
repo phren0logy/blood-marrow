@@ -1,6 +1,8 @@
 # Marrow handoff · 2027-01-01 UTC
 
-The [multiple range workflow](CLAIMS.md#app-text-exchange--observed-on-linux)
+The [configured app checks](CLAIMS.md#app-text-exchange--observed-on-linux)
+passed 208 uncached Linux headless tests. The optimized CLI was byte-identical
+to the prior checkout build. The multiple range workflow
 passed 207 uncached Linux headless tests at `dafaa37`. The previous
 build `73c9b92` supports one range and passed 206 Linux
 headless tests. The line export run at `59f9436`

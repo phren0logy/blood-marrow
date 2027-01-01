@@ -175,6 +175,18 @@ are unchanged.
 
 ## App text exchange · observed on Linux
 
+Following `a9a864e`, Blood 0.0.29 (`60aab0c7`) passed 208 uncached
+headless tests. The [configured app test](marrow/receive_tests.blood)
+used a disposable HOME, two independent profiles and request 42. Both
+profiles had note 1 at revision 0. An identical retry returned the same
+receipt. Different text in the same profile returned `conflict`. After a
+profile switch, reading the first receipt returned `wrong_profile` with
+empty stdout. An explicit read from the original profile recovered the
+exact text. The optimized CLI (`10b1f2bb8590`) also passed the README
+pipeline with UTF-8 input and a profile path containing a space. These
+checks cover sequential invocations. They do not test simultaneous
+changes to the configuration file or divergent copies of one store.
+
 Following `687e327`, Blood 0.0.29 (`60aab0c7`) passed 207 uncached
 headless tests. The [separate range test](marrow/receive_tests.blood)
 compared all six formats on three ranges, including a CR followed by a

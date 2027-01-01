@@ -115,8 +115,11 @@ ref=$(marrow --profile "$PROFILE" receive 42 < selected-message.txt) &&
 ```
 
 Omit the number for a new Inbox note each time. For retries, choose a
-unique numeric request per delivery in that profile. Identical retries
-return the original reference. Reusing the number for different text fails.
+unique numeric request per delivery across **all apps using that profile**.
+The example assumes 42 is unused. Identical retries return the original
+reference. Reusing the number for different text fails.
+[Plan for retries and profile switches](docs/text-exchange.md#connect-two-apps).
+
 `text` returns the exact saved bytes by default, without adding a newline,
 tags or history. A changed note, another profile or a note outside Inbox
 requires fresh selection. Check exit status before forwarding the result.

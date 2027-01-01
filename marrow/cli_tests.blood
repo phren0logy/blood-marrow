@@ -16,6 +16,11 @@ priv fn start_cli(binary: str, profile: str, move args: Vec<str>, input: str) ->
     let cmd = std.sys.command(binary)
     cmd.args = ["--profile", profile.clone()]
     cmd.args.append_move(move args)
+    pipe_cli(move cmd,input)?
+}
+
+priv fn pipe_cli(move cmd: std.sys.Command, input: str) -> std.sys.IoChild
+    needs { std.sys.Process } fails { std.sys.IoError } {
     cmd.timeout_ns = 10000000000
     let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
     {
