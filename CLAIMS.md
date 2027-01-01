@@ -960,6 +960,20 @@ vectorization at the benchmark's O3 setting.
 
 ## Private iPhone simulator · observed
 
+At `874f59c`, the Mac installer reported five passing headless
+[review tests](mobile/review_tests.blood) with Blood 0.0.29. A separate
+iOS 27.3 simulator harness passed twice with memory-backed and real
+disposable files. The [import flow](mobile/text_file.blood) refused
+524,160 quotation marks and 1,048,576 ASCII letters before review.
+Replacing the input with `Shorter Δ` allowed the import and preserved
+unfinished Capture.
+
+The stock simulator executable exited 78 without isolation and remained
+alive for at least 41 seconds with isolation. These checks did not exercise
+UIKit input. The installer verified the offline signature of device build
+6 and the signed build 4 rollback, retained both and removed disposable
+outputs. No physical device was contacted during this verification.
+
 Claude Opus on the linked MacBook Pro tested a fresh `33a32d8` clone
 with Blood 0.0.26 `26b18274`, Xcode 27.3 (27C47), iPhone 17 and iOS
 27.3 (24C64) in a private simulator set. The workflow packaged and

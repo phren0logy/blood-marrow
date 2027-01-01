@@ -2,7 +2,7 @@
 
 The [phone import checks](CLAIMS.md#app-text-exchange--observed-on-linux)
 passed 210 uncached Linux headless tests. The checkout checks encoded
-note size before mobile review. The installed phone build predates this
+note size before mobile review. Signed candidate build 6 includes this
 change. The busy delivery checks passed 209 tests. The configured app checks at
 `d23474f` passed 208. Both retained the optimized CLI from the multiple
 range workflow, which
@@ -51,11 +51,12 @@ and README tour distinguish local release from Fibril approval.
   and quoted exports omitted line 2 from four lines. A missing final line
   gave exit 2 and empty stdout. Full readback was unchanged. The installer
   removed its temporary checkout, build and disposable profiles.
-- The disposable iPhone 17 simulator on iOS 27.3 refused an unflagged
-  launch with exit 78. The isolated process stayed alive for 14 seconds
-  before cleanup. This did not test input or the desktop CLI.
+- The [iOS 27.3 simulator harness](CLAIMS.md#private-iphone-simulator--observed)
+  at `874f59c` verified oversized import refusal and retry. Stock app
+  startup passed separately. UIKit interaction remains untested.
 - The physical iPhone remained unavailable at the 09:57 UTC retry. Build 4 remains
-  the last confirmed install. Its signed rollback verified. Recheck
+  the last confirmed install. The Mac installer verified the signed build 4
+  rollback and staged signed build 6 offline. Recheck
   reachability and idle state before updating. Preserve active sessions.
 
 ## Restart
