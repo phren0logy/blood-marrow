@@ -1,7 +1,10 @@
 # Marrow handoff · 2027-01-01 UTC
 
-The [app exchange checks](CLAIMS.md#app-text-exchange--observed-on-linux)
-now cover 202 headless tests. Use the current build's `marrow guide list`
+The [line export workflow](CLAIMS.md#app-text-exchange--observed-on-linux)
+passed 205 uncached headless tests. The earlier offline guide run passed
+202. The [Linux packaging run](CLAIMS.md#relocated-linux-renderer--observed)
+at `e43948b` passed 204, including linker and SDK cleanup checks.
+Use the current build's `marrow guide list`
 for offline help. The last recorded desktop installs predate the guide
 at `548bd05` and the subsequent `check-backup` command. From the checkout,
 use `./.marrow-lab/marrow guide list` after the verification workflow.

@@ -27,7 +27,7 @@ priv fn after_line(text: str, start: u64) -> u64 {
     at
 }
 
-// Only the outgoing copy changes. A brief treats the entire note as quoted data.
+// Only the outgoing copy changes. A brief treats the selection as quoted data.
 pub fn format_text(text: str, style: TextStyle) -> str {
     if style == .Plain || text.is_empty() { return text.clone() }
     if style == .Brief { return "Context for review (JSON string)\n${std.json.encode(text)}\n\nTask: " }
@@ -64,9 +64,31 @@ pub fn Inbox.text_reference(list: Inbox, index: u64) -> Option<str> needs { std.
     .Some(reference(list.account,row.id,row.revision))
 }
 
+// Never clip a request to the available lines. A final terminator belongs
+// to its line and does not start another one.
+priv fn excerpt(text: str, bounds: str) -> Option<str> {
+    let parts = bounds.split(":")
+    if parts.len() != 2 { return .None }
+    let first = std.num.parse_u64(parts[0]) ?? { return .None }
+    let last = std.num.parse_u64(parts[1]) ?? { return .None }
+    if first == 0 || last < first { return .None }
+    let start: u64 = 0
+    let at: u64 = 0
+    let line: u64 = 1
+    while at < text.len() {
+        if line == first { start = at }
+        at = after_line(text,at)
+        if line == last { return .Some(text[start..at].clone()) }
+        line += 1
+    }
+    .None
+}
+
 priv fn outgoing(path: str, args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { bsqlite.Error, std.sys.IoError } {
-    let invalid = "Use text REF [FORMAT] or text - [FORMAT]. See marrow guide formats."
-    if args.len() < 2 || args.len() > 3 { return report(2,"usage",invalid) }
+    let invalid = "Use text REF [FORMAT] [--lines FIRST:LAST]. See marrow guide formats."
+    if args.len() < 2 || args.len() > 5 { return report(2,"usage",invalid) }
+    let ranged = args.len() >= 4
+    if ranged && args[args.len()-2] != "--lines" { return report(2,"usage",invalid) }
     let key = if args[1] == "-" {
         let bytes = std.sys.Stdio.read_all_bytes(128) ?? { return report(2,"invalid_reference",invalid) }
         let line = bytes.to_str() ?? { return report(2,"invalid_reference",invalid) }
@@ -77,11 +99,15 @@ priv fn outgoing(path: str, args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys
     if parts.len() != 3 { return report(2,"invalid_reference",invalid) }
     let id = std.num.parse_u64(parts[1]) ?? { return report(2,"invalid_reference",invalid) }
     let rev = std.num.parse_u64(parts[2]) ?? { return report(2,"invalid_reference",invalid) }
-    let style = text_style(args.get_view(2) ?? "plain") ?? { return report(2,"invalid_format",invalid) }
+    let name = if args.len() == 3 || args.len() == 5 { args[2] } else { "plain" }
+    let style = text_style(name) ?? { return report(2,"invalid_format",invalid) }
     let owner = inspect(path)?
     if reference(owner.account,id,rev) != key { return report(3,"wrong_profile","Check the profile and note reference.") }
     let buffer = saved_buffer(owner,id) ?? { return report(3,"missing_draft","Select a saved Inbox note.") }
     if buffer.version != (.Inbox { id, revision: rev }) { return report(3,"stale","Review the changed note and copy a fresh reference.") }
-    std.sys.Stdio.write_out(format_text(buffer.note.text,style))?
+    let body = if ranged {
+        excerpt(buffer.note.text,args[args.len()-1]) ?? { return report(2,"invalid_lines","Choose existing lines from 1 through the last line, in order.") }
+    } else { buffer.note.text }
+    std.sys.Stdio.write_out(format_text(body,style))?
     0
 }

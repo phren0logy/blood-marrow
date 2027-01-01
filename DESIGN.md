@@ -247,6 +247,8 @@ The caller keeps the reference separate from the document. Retrying a
 delivery returns the original receipt even if the note has since changed.
 For output, resolve that reference against one snapshot and refuse missing,
 filed or revised notes. Never guess which note was most recently added.
+Select any requested line range from that same revision before formatting.
+Reject the entire request if any selected line is missing.
 This assumes a distinct profile token per independent store. A reference
 does not authenticate a caller or distinguish divergent database clones.
 

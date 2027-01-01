@@ -42,7 +42,17 @@ priv fn guide(args: Vec<str>) -> u8 needs { std.sys.Stdio } fails { std.sys.IoEr
             A reference identifies a revision and grants no access by itself.
             See marrow guide formats and marrow guide retry.
             """),
-        ("formats","Choose an outgoing copy","marrow text REF [FORMAT]\n"),
+        ("formats","Choose an outgoing copy","""
+            marrow text REF [FORMAT] [--lines FIRST:LAST]
+            marrow text REF quote --lines 2:3
+
+            Review the saved revision privately. Lines start at 1. Both ends
+            count. Use 2:2 for just line 2. Blank lines count. CRLF, LF and CR
+            end a line. A final break does not add another line.
+            Marrow selects before formatting. Omit --lines for the whole note.
+            If a line is missing, exit 2 returns no text. For a stale reference
+            (exit 3), review again before choosing lines in a new revision.
+            """),
         ("retry","Handle a failed or interrupted delivery","""
             For retryable input, choose an unused unsigned 64-bit request number
             per delivery in this profile. For example, in a fresh test profile use

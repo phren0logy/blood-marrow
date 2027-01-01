@@ -1,5 +1,37 @@
 namespace marrow
 
+test "line exports limit every format to the reviewed excerpt and reject partial ranges" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture } {
+        assert create_profile("/lab")
+        let path = "/lab/marrow-lab.db"
+        let empty = inbox("/lab") ?? { fail NotFound {} }
+        assert empty.paste("private\r\nΔ\r\n\rCall\nsecret")? == 1
+        let list = inbox("/lab") ?? { fail NotFound {} }
+        let key = list.text_reference(0) ?? { fail NotFound {} }
+        let before = inspect(path)?
+        for (style,expected) in [("plain","Δ\r\n\rCall\n"),("quote","> Δ\r\n> \r> Call\n"),
+            ("checklist","- [ ] Δ\n- [ ] Call"),("clean","Δ Call"),
+            ("brief","Context for review (JSON string)\n\"Δ\\r\\n\\rCall\\n\"\n\nTask: ")] {
+            assert run(path,["text",key.clone(),style.clone(),"--lines","2:4"])? == 0
+            assert std.sys.Stdio.Capture.stdout_text()? == expected
+            std.sys.Stdio.Capture.clear_stdout()
+        }
+        assert run(path,["text",key.clone(),"--lines","5:5"])? == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == "secret"
+        std.sys.Stdio.Capture.clear_stdout()
+        for bad in ["","1","0:1","3:2","1:6","6:6","1:2:3","1:","1:18446744073709551616","1:18446744073709551615"] {
+            assert run(path,["text",key.clone(),"--lines",bad.clone()])? == 2
+            assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+        }
+        assert run(path,["text",key.clone(),"quote","--lines"])? == 2
+        assert run(path,["text",key.clone(),"--lines","2:3","extra"])? == 2
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty() && inspect(path)? == before
+        assert list.change(0,.Archive)
+        assert run(path,["text",key.clone(),"--lines","2:3"])? == 3
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+    }
+}
+
 test "outgoing lists keep completion and quotes retain mixed line endings" {
     let source = "  1. [X] Pack\r\n\r* [ ] Call\n+ café\r[x] Done\r\n- [ ]\r"
     let tasks = "- [X] Pack\n- [ ] Call\n- [ ] café\n- [x] Done\n- [ ]"
@@ -108,6 +140,7 @@ priv fn check_offline_guide(binary: str) needs { std.sys.Process } fails { std.s
         let page = std.sys.Process.run_status(cmd)?
         assert page.status == .Code(0) && page.stderr.is_empty() && page.stdout.contains(example)
         if topic == "formats" {
+            assert page.stdout.contains("marrow text REF quote --lines 2:3")
             for name in ["plain","quote","checklist","clean","brief"] { assert page.stdout.contains("\n$name  ") }
         }
     }
@@ -163,6 +196,11 @@ test "built CLI pipes a receipt only to its original profile and revision" {
         assert read.status == .Code(0) && read.stdout == first && read.stderr.is_empty()
         let local = cli_output(binary,b,["text","-"],other.stdout)?
         assert local.status == .Code(0) && local.stdout == second && local.stderr.is_empty()
+        let excerpt = cli_output(binary,b,["text","-","quote","--lines","2:3"],other.stdout)?
+        assert excerpt.status == .Code(0) && excerpt.stderr.is_empty() && excerpt.stdout == "> + Pack\r> 2. Call\n"
+        let past = cli_output(binary,b,["text","-","--lines","5:6"],other.stdout)?
+        assert past.status == .Code(2) && past.stdout.is_empty()
+        assert std.json.decode<Failure>(past.stderr)?.code == "invalid_lines"
         let tasks = cli_output(binary,b,["text","-","checklist"],other.stdout)?
         assert tasks.status == .Code(0) && tasks.stderr.is_empty()
         assert tasks.stdout == "- [x] 別のメモ\n- [ ] Pack\n- [ ] Call\n- [X] Sent\n- [ ] -5 °C"
@@ -183,6 +221,9 @@ test "built CLI pipes a receipt only to its original profile and revision" {
 
 priv fn assert_refused_receipt(binary: str, profile: str, receipt: str, code: str)
     needs { std.sys.Process } fails { std.sys.IoError, std.json.Bad } {
+    let excerpt = cli_output(binary,profile,["text","-","--lines","1:1"],receipt)?
+    assert excerpt.status == .Code(3) && excerpt.stdout.is_empty()
+    assert std.json.decode<Failure>(excerpt.stderr)?.code == code
     for style in ["","plain","quote","checklist","clean","brief"] {
         let args: Vec<str> = ["text","-"]
         if !style.is_empty() { args.push(style.clone()) }

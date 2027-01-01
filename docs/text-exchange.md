@@ -22,6 +22,22 @@ selection and size limits, `marrow guide formats` for the
 Read the reference as one LF-terminated line and the returned text as
 bytes so trailing newlines survive.
 
+### Send part of a note
+
+Suppose a note has a private reminder on line 1, two decisions on lines
+2 and 3, and contact details on line 4. After reviewing that revision,
+use `marrow text "$ref" quote --lines 2:3` to prepare only the decisions
+for an email. Use `marrow text "$ref" --lines 2:2` to keep line 2 and
+its original ending. Both commands use the configured profile.
+
+Count from 1, including blank lines. A wrapped screen row is still part
+of the same line. Marrow checks the revision and selects the requested
+lines before formatting. A missing line gives exit 2 and no text.
+After an edit, review the new note and line numbers before retrying.
+Omitting `--lines` exports the whole note.
+
+### Format a checklist
+
 For example, copy a list from an email and choose **Copy as checklist**.
 Marrow turns `* [x] Book tickets` into `- [x] Book tickets` and
 `2. Pack tent` into `- [ ] Pack tent`. It replaces one leading Markdown

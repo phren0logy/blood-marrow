@@ -155,6 +155,16 @@ are unchanged.
 
 ## App text exchange · observed on Linux
 
+Following `e43948b`, Blood 0.0.29 (`60aab0c7`) passed 205 uncached
+headless tests. The [line export tests](marrow/receive_tests.blood)
+checked all five formats against the same UTF-8 excerpt with mixed line
+endings. Invalid or incomplete ranges, archived notes, stale references
+and references from another profile produced no note bytes on stdout.
+In a disposable profile the optimized CLI (`7fbad1f3c648`) preserved
+line 2 including CRLF, quoted lines 2 through 3 exactly and refused
+lines 3 through 5 of a four-line note with exit 2. The caller must
+review the line numbers for that revision. No GUI or device was tested.
+
 Following `0977d31`, Blood 0.0.29 (`60aab0c7`) passed 202 uncached
 headless tests. The [built CLI test](marrow/receive_tests.blood) opened
 all four [guide topics](marrow/guide.blood) with an empty environment.
