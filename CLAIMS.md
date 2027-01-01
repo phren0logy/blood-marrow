@@ -5,6 +5,19 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Backup check before restore · observed on Linux
+
+Following `548bd05`, Blood 0.0.29 (`60aab0c7`) passed 202 uncached
+headless tests. With a trusted stable directory, the [CLI check](marrow/receive_tests.blood)
+replayed an invented backup without a configured profile and returned
+only the result. [MemFs cases](marrow/backup_tests.blood) refused malformed,
+altered and noncanonical bytes and a checksummed impossible transition.
+The optimized executable (`13d60f111dcf`) followed the [offline guide](marrow/guide.blood)
+with one UTF-8 note. The backup hash stayed unchanged, a missing file
+gave exit 2 with empty stdout, and a separate restore reopened the note
+with its CRLF intact under a fresh account. Replay does not establish
+authenticity, future disk availability or compatibility across releases.
+
 ## Blood 0.0.29 · observed headlessly
 
 On Linux at `eb2c835` with the updated workspace pins and lock, Blood

@@ -110,6 +110,7 @@ priv fn run(path: str, args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs }
 }
 
 priv fn launch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Random } fails { std.sys.IoError, bsqlite.Error, std.os.Errno } {
+    if args.get_view(0) == .Some("check-backup") { return check_backup(args)? }
     if args.len() < 3 || args[0] != "--profile" || !args[1].starts_with("/") || args[1] == "/" {
         return report(2, "invalid_profile", "Choose a disposable profile with --profile /absolute/lab-dir before the command.")
     }

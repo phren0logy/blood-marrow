@@ -10,6 +10,7 @@ removed drafts, Marrow's own tags, flags, unfinished text, the active Scratchpad
 and submission records. Keep it private. It leaves out external files, tags kept
 in Fibril (a separate tag catalogue) and edits not yet saved from an open window.
 
+Run `marrow guide backup` for the [offline steps](../marrow/guide.blood).
 Continue with the [disposable lab](../README.md#try-a-disposable-profile).
 Finish saving and stop writers. Choose a trusted private folder with a
 stable absolute path, no symlinks and hard link support. Allow Marrow to
@@ -18,6 +19,7 @@ list the folder to check for conflicting names. Choose a new visible
 
 ```sh
 ./.marrow-lab/marrow --profile "$profile" backup "$lab/local.json"
+./.marrow-lab/marrow check-backup "$lab/local.json"
 ./.marrow-lab/marrow --profile "$lab/recovered" restore "$lab/local.json"
 ./.marrow-lab/marrow --profile "$lab/recovered" status
 ./.marrow-lab/marrow --profile "$lab/recovered" draft 1
@@ -29,7 +31,14 @@ the same exclusive file creation and readback as publication. A result
 of `created` confirms the new bytes. A retry returning `matching_bytes`
 only confirms the bytes currently present. A different file stays intact.
 
-Restore accepts at most 64 MiB of canonical JSON from the same journal
+**Check before restoring.** `check-backup` needs only the selected file.
+It checks the encoding and checksum, then replays the journal in memory.
+Exit 0 prints `{"result":"replayed"}` without creating a profile.
+Exit 2 leaves stdout empty. Check the path, size and diagnostic on stderr.
+Keep the original file if validation fails. A successful check only covers
+the bytes just read. Restore reads and checks the file again.
+
+Both commands accept at most 64 MiB of canonical JSON from the same journal
 format. Its BLAKE3 checksum detects accidental changes. Anyone able to
 edit the file can recompute it, so use only trusted local backups.
 Restore replays every command before creating a private directory, writes

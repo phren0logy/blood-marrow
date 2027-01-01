@@ -2,7 +2,9 @@
 
 The [app exchange checks](CLAIMS.md#app-text-exchange--observed-on-linux)
 now cover 202 headless tests. Use the current build's `marrow guide list`
-for offline help. The installed test copies predate this command.
+for offline help. The last recorded desktop installs predate the guide
+at `548bd05` and the subsequent `check-backup` command. From the checkout,
+use `./.marrow-lab/marrow guide list` after the verification workflow.
 
 Both workspaces pin Blood 0.0.29 (`60aab0c7`) at `9671476`.
 The [Linux verification](CLAIMS.md#blood-0029--observed-headlessly)
@@ -29,13 +31,20 @@ There is no existing Oath contract for draft revisions. Use the
 General release remains on hold. The [receiver guide](docs/transfer.md)
 and README tour distinguish local release from Fibril approval.
 
-- beefmarchy and Strix have backed-up installs updated to `07c612d`.
-  The installed beefmarchy binary passed the isolated Sway tag handoff
+- beefmarchy remains at `07c612d` (SHA-256 prefix `50a367cb421b` matches
+  the installation manifest). The current shell cannot resolve
+  `libwgpu_native.so` through the binary's `/usr/local/lib` runpath.
+  Supplying the bundled library directory for one invocation reached
+  the old CLI, which rejected `guide list`. Keep the backup and resolve
+  library discovery before another deployment. The earlier build passed the isolated Sway tag handoff
   including resize, focus loss, cancellation and file replacement.
-  Strix checked receive, retry and exact readback only.
+- Strix last reported `07c612d`, with a `7672404` rollback and disposable
+  receive, retry and exact readback checks. The deployment hold remains.
 - Mac build 14 installed from `07c612d`. Signed bundle and build 13 rollback
   verified. 195 tests passed with six Linux skips. Disposable CLI replay,
   conflict and exact UTF-8 checks passed. No GUI or simulator trial.
+  Both remote desktop records are prior installer reports. Neither host
+  was changed or retested for the guide.
 - Keep the physical iPhone on hold. Build 4 was last confirmed and build 5
   staged. Do not interrupt a running app or touch live profiles.
 

@@ -3,6 +3,23 @@ namespace marrow
 // No profile, environment, window or network dependency.
 priv fn guide(args: Vec<str>) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
     let topics = [
+        ("backup","Check a private backup before restoring","""
+            Stop writers. Use trusted absolute paths without symlinks.
+            A backup is unencrypted and includes deleted text and history.
+            External files and Fibril tags are separate. Choose a new file.
+
+            marrow --profile /lab/source backup /lab/local.json
+            marrow check-backup /lab/local.json
+            marrow --profile /lab/recovered restore /lab/local.json
+            marrow --profile /lab/recovered status
+
+            Stop on any error. The check reads up to ${BACKUP_LIMIT} bytes.
+            A replayed result means the journal passed an in-memory replay.
+            It cannot authenticate the file or guarantee a successful restore.
+            Restore checks again and needs a new directory. It assigns a fresh
+            account. Keep the original and inspect the recovered notes privately.
+            After interruption, keep partial files and retry in a new directory.
+            """),
         ("capture","Save a thought and find it again","""
             On a configured desktop, open marrow to resume Capture.
             Press Ctrl+Enter (Mac Command+Return) to save to Inbox.

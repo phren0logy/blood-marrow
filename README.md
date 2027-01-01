@@ -315,7 +315,9 @@ Scratchpad and read the active pad from `status`. Submitting a pad keeps its ID.
 
 Try each of these in a disposable profile.
 
-- [Back up and restore](docs/backup.md) a whole profile. The backup includes
+- [Back up and restore](docs/backup.md) a whole profile. Run
+  `marrow check-backup /absolute/path/local.json` to check a backup
+  without creating a profile. The backup includes
   removed drafts and unfinished text.
 - [Copy selected drafts](docs/transfer.md) to another profile, with a review
   on each side.
