@@ -43,6 +43,20 @@ lines before formatting. A missing line gives exit 2 and no text.
 After an edit, review the new note and line numbers before retrying.
 Omitting `--lines` exports the whole note.
 
+If a private aside separates two decisions, select several ranges from
+the same revision. For example, keep line 1 and lines 3 through 4.
+
+```sh
+marrow text "$ref" numbered --lines 1:1,3:4
+marrow text "$ref" quote --lines 1:1,3:4
+```
+
+The preview shows 1, 3 and 4. The quote leaves out line 2 without adding
+an ellipsis. Check that the excerpt still conveys the intended meaning.
+Use commas without spaces and keep ranges in source order. Overlapping,
+repeated or missing lines give exit 2 with no output, even when the first
+range is valid.
+
 ### Format a checklist
 
 For example, copy a list from an email and choose **Copy as checklist**.

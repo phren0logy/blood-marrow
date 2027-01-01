@@ -125,6 +125,8 @@ Review the saved lines privately with
 To quote just lines 2 and 3, use
 `marrow --profile "$PROFILE" text "$ref" quote --lines 2:3`.
 If either line is missing, Marrow prints no note text.
+To skip a private line between two decisions, use `--lines 1:1,3:3`.
+Review the selection with `numbered` before sharing it.
 [See formats, limits and examples](docs/text-exchange.md#local-apps).
 Marrow doesn't monitor your mailbox, record audio or submit prompts.
 

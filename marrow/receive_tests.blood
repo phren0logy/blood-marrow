@@ -1,5 +1,30 @@
 namespace marrow
 
+test "separate ranges omit intervening lines and reject a bad tail without partial output" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture } {
+        assert create_profile("/lab")
+        let path = "/lab/marrow-lab.db"
+        let list = inbox("/lab") ?? { fail NotFound {} }
+        assert list.paste("A\rprivate\n\nΔ\nomit\nZ")? == 1
+        let saved = inbox("/lab") ?? { fail NotFound {} }
+        let key = saved.text_reference(0) ?? { fail NotFound {} }
+        let before = inspect(path)?
+        for (name,want) in [("plain","A\r\nΔ\nZ"),("quote","> A\r> \n> Δ\n> Z"),
+            ("numbered","1\t\"A\\r\"\n3\t\"\\n\"\n4\t\"Δ\\n\"\n6\t\"Z\"\n"),
+            ("brief","Context for review (JSON string)\n\"A\\r\\nΔ\\nZ\"\n\nTask: "),
+            ("clean","A Δ Z"),("checklist","- [ ] A\n- [ ] Δ\n- [ ] Z")] {
+            assert run(path,["text",key.clone(),name.clone(),"--lines","1:1,3:4,6:6"])? == 0
+            assert std.sys.Stdio.Capture.stdout_text()? == want
+            std.sys.Stdio.Capture.clear_stdout()
+        }
+        for bad in ["1:1,","1:1,,3:3","1:1,6:7","1:1,1:1","1:3,3:4","4:4,1:2",",2:3"] {
+            assert run(path,["text",key.clone(),"--lines",bad.clone()])? == 2
+            assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+        }
+        assert inspect(path)? == before
+    }
+}
+
 test "numbered review keeps source positions and quotes each complete line" {
     provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture } {
         assert create_profile("/lab")
@@ -153,6 +178,7 @@ priv fn check_offline_guide(binary: str) needs { std.sys.Process } fails { std.s
         assert page.status == .Code(0) && page.stderr.is_empty() && page.stdout.contains(example)
         if topic == "formats" {
             assert page.stdout.contains("marrow text REF quote --lines 2:3")
+            assert page.stdout.contains("marrow text REF quote --lines 1:1,3:4")
             for name in ["plain","quote","checklist","clean","brief","numbered"] { assert page.stdout.contains("\n$name  ") }
         }
     }
@@ -213,6 +239,8 @@ test "built CLI pipes a receipt only to its original profile and revision" {
         assert review.stdout == "1\t\"* [x] 別のメモ\\r\\n\"\n2\t\"+ Pack\\r\"\n3\t\"2. Call\\n\"\n4\t\"[X] Sent\\n\"\n5\t\"-5 °C\\n\"\n"
         let excerpt = cli_output(binary,b,["text","-","quote","--lines","2:3"],other.stdout)?
         assert excerpt.status == .Code(0) && excerpt.stderr.is_empty() && excerpt.stdout == "> + Pack\r> 2. Call\n"
+        let selected = cli_output(binary,b,["text","-","quote","--lines","2:2,4:5"],other.stdout)?
+        assert selected.status == .Code(0) && selected.stdout == "> + Pack\r> [X] Sent\n> -5 °C\n"
         let past = cli_output(binary,b,["text","-","--lines","5:6"],other.stdout)?
         assert past.status == .Code(2) && past.stdout.is_empty()
         assert std.json.decode<Failure>(past.stderr)?.code == "invalid_lines"

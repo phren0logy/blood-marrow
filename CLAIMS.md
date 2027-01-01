@@ -165,6 +165,15 @@ are unchanged.
 
 ## App text exchange · observed on Linux
 
+Following `687e327`, Blood 0.0.29 (`60aab0c7`) passed 207 uncached
+headless tests. The [separate range test](marrow/receive_tests.blood)
+compared all six formats on three ranges, including a CR followed by a
+blank LF line after omission. Seven invalid selections returned exit 2
+with empty stdout and the inspected profile stayed unchanged. In a
+disposable profile the optimized CLI (`10b1f2bb8590`) previewed and
+quoted lines 1, 3 and 4 exactly and rejected a final range ending at 5.
+Only numbered output identifies gaps. Review the meaning before sharing.
+
 Following `59f9436`, Blood 0.0.29 (`60aab0c7`) passed 206 uncached
 headless tests. The [numbered review checks](marrow/receive_tests.blood)
 covered blank lines, tabs, quotes, mixed endings, a final unterminated

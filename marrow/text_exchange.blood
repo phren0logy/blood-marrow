@@ -78,26 +78,40 @@ pub fn Inbox.text_reference(list: Inbox, index: u64) -> Option<str> needs { std.
 
 // Never clip a request to the available lines. A final terminator belongs
 // to its line and does not start another one.
-priv fn excerpt(text: str, bounds: str) -> Option<(str,u64)> {
+priv fn line_range(bounds: str) -> Option<(u64,u64)> {
     let parts = bounds.split(":")
     if parts.len() != 2 { return .None }
     let first = std.num.parse_u64(parts[0]) ?? { return .None }
     let last = std.num.parse_u64(parts[1]) ?? { return .None }
     if first == 0 || last < first { return .None }
-    let start: u64 = 0
+    .Some((first,last))
+}
+
+priv fn excerpt(text: str, bounds: str, style: TextStyle) -> Option<str> {
+    let out = ""
     let at: u64 = 0
     let line: u64 = 1
-    while at < text.len() {
-        if line == first { start = at }
-        at = after_line(text,at)
-        if line == last { return .Some((text[start..at].clone(),first)) }
-        line += 1
+    // A skipped passage can bring a CR and a blank LF line together.
+    // Preserve their separate prefixes and original numbers before joining.
+    let prefix = style == .Quote || style == .Numbered
+    for range in bounds.split(",") {
+        let (first,last) = line_range(range)?
+        if first < line { return .None }
+        let start = at
+        while line <= last {
+            if at >= text.len() { return .None }
+            if line == first { start = at }
+            at = after_line(text,at)
+            line += 1
+        }
+        if prefix { out.push(format_from(text[start..at].clone(),style,first)) }
+        else { out.push(text[start..at]) }
     }
-    .None
+    .Some(if prefix { move out } else { format_text(out,style) })
 }
 
 priv fn outgoing(path: str, args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { bsqlite.Error, std.sys.IoError } {
-    let invalid = "Use text REF [FORMAT] [--lines FIRST:LAST]. See marrow guide formats."
+    let invalid = "Use text REF [FORMAT] [--lines FIRST:LAST[,FIRST:LAST...]]. See marrow guide formats."
     if args.len() < 2 || args.len() > 5 { return report(2,"usage",invalid) }
     let ranged = args.len() >= 4
     if ranged && args[args.len()-2] != "--lines" { return report(2,"usage",invalid) }
@@ -117,9 +131,9 @@ priv fn outgoing(path: str, args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys
     if reference(owner.account,id,rev) != key { return report(3,"wrong_profile","Check the profile and note reference.") }
     let buffer = saved_buffer(owner,id) ?? { return report(3,"missing_draft","Select a saved Inbox note.") }
     if buffer.version != (.Inbox { id, revision: rev }) { return report(3,"stale","Review the changed note and copy a fresh reference.") }
-    let (body,first) = if ranged {
-        excerpt(buffer.note.text,args[args.len()-1]) ?? { return report(2,"invalid_lines","Choose existing lines from 1 through the last line, in order.") }
-    } else { (buffer.note.text,1u64) }
-    std.sys.Stdio.write_out(format_from(body,style,first))?
+    let body = if ranged {
+        excerpt(buffer.note.text,args[args.len()-1],style) ?? { return report(2,"invalid_lines","Choose existing lines in order without overlaps.") }
+    } else { format_text(buffer.note.text,style) }
+    std.sys.Stdio.write_out(body)?
     0
 }
