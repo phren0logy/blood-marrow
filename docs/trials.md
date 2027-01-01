@@ -7,7 +7,7 @@ its command line. Start with the [first example](../README.md#try-a-disposable-p
 Use only invented data in private disposable directories. Each trial is
 independent. Keep command output, profiles and traces private.
 
-The shared tag trials use commands from the archived **Fibril** project.
+The shared tag trials use [Hound's tag tools](https://github.com/phren0logy/blood-hound/tree/226ed5e395ab923883e61e1dc9a5bfdec7d80f70/tags).
 The *picker* is the small window for choosing a tag. **Circulation** is a library
 for exchanging selected records between devices. See
 [how they fit together](blood-ecosystem.md).
@@ -57,23 +57,25 @@ complete or cancel a filing confirmation before switching.
 For the [tray](tray.md) use `badge` to print one JSON line. For a
 [proposal](#browse-linked-drafts-and-review-a-proposal) use `review ID DEST`.
 For [optional tagging](#confirm-a-shared-tag) use `tag API PICKER STORE`
-with absolute trusted paths to Fibril's command line program, picker and
+with absolute trusted paths to Hound's `tags` command, `tags-picker` and
 disposable catalogue. Each replaces `capture` in the command above.
 
-## Fibril editor recovery
+## Hound editor recovery
 
-Build `cli.main` as `build/fibril` in a sibling Fibril checkout. From Marrow
-run the [two-CLI trial](../workflow/editor.blood).
+Use a sibling `blood-hound` checkout at `226ed5e395ab923883e61e1dc9a5bfdec7d80f70`.
+From Marrow, build the command and run the [recovery trial](../workflow/editor.blood).
+It creates its own catalogue and needs no window.
 
 ```sh
-PATH="$HOME/.blood/toolchains/v0.0.30:$PATH" blood run workflow.main -- editor "$PWD/.marrow-lab/marrow" "$PWD/../blood-fibril/build/fibril"
+(cd ../blood-hound/tags && blood build cli.main --opt 1 -o build/tags) &&
+PATH="$HOME/.blood/toolchains/v0.0.30:$PATH" blood run workflow.main -- editor "$PWD/.marrow-lab/marrow" "$PWD/../blood-hound/tags/build/tags"
 ```
 
 The trial discards registration and tag replies, switches drafts and checks
 both stores. Each draft is saved once. A fork registers the same local ID
 under a new account with no inherited shared tags. An idle catalogue
 session stays open during removal, lookup and reassignment of an unused tag.
-See the [editor contract](https://github.com/phren0logy/blood-fibril/blob/eb8a709bd5b925ece48fe2a77e10a2b10957963e/docs/editor-api.md).
+See the [version 1 editor contract](https://github.com/phren0logy/blood-hound/blob/226ed5e395ab923883e61e1dc9a5bfdec7d80f70/tags/docs/editor-api.md).
 
 ## Recover unsaved text
 
@@ -86,13 +88,25 @@ that text before closing. Check the Inbox before submitting anything again.
 
 ## Confirm a shared tag
 
-In Quick Capture, Ctrl+Enter on Linux or Command+Return on macOS saves
-the draft to the Inbox. With tagging enabled, the
-[Marrow saved view](../desktop/main.blood) then passes Fibril a
-stable reference after the local save. The draft body, native tags and
-search permissions stay out of registration.
+For the [configured picker](../desktop/tagging.blood), use a disposable home.
+Put the absolute test profile path in `~/.config/marrow/profile`. In
+`~/.config/marrow/hound.json`, supply three trusted absolute paths like these.
+Use a fresh private directory initialized with `tags --init DIR` for the store.
+Seed it with an invented tag using [Hound's command line](https://github.com/phren0logy/blood-hound/blob/226ed5e395ab923883e61e1dc9a5bfdec7d80f70/tags/docs/cli.md#reopen-a-local-catalogue).
 
-| Fibril attachment picker | Linux | macOS |
+```json
+{"api":"/lab/blood-hound/tags/build/tags","binary":"/lab/blood-hound/tags/build/tags-picker","store":"/lab/catalogue"}
+```
+
+Only the matching profile uses this file. In Quick Capture, Ctrl+Enter
+saves locally. Ctrl+Shift+Enter saves and opens the configured picker.
+With the explicit `tag API PICKER STORE` command, Ctrl+Enter does both.
+On macOS use Command and Return. After saving, Marrow registers only
+the app name, profile token and saved draft number with Hound. The picker
+gets the catalogue path and registered ID. The draft body, native tags
+and search permissions stay private.
+
+| Hound attachment picker | Linux | macOS |
 | --- | --- | --- |
 | Start or resume the query | Ctrl+K | Command+K |
 | Select a suggestion | Down | Down |
@@ -102,7 +116,7 @@ Wait for the search field before typing. Select again after a query edit,
 focus change or IME commit or cancellation. Wait for the displayed
 canonical name and verify it before confirming. Queued keys can confirm
 before repaint. Plain Return never attaches a tag. Escape cancels.
-These are [picker bindings](https://github.com/phren0logy/blood-fibril/blob/eb8a709bd5b925ece48fe2a77e10a2b10957963e/desktop/main.blood),
+These are [picker bindings](https://github.com/phren0logy/blood-hound/blob/226ed5e395ab923883e61e1dc9a5bfdec7d80f70/tags/docs/picker.md#attach-a-tag-to-a-saved-draft),
 separate from submitting a Marrow capture.
 
 The [picker reply](../desktop/tagging.blood) pairs stdout with the process
@@ -123,7 +137,7 @@ needs fresh review. Before launching the picker, Marrow checks the
 original submission against the current Inbox revision. If the note
 changed or left Inbox, review it in Notes. **Open note** reads the
 latest version if it is still in Inbox. Marrow does not lock the note
-while the picker is open. Fibril attaches to the saved ID and checks its
+while the picker is open. Hound attaches to the saved ID and checks its
 own catalogue revision. An intervening edit or archive can therefore
 leave the shared tag attached without changing any local note bytes.
 Marrow checks the submission again on return. If it cannot confirm the
@@ -261,12 +275,12 @@ Layout choices affect Notes alone. Use the shortcuts below directly
 from the list, outside the search field.
 
 * **Q** opens **Related**. Results prioritize backlinks, outgoing links,
-  shared Fibril tag IDs and local words, with Inbox order breaking ties.
+  shared Hound tag IDs and local words, with Inbox order breaking ties.
   Word matching ignores case, including Greek final sigma in `ΟΔΟΣ` and
   `οδος`. It counts each shared word once, skips common words such as
   `the`, and ignores digits and words shorter than three UTF-8 bytes.
   Type to filter the results by note text. Enter selects the result and Left returns.
-  If Fibril is unavailable, links and words still work locally.
+  If Hound is unavailable, links and words still work locally.
 * **N** opens the interactive Sonar map. Click a neighbor or its next
   connection to recenter. Drag to pan, scroll to zoom, press 0 to reset
   or Backspace to retrace a hop. B switches direction. Use [ and ] for
@@ -282,10 +296,10 @@ from the list, outside the search field.
   to choose a version, Tab to inspect escaped text and Enter then Y to
   restore the earlier text, local tags and flag. This adds a revision
   to the same note. Escape cancels confirmation.
-* **S** searches shared Fibril tags and titles in the filtered Inbox.
+* **S** searches shared Hound tags and titles in the filtered Inbox.
   Select a row and press Tab to see notes with that exact tag. Enter
   selects the note in Notes. Browsing sends profile and note IDs to
-  the configured local Fibril CLI, without note text or new registrations.
+  the configured local Hound command, without note text or new registrations.
   The CLI must advertise `lookup`. If a tag changes while **Same tag**
   is open, Enter closes the stale results and leaves your selection in
   place. Press **R** to refresh, then **S** to browse the current tags.
@@ -366,6 +380,9 @@ describes a Wayland keyboard removal without leave that suppresses blur
 and subsequent focus. A shortened query can select another valid tag.
 The [private Sway observation](../CLAIMS.md#active-query-during-last-keyboard-removal--observed-once)
 received leave. Isolated installs and headless checks cannot settle this case.
+After a keyboard disconnect, cancel and check the saved note and its
+shared tags in Notes. If R does not reopen the picker, keep the original
+draft and review it before trying **Add Hound tag…**. Never repeat the save.
 
 The [fixture](../desktop/seat_tests.blood) sets `MARROW_ISOLATED=1`, starts
 a private compositor and creates fresh profiles. The flag alone provides
@@ -401,28 +418,31 @@ fails, keep the window open. Ctrl+R retries. Ctrl+A then Ctrl+C copies
 the text. For a conflicting Inbox edit, Ctrl+Shift+S can save the visible
 version to an empty Scratchpad. Check both versions before proceeding.
 
-For the full suite, build Fibril's `cli.main` as `build/fibril` and
-`desktop.main` as `build/fibril-picker` in the sibling checkout. To reproduce
-the [earlier candidate](../CLAIMS.md#fibril-b6873cf-candidate--sampled-desktop-hold),
-use Fibril `b6873cf5b4dbdc74e0ab3828f0a7ed88f38e13da`. Use the
-[input method SDK](#optional-input-method-sdk) for both desktop builds.
-Record revisions and hashes of the three programs. The harness builds
-a disposable Marrow executable by default. To test an optimized build,
-set `MARROW_RELEASE_DIR` to the trusted absolute directory containing
-`marrow` printed by the [desktop build](tray.md).
+For the full suite, [build Hound's command](#hound-editor-recovery).
+Use the [input method SDK](#optional-input-method-sdk) for both desktop builds.
+In `../blood-hound/tags` run `blood build desktop.main --opt 1 -o build/tags-picker`.
+The private compositor looks for `tagspicker`. Hound keeps the catalogue
+name `catalogue.fibril` and writes `fibril-tags-<12 hex digits>.txt` for
+[tag-only handoffs](https://github.com/phren0logy/blood-hound/blob/226ed5e395ab923883e61e1dc9a5bfdec7d80f70/tags/docs/picker.md#from-another-program).
+
+In `../blood-circulation` run `blood build link_lab.main --opt 1 -o build/circulation-link`.
+Record the revisions and hashes of all four programs. Back in Marrow, replace
+`/private/marrow-lab` with the absolute directory printed by the
+[desktop build](tray.md). The Waybar trial uses `MARROW_BUNDLE`. The other
+window trials build a disposable executable if you omit `MARROW_RELEASE_DIR`.
 
 ```sh
 PATH="$HOME/.blood/toolchains/v0.0.30:$PATH" \
+MARROW_BUNDLE=/private/marrow-lab MARROW_RELEASE_DIR=/private/marrow-lab \
 MARROW_LINK="$PWD/../blood-circulation/build/circulation-link" \
-MARROW_FIBRIL="$PWD/../blood-fibril/build/fibril" \
-MARROW_PICKER="$PWD/../blood-fibril/build/fibril-picker" \
+MARROW_HOUND="$PWD/../blood-hound/tags/build/tags" \
+MARROW_PICKER="$PWD/../blood-hound/tags/build/tags-picker" \
 BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop --show-output
 ```
 
-For the [offline handoff](../desktop/flow_tests.blood), build
-`blood build link_lab.main -o build/circulation-link` in the sibling
-Circulation checkout first. Use `-k "Bring in and Send out"` to run only
-that test. The wrong recipient should print `offline handoff refused`.
+Use `-k "Bring in and Send out"` to run only the
+[offline handoff](../desktop/flow_tests.blood).
+The wrong recipient should print `offline handoff refused`.
 The private Inbox test also exercises clipboard copy and paste under Sway.
 
 Append a filter to isolate a [picker trial](../desktop/tagging_tests.blood).
@@ -430,13 +450,14 @@ Append a filter to isolate a [picker trial](../desktop/tagging_tests.blood).
 | Filter | What to check |
 | --- | --- |
 | `-k "private editor launches"` | Cancel, reject a stale choice and retry tagging alone. After a newer arrival, open and edit only the tagged note. Separately edit or archive during selection and compare full backups across confirmation. |
+| `-k "private Notes carries"` | Carry a single tag, cancel import and refuse a swapped file before accepting the original. |
 | `-k "resuming a picker"` | Confirm the exact cafe ID after navigating to cafeteria. |
-| `-k "delayed membership readback"` | Stall the optional lookup and verify the attachment through Fibril. |
+| `-k "delayed membership readback"` | Stall the optional lookup and verify the attachment through Hound. |
 | `-k "active picker keyboard removal"` | Remove the keyboard during an active query without switching windows. |
 | `-k "private replacement loss"` | One idle recovery and eight focused cases wait for keyboard enter with no held keys. |
 | `-k "private editor checks"` | Send 100 unpaced replacement sequences within the 420-second limit. |
 
-Set `MARROW_REQUIRE_TRACE=1` with the [diagnostic picker](https://github.com/phren0logy/blood-fibril/blob/eb8a709bd5b925ece48fe2a77e10a2b10957963e/lab/README.md#picker-confirmation-probe)
+Set `MARROW_REQUIRE_TRACE=1` with the [diagnostic picker](https://github.com/phren0logy/blood-hound/blob/226ed5e395ab923883e61e1dc9a5bfdec7d80f70/tags/lab/README.md#picker-confirmation-probe)
 to require matching confirmation traces. Keep traces private. On timeout
 inspect the printed path. Use `BLOOD_JOBS=1` on a busy host.
 

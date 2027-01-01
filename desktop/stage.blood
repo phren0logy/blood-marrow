@@ -10,6 +10,7 @@ priv struct Stage {
 }
 
 // Only the picker returns a path. CLI acknowledgements are never file names.
+// Hound uses the fibril-tags- prefix and 12 SHA-256 digits for tag files.
 priv fn carried_path(result: std.sys.Output, home: str) -> Option<str> {
     if result.timed_out || result.status != .Code(0) { return .None }
     let path = result.stdout.trim()
@@ -57,7 +58,7 @@ priv fn prepare_release(home: str, path: str, digest: str) -> Option<Stage> need
 }
 
 priv fn release_tags(mut s: Stage, config: Option<Picker>) -> str needs { std.sys.Fs, std.sys.Process } {
-    let api = config ?? { return "Configure Fibril before releasing tags" }
+    let api = config ?? { return "Configure Hound before releasing tags" }
     if !s.done {
         let pending = std.sys.Fs.read_regular_bounded_nofollow(s.source,4194304 + 257) ?? { return "Cannot read the pending file" }
         let raw = pending.to_str() ?? { return "Invalid pending file" }
@@ -69,7 +70,7 @@ priv fn release_tags(mut s: Stage, config: Option<Picker>) -> str needs { std.sy
         s.done = true
     }
     // Reuse the approved digest even on retry. The picker verifies each read.
-    let reply = tag_file(api,["--receive",s.output.clone(),s.digest.clone()]) ?? { return "Released · Check Fibril" }
+    let reply = tag_file(api,["--receive",s.output.clone(),s.digest.clone()]) ?? { return "Released · Check Hound" }
     tag_status(reply,true)
 }
 
@@ -121,11 +122,11 @@ priv fn draw_stage(b: Browser,s: Stage,mut v: ui.View<u8>) {
         masthead(l,mut v,"CIRCULATION   /   TAG ONLY",status)
         v.text("sender","From   ${s.route.sender}",ink)
         v.text("receiver","To     ${s.route.receiver}",ink)
-        v.text("intro",if s.receiving { "Release a local file. Fibril asks separately before importing tags." } else { "One tag and its history. No note text or assignments. The pending file is plaintext." },ink)
+        v.text("intro",if s.receiving { "Release a local file. Hound asks separately before importing tags." } else { "One tag and its history. No note text or assignments. The pending file is plaintext." },ink)
         v.scroll("paths",ui.Box { h: .Fill }) { mut v =>
             v.text("details","Source    ${s.source}\nOutput    ${s.output}\nRun       ${s.run}\nBLAKE3    ${s.digest}",ink)
         }
-        let question = if s.receiving { "Release here and open Fibril for review?" } else { "Create the pending file here? The recipient reviews separately." }
+        let question = if s.receiving { "Release here and open Hound for review?" } else { "Create the pending file here? The recipient reviews separately." }
         v.text("notice",if !b.wide { "Enlarge the window to review" } else if b.stage_armed { question } else { b.notice.clone() },accent)
         v.row("buttons",ui.Box { h: .Fixed(40.0), gap: 10.0 }) { mut v =>
             v.button_box("back","Esc   Back to note",.Fill,.Fill,ink,170)

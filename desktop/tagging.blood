@@ -13,7 +13,7 @@ priv fn configured_picker(profile: str) -> Option<Picker> needs { std.sys.Fs, st
     if !home.starts_with("/") { return .None }
     let root = "$home/.config/marrow"
     if (std.sys.Fs.read_text("$root/profile") ?? "").trim() != profile { return .None }
-    let json = std.sys.Fs.read_text("$root/fibril.json") ?? { return .None }
+    let json = std.sys.Fs.read_text("$root/hound.json") ?? { return .None }
     let config = std.json.decode<Picker>(json) ?? { return .None }
     if !config.api.starts_with("/") || !config.binary.starts_with("/") || !config.store.starts_with("/") { return .None }
     .Some(move config)
@@ -183,18 +183,18 @@ priv fn membership(reply: Response, id: str) -> Option<str> {
 
 // Look up just the selected Inbox row. Carry never registers a new object.
 priv fn carry_note_tag(mut b: Browser, config: Option<Picker>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Random } {
-    let api = config ?? { return "Configure Fibril to carry a tag" }
+    let api = config ?? { return "Configure Hound to carry a tag" }
     let changed = "Note changed · Refresh before carrying a tag"
     if b.stale || b.list.folder() != .Inbox || b.list.open(b.cursor).is_none() { return changed }
     let (id,_) = b.list.row(b.cursor) ?? { return changed }
-    let unavailable = "Cannot check tags · Check Fibril"
+    let unavailable = "Cannot check tags · Check Hound"
     let reply = lookup_notes(api,b.list.account_token(),["$id"]) ?? { return unavailable }
     if reply.code != "ok" || reply.objects.len() != 1 || reply.objects[0].kind != "draft" { return unavailable }
     let obj = reply.objects[0]
-    if obj.tags.is_empty() { return "No Fibril tags on #$id · Choose Add Fibril tag… first" }
+    if obj.tags.is_empty() { return "No Hound tags on #$id · Choose Add Hound tag… first" }
     if obj.id.is_empty() { return unavailable }
-    let result = tag_file(api,["--carry",obj.id.clone()]) ?? { return "Check Fibril before retrying" }
-    let home = std.sys.Env.var("HOME") ?? { return "Check Fibril before retrying" }
+    let result = tag_file(api,["--carry",obj.id.clone()]) ?? { return "Check Hound before retrying" }
+    let home = std.sys.Env.var("HOME") ?? { return "Check Hound before retrying" }
     let path = carried_path(result,home) ?? { return tag_status(result,false) }
     b.stage = prepare_stage(home,path)
     let name = std.path.file_name(path) ?? ""
@@ -214,8 +214,8 @@ priv fn tag_status(output: std.sys.Output, receiving: bool) -> str {
         if output.status == .Code(2) && output.stdout == "cancelled\n" {
             return if receiving { "File released locally · Import cancelled · No tags added" } else { "Tag review cancelled" }
         }
-        if output.status == .Code(3) && output.stdout.is_empty() { return "Cannot open review · Check Fibril and file" }
-        if receiving && output.status == .Code(0) && output.stdout == "ok\n" { return "Tags accepted in Fibril · No notes attached" }
+        if output.status == .Code(3) && output.stdout.is_empty() { return "Cannot open review · Check Hound and file" }
+        if receiving && output.status == .Code(0) && output.stdout == "ok\n" { return "Tags accepted in Hound · No notes attached" }
     }
-    "Check Fibril before retrying"
+    "Check Hound before retrying"
 }

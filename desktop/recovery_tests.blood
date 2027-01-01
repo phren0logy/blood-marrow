@@ -2,7 +2,7 @@ namespace desktop
 
 // Both executables are absent at submit. Restore them separately in one
 // run and leave both missing throughout the other run.
-priv fn missing_fibril(dir: str, display: str, ipc: str, binary: str, cli: str, restore: bool) -> bool
+priv fn missing_hound(dir: str, display: str, ipc: str, binary: str, cli: str, restore: bool) -> bool
     needs { std.sys.Process, std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Stdio }
     fails { std.sys.IoError, std.sys.Nonzero } {
     let profile = "$dir/restore-$restore"
@@ -23,7 +23,7 @@ priv fn missing_fibril(dir: str, display: str, ipc: str, binary: str, cli: str, 
             return false
         }
         if restore {
-            let .Some(tool) = std.sys.Env.var("MARROW_FIBRIL") else { return false }
+            let .Some(tool) = std.sys.Env.var("MARROW_HOUND") else { return false }
             let .Some(chooser) = std.sys.Env.var("MARROW_PICKER") else { return false }
             std.sys.Fs.make_dir_all(store)?
             let _ = std.sys.Process.run(isolated(tool, dir, display, ["--init", store.clone()]))?
@@ -39,7 +39,7 @@ priv fn missing_fibril(dir: str, display: str, ipc: str, binary: str, cli: str, 
             if !registered.ends_with(" 1 []\nrev 4\n") { return false }
             std.sys.Fs.symlink(chooser, picker)?
             let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["r"]))?
-            if !mapped(dir, display, ipc, "fibrilpicker")? { return false }
+            if !mapped(dir, display, ipc, PICKER_APP_ID)? { return false }
             let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display,
                 ["-M", "ctrl", "k", "-m", "ctrl", "sky", "-k", "Down", "-M", "ctrl", "-k", "Return", "-m", "ctrl"]))?
             if !expect_line(mut app, "Saved to Inbox. Shared tag added.\n")? { return false }

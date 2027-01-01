@@ -63,7 +63,7 @@ pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys
         return 0
     }
     if args.len() != 1 || args[0] != "verify" {
-        std.sys.Stdio.eprintln("usage: blood run workflow.main -- verify | desktop /private/output-parent [/linux/sdk] | simulator /private/output-parent | device /private/output-parent | power /path/to/vmlinuz | editor /path/to/marrow /path/to/fibril")
+        std.sys.Stdio.eprintln("usage: blood run workflow.main -- verify | desktop /private/output-parent [/linux/sdk] | simulator /private/output-parent | device /private/output-parent | power /path/to/vmlinuz | editor /path/to/marrow /path/to/tags")
         return 2
     }
     run(["check"])?

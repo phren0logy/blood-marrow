@@ -1,10 +1,10 @@
 namespace desktop
 
-test "Cancelling Fibril review distinguishes local release from import" {
+test "Cancelling Hound review distinguishes local release from import" {
     let reply = std.sys.Output { status: .Code(2), stdout: "cancelled\n", stderr: "" }
     assert tag_status(reply,true) == "File released locally · Import cancelled · No tags added"
     assert tag_status(reply,false) == "Tag review cancelled"
-    assert tag_status(std.sys.Output { timed_out: true, ..reply },true) == "Check Fibril before retrying"
+    assert tag_status(std.sys.Output { timed_out: true, ..reply },true) == "Check Hound before retrying"
 }
 
 test "Bring in previews an explicit tag file without applying it to the selected note" {
@@ -57,7 +57,7 @@ priv fn picker_closed(dir: str, display: str, ipc: str) -> bool
     needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError, std.sys.Nonzero } {
     for _ in 0..100 {
         let tree = std.sys.Process.run(isolated("/usr/bin/swaymsg",dir,display,["-s","$dir/$ipc","-r","-t","get_tree"]))?
-        if !tree.stdout.contains("fibrilpicker") && tree.stdout.contains("marrowlab") { return true }
+        if !tree.stdout.contains(PICKER_APP_ID) && tree.stdout.contains("marrowlab") { return true }
         std.sys.Clock.sleep(std.time.millis(40))
     }
     false
@@ -66,7 +66,7 @@ priv fn picker_closed(dir: str, display: str, ipc: str) -> bool
 priv fn carry_trial(dir: str, display: str, ipc: str, binary: str) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Random, std.sys.Stdio }
     fails { std.sys.IoError, std.sys.Nonzero } {
-    let tool = std.sys.Env.var("MARROW_FIBRIL") ?? { return false }
+    let tool = std.sys.Env.var("MARROW_HOUND") ?? { return false }
     let picker = std.sys.Env.var("MARROW_PICKER") ?? { return false }
     let link = std.sys.Env.var("MARROW_LINK") ?? { return false }
     let phase = "setup"
@@ -86,7 +86,7 @@ priv fn carry_trial(dir: str, display: str, ipc: str, binary: str) -> bool
         std.sys.Fs.make_dir_all(store)?
         let api = Picker { api: tool.clone(), binary: picker.clone(), store: store.clone() }
         std.sys.write_text("$config/profile",profile)?
-        std.sys.write_text("$config/fibril.json",std.json.encode(api))?
+        std.sys.write_text("$config/hound.json",std.json.encode(api))?
         let _ = std.sys.Process.run(isolated(tool,dir,display,["--init",store.clone()]))?
         if !marrow.create_profile(profile) { return false }
         let list = marrow.inbox(profile) ?? { return false }
@@ -97,7 +97,7 @@ priv fn carry_trial(dir: str, display: str, ipc: str, binary: str) -> bool
         }
         let before = std.sys.Fs.read("$store/catalogue.fibril")?
         let b = Browser { list: marrow.inbox(profile) ?? { return false }, wide: true }
-        if sender && !carry_note_tag(mut b,.Some(api.clone())).contains("No Fibril tags") { return false }
+        if sender && !carry_note_tag(mut b,.Some(api.clone())).contains("No Hound tags") { return false }
         if std.sys.Fs.read("$store/catalogue.fibril")? != before { return false }
         let command = isolated(binary,home,"$dir/$display",["inbox"])
         command.timeout_ns = 30000000000
@@ -107,8 +107,8 @@ priv fn carry_trial(dir: str, display: str, ipc: str, binary: str) -> bool
         if sender {
             phase = "tag older saved note"
             carry_keys(dir,display,["-k","End"])?
-            carry_keys(dir,display,["-M","ctrl","k","-m","ctrl","add a fibril","-k","Return"])?
-            if !mapped(dir,display,ipc,"fibrilpicker")? { return false }
+            carry_keys(dir,display,["-M","ctrl","k","-m","ctrl","add a hound","-k","Return"])?
+            if !mapped(dir,display,ipc,PICKER_APP_ID)? { return false }
             carry_keys(dir,display,["-M","ctrl","k","-m","ctrl","radio","-k","Down","-M","ctrl","-k","Return","-m","ctrl"])?
             if !picker_closed(dir,display,ipc)? { return false }
             let tagged = shared_snapshot(b.list,api) ?? { return false }
@@ -142,7 +142,7 @@ priv fn carry_trial(dir: str, display: str, ipc: str, binary: str) -> bool
                 phase = "swapped release"
                 std.sys.write_text(released,alternate)?
                 carry_keys(dir,display,approve.clone())?
-                if !mapped(dir,display,ipc,"fibrilpicker")? { return false }
+                if !mapped(dir,display,ipc,PICKER_APP_ID)? { return false }
                 carry_keys(dir,display,["-M","ctrl","-k","Return","-m","ctrl","-k","Escape"])?
                 if !picker_closed(dir,display,ipc)? || std.sys.Fs.read("$store/catalogue.fibril")? != attached { return false }
                 if (std.sys.Fs.read_text(released) ?? { return false }) != alternate { return false }
@@ -150,7 +150,7 @@ priv fn carry_trial(dir: str, display: str, ipc: str, binary: str) -> bool
                 std.sys.write_text(released,original)?
                 carry_keys(dir,display,approve.clone())?
             }
-            if !mapped(dir,display,ipc,"fibrilpicker")? { return false }
+            if !mapped(dir,display,ipc,PICKER_APP_ID)? { return false }
             if !sender && (std.sys.Fs.read_text(released) ?? { return false }) != original { return false }
             carry_keys(dir,display,if cancel { ["-k","Escape"] } else { approve.clone() })?
             if !picker_closed(dir,display,ipc)? { return false }

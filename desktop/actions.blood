@@ -17,18 +17,18 @@ priv fn note_commands(b: Browser, needle: str) -> Vec<(str,Command)> {
     if b.actions == .Bring { return rows }
     let (id,_) = b.list.row(b.cursor) ?? { return rows }
     for (menu,name,cmd) in [(Menu.All,"Related notes",Command.Go(.Related)),
-        (.All,"Add a Fibril tag…",.Go(.TagNote)),
+        (.All,"Add a Hound tag…",.Go(.TagNote)),
         (Menu.Send,"Copy note text for email or agent",.Go(.CopyNote(.Plain))),
         (.Send,"Copy as Markdown quote…",.Go(.CopyNote(.Quote))),
         (.Send,"Review proposal…   /   Obsidian",.Shortcut(109)),
         (.Send,"Export this note for Circulation…",.Go(.SendFile)),
-        (.Send,"Carry a Fibril tag only…   /   Keep note private",.Go(.CarryTag)),
+        (.Send,"Carry a Hound tag only…   /   Keep note private",.Go(.CarryTag)),
         (.Send,"Copy note reference for another app",.Go(.CopyRef)),
         (.Send,"Copy as checklist…",.Go(.CopyNote(.Checklist))),
         (.Send,"Clean transcript…",.Go(.CopyNote(.Clean))),
         (.Send,"Prepare coding brief…",.Go(.CopyNote(.Brief))),
         (.All,"Explore Sonar map",.Go(.Sonar)),(.All,"Version history",.Go(.History)),
-        (.All,"Shared tags with Fibril",.Go(.SharedTags)),(.All,"Linked from",.Shortcut(98)),
+        (.All,"Shared tags with Hound",.Go(.SharedTags)),(.All,"Linked from",.Shortcut(98)),
         (.All,"Outgoing links",.Shortcut(108)),(.All,"Append Capture…",.Shortcut(112)),
         (.All,"Move to Archive…",.Shortcut(97)),(.All,"Move to Trash…",.Shortcut(127))] {
         if b.actions != .All && b.actions != menu { continue }
@@ -44,7 +44,7 @@ priv fn commands(b: Browser) -> Vec<(str,Command)> {
     for (name,intent) in [("Open Capture for typing or system dictation",BrowserIntent.Switch(.Capture)),
         ("Paste as new Inbox note",.PasteNote),("Review clipboard before saving…",.ReviewPaste),
         ("Import a note file accepted by Circulation…",.BringFile),
-        ("Receive a Fibril tag file…   /   Circulation",.TagPath)] {
+        ("Receive a Hound tag file…   /   Circulation",.TagPath)] {
         if std.text.lower(name).contains(needle) { rows.push((name.clone(),.Go(intent))) }
     }
     if b.actions == .Bring { return rows }
@@ -145,16 +145,16 @@ priv fn save_paste(mut b: Browser, text: str) needs { std.sys.Fs, std.sys.Random
 }
 
 priv fn tag_note(mut b: Browser, config: Option<Picker>) needs { std.sys.Fs, std.sys.Process } {
-    let api = config ?? { b.notice = "Configure Fibril to add a shared tag"; return }
+    let api = config ?? { b.notice = "Configure Hound to add a shared tag"; return }
     let (id,_) = b.list.row(b.cursor) ?? { return }
     if b.list.open(b.cursor).is_none() { b.notice = "Note changed · Refresh before tagging"; return }
     let binding = Binding { account: b.list.account_token(), draft: id }
     let state = pick(api,mut binding,.Pending)
     b.notice = match state {
-        .Attached(_) => "Tagged #$id · Copy & export → Carry a Fibril tag only",
+        .Attached(_) => "Tagged #$id · Copy & export → Carry a Hound tag only",
         .Cancelled => "Tagging cancelled · Note #$id kept",
         .Stale => "Tags changed · Review tags again for #$id",
-        .Failed => "Could not tag #$id · Check Fibril",
+        .Failed => "Could not tag #$id · Check Hound",
         _ => "Check Shared tags for #$id before retrying",
     }
 }
