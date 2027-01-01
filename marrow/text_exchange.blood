@@ -1,11 +1,12 @@
 namespace marrow
 
 @derive(Copy, Eq)
-pub enum TextStyle { Plain, Quote, Checklist, Clean, Brief, Numbered }
+pub enum TextStyle { Plain, Quote, Checklist, Clean, Brief, Numbered, Json }
 
 priv fn formats() -> Vec<(str, TextStyle, str)> {
     [
         ("plain",.Plain,"Original bytes, including final line endings (default)."),
+        ("json",.Json,"One JSON string containing only the selected text. No trailing newline."),
         ("numbered",.Numbered,"Private review. Source line number, tab and JSON string including its ending."),
         ("quote",.Quote,"Prefix each line with > and a space. Keep LF, CRLF and CR."),
         ("checklist",.Checklist,"One task per nonblank line. Keep checked boxes and flatten lists."),
@@ -34,6 +35,7 @@ pub fn format_text(text: str, style: TextStyle) -> str {
 }
 
 priv fn format_from(text: str, style: TextStyle, first: u64) -> str {
+    if style == .Json { return std.json.encode(text) }
     if style == .Plain || text.is_empty() { return text.clone() }
     if style == .Brief { return "Context for review (JSON string)\n${std.json.encode(text)}\n\nTask: " }
     let out = ""

@@ -130,6 +130,9 @@ To quote just lines 2 and 3, use
 If either line is missing, Marrow prints no note text.
 To skip a private line between two decisions, use `--lines 1:1,3:3`.
 Review the selection with `numbered` before sharing it.
+For an app that reads JSON, use
+`marrow --profile "$PROFILE" text "$ref" json --lines 1:1,3:3`.
+Decode the result once to recover the selected text with its line endings.
 [See formats, limits and examples](docs/text-exchange.md#local-apps).
 Marrow doesn't monitor your mailbox, record audio or submit prompts.
 

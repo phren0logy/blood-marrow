@@ -175,6 +175,16 @@ are unchanged.
 
 ## App text exchange · observed on Linux
 
+On the JSON export change based on `3ae147b`, Blood 0.0.30 (`b47e811c`)
+passed 211 uncached headless tests. The [CLI tests](marrow/receive_tests.blood)
+decode the whole note, check exact output for selected ranges and require
+empty stdout for stale and wrong-profile receipts. The separate ranges
+case returned exit 2 before implementation. The optimized CLI
+(`6b9fb189be9a`) exported lines 2 and 4–5 of five invented lines as one
+JSON string, preserving quotes, Δ, a backslash, CRLF and LF. Requesting
+line 6 as well gave exit 2, `invalid_lines` and zero stdout bytes.
+These checks stop at local stdout. They establish no external delivery.
+
 Following `d61521a`, Blood 0.0.29 (`60aab0c7`) passed 210 uncached
 headless tests. The [phone import regression](mobile/review_tests.blood)
 failed before the change. In MemFs, 524,160 double quotes and 1,048,576

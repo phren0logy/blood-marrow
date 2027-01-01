@@ -45,12 +45,15 @@ priv fn guide(args: Vec<str>) -> u8 needs { std.sys.Stdio } fails { std.sys.IoEr
         ("formats","Choose an outgoing copy","""
             marrow text REF [FORMAT] [--lines FIRST:LAST[,FIRST:LAST...]]
             marrow text REF numbered
+            marrow text - json --lines 2:2,4:5
             marrow text REF quote --lines 2:3
             marrow text REF quote --lines 1:1,3:4
 
             Separate ranges with commas in source order. Skip line 2 in
             the last example. Overlaps or missing lines reject the whole
             request. No omission markers are added. Review with numbered.
+            For json, pass the receipt on stdin with - and decode stdout
+            once after exit 0. The string contains no tags or receipt.
 
             Review the saved revision privately. Lines start at 1. Both ends
             count. Use 2:2 for just line 2. Blank lines count. CRLF, LF and CR

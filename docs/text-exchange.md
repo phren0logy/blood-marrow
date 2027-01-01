@@ -45,6 +45,19 @@ receipt. Use the same explicit `--profile` path on every attempt.
   `wrong_profile` with no text. Confirm the original profile before
   reading again. Keep the receipt intact.
 
+### Pass text to a JSON reader
+
+For a local app that expects one JSON string, pass the receipt on stdin
+to `marrow text - json --lines 2:2,4:5`. Use the same profile as the
+capture. Marrow joins the selected lines in source order before encoding
+them. Omit `--lines` only when the whole note belongs in the result.
+
+Check for exit 0 before parsing stdout. Decode once to recover the text,
+including any final line break. The output has no surrounding object,
+receipt, tags or extra newline. Quotes and backslashes are escaped.
+Treat the decoded text as data and review it before forwarding it.
+For a missing line or stale receipt, discard the result and review again.
+
 ### If another app is saving
 
 If `receive` exits 4 with `busy`, wait for the other save to finish
