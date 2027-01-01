@@ -9,14 +9,6 @@ Lock {
       path: "pkg/abi"
     }
     LockedDep {
-      name: "avidity"
-      url: "https://github.com/phren0logy/blood-avidity.git"
-      version: "0.1.0"
-      commit: "54189915e4a2747a6aef8a4a38c6ed2e92765b65"
-      hash: "blake3:009c0d3981a7a8d52065dc62ed7a0111cc6bab6708721f94a82c2166f00f01bb"
-      path: "avidity"
-    }
-    LockedDep {
       name: "bsqlite"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
@@ -30,8 +22,8 @@ Lock {
       name: "circulation"
       url: "https://github.com/phren0logy/blood-circulation.git"
       version: "0.1.0"
-      commit: "8490103e237381ca772c859871d30b8ebffe31e6"
-      hash: "blake3:6668cdbd1ef5bfe16d1a4222bf478e2ef83921573c08ca3d3d7ad11d0068b3a0"
+      commit: "969b4e2a019178e34cda0b82a0d0138ed9090801"
+      hash: "blake3:e5b7362759f8da267e4297eb605f7011d19d6440577c0f6369510bea003d51b3"
     }
     LockedDep {
       name: "color"
@@ -41,16 +33,6 @@ Lock {
       commit: "c28f09053cb2fdabfd3bd6ee6aa8222ad3614309"
       hash: "blake3:9cb46064a6e66cc55a359c3e91f9c18f2f21995791c74699faa47ee4bf82123f"
       path: "pkg/color"
-    }
-    LockedDep {
-      name: "fibril"
-      url: "https://github.com/phren0logy/blood-fibril.git"
-      version: "0.1.0"
-      commit: "eb8a709bd5b925ece48fe2a77e10a2b10957963e"
-      hash: "blake3:6acc62b72d425c94e4d29be5480fb7af4c60a5e166343d263209eb25f2ee0cfd"
-      path: "fibril"
-      deps: ["avidity", "circulation"]
-      caps: [.Env, .Fs, .Random, .Stdio]
     }
     LockedDep {
       name: "gpu"
@@ -76,6 +58,33 @@ Lock {
       commit: "c28f09053cb2fdabfd3bd6ee6aa8222ad3614309"
       hash: "blake3:e0fbc2433a88a72735f1f34e0edc7455e286ec71bb3fa415cb9e18f02223f40e"
       path: "pkg/motion"
+    }
+    LockedDep {
+      name: "ranking"
+      url: "https://github.com/phren0logy/blood-hound.git"
+      version: "0.1.0"
+      commit: "226ed5e395ab923883e61e1dc9a5bfdec7d80f70"
+      hash: "blake3:2bbc52614dd9610e024f9e44c4c32470a3956730d01f09f212341047669aeac1"
+      path: "ranking/ranking"
+    }
+    LockedDep {
+      name: "retrieval"
+      url: "https://github.com/phren0logy/blood-hound.git"
+      version: "0.1.0"
+      commit: "226ed5e395ab923883e61e1dc9a5bfdec7d80f70"
+      hash: "blake3:698d715f8bd683bc1387a85a3f5143d280deeca76491bb0c177f5403183cd0f8"
+      path: "retrieval"
+      deps: ["ranking"]
+    }
+    LockedDep {
+      name: "tags"
+      url: "https://github.com/phren0logy/blood-hound.git"
+      version: "0.1.0"
+      commit: "226ed5e395ab923883e61e1dc9a5bfdec7d80f70"
+      hash: "blake3:c5ac141ca4a90a97e1eb37849b13de5b4809a72f7899910a875286e923045413"
+      path: "tags/tags"
+      deps: ["circulation", "ranking", "retrieval"]
+      caps: [.Env, .Fs, .Random, .Stdio]
     }
     LockedDep {
       name: "ui"

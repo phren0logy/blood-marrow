@@ -143,7 +143,7 @@ priv fn draw_tool(m: Model, mut v: ui.View<Action>, active: ui.StyleId, secondar
             v.button_box("add", "Add tag", .Fill, .Fixed(44.0), active, .Apply)
             v.button_box("flag", if flagged { "Unflag" } else { "Flag" }, .Fill, .Fixed(44.0), secondary, .Flag)
         }
-        v.button_box("phone", "Fibril · On this phone", .Fill, .Fixed(44.0), secondary, .Tool(.Phone))
+        v.button_box("phone", "Hound · On this phone", .Fill, .Fixed(44.0), secondary, .Tool(.Phone))
         v.scroll("tags-$first", scroll) { mut v =>
             for i in first..std.num.min(tags.len(), first+PAGE) {
                 v.button_box("remove-$i", "Remove #${tags[i]}", .Fill, .Fixed(48.0), secondary, .RemoveTag(i))
