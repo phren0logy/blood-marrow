@@ -1,0 +1,30 @@
+namespace workflow.wgpu
+
+// Build-only Clang driver under the disposable SDK's bin directory.
+// Keep the search flags on linker probes as well as the final invocation.
+priv fn clang(root: str, move args: Vec<str>) -> std.sys.Command {
+    let cmd = std.sys.command("/usr/bin/clang")
+    cmd.args = ["-DUI_LINUX_HAS_WGPU=1","-isystem","$root/include","-L$root/lib",
+        r"-Wl,-rpath,$ORIGIN/lib","-Qunused-arguments"]
+    cmd.args.append_move(move args)
+    cmd.stdout = .Inherit
+    cmd.stderr = .Inherit
+    cmd
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
+    let exe = std.sys.Fs.read_link("/proc/self/exe")?
+    let bin = std.path.parent(exe) ?? { return 2 }
+    let root = std.path.parent(bin) ?? { return 2 }
+    let output = std.sys.Process.run_status(clang(root,std.os.args()))?
+    if output.status is .Code(code) { code } else { 1 }
+}
+
+test "Linux linker probes and final links search beside the executable" {
+    for flag in ["-###","-o"] {
+        let cmd = clang("/private sdk",[flag.clone(),"out file"])
+        assert cmd.args.contains("-L/private sdk/lib")
+        assert cmd.args.contains(r"-Wl,-rpath,$ORIGIN/lib")
+        assert cmd.args.slice(cmd.args.len()-2,cmd.args.len()) == [flag.clone(),"out file"]
+    }
+}

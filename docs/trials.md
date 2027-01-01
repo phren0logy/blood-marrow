@@ -34,7 +34,8 @@ Follow the [README build steps](../README.md#build-marrow). On Linux, run
   check the [Blood UI requirements](https://github.com/anomalyco/blood/blob/v0.0.29/pkg/ui/README.md)
   and rebuild with the headers and libraries installed.
 - If a library is listed as `not found`, the executable needs that library
-  to start. Fix the library installation before trying either interface.
+  to start. For a private Linux build with a bundled renderer, follow
+  [the staging steps](#stage-a-linux-build-with-its-renderer).
 
 In your private session, [create a disposable profile](../README.md#save-a-note).
 Use the same shell for the window command so that `$profile` is still set.
@@ -328,6 +329,35 @@ again and enter a fresh filename. Check the new preview before confirming.
 An uncertain result requires checking the destination before retry.
 The new file has `status: draft`. Only the user promotes it in the source
 editor. This view cannot replace an existing passage.
+
+## Stage a Linux build with its renderer
+
+Use a private output parent and a trusted, unpacked Linux SDK. This option
+needs `/usr/bin/clang`, procfs and the usual desktop development libraries.
+The SDK must contain these regular files.
+
+- `include/webgpu/webgpu.h` and `include/webgpu/wgpu.h` from wgpu-native v29
+- `lib/libwgpu_native.so` for the host architecture
+- `include/third_party/text-input-unstable-v3-client-protocol.h` and
+  `include/third_party/text-input-unstable-v3-protocol.c` for Wayland text input
+
+From the workspace root, substitute absolute paths for both directories.
+
+```sh
+PATH="$HOME/.blood/toolchains/v0.0.29:$PATH" blood run workflow.main -- desktop /private/output /private/sdk
+```
+
+The last line names a new directory. Keep `marrow` and its sibling
+`lib/` together in a trusted private location. The [build driver](../workflow/wgpu.blood)
+sets the executable's search path to look in `$ORIGIN/lib` first.
+The [workflow](../workflow/linux.blood) removes its temporary compiler driver
+and headers and checks `--help` with an empty environment before returning
+the directory. No installation or loader configuration change is required.
+
+After moving the directory, check `ldd /absolute/path/marrow` for the
+bundled library and run `/absolute/path/marrow guide list`. A symlink to
+the executable also works. Opening a window still requires a suitable
+graphics driver and an isolated display.
 
 ## Isolated Linux input trials
 

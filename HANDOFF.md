@@ -35,8 +35,10 @@ and README tour distinguish local release from Fibril approval.
   the installation manifest). The current shell cannot resolve
   `libwgpu_native.so` through the binary's `/usr/local/lib` runpath.
   Supplying the bundled library directory for one invocation reached
-  the old CLI, which rejected `guide list`. Keep the backup and resolve
-  library discovery before another deployment. The earlier build passed the isolated Sway tag handoff
+  the old CLI, which rejected `guide list`. The [private bundle](docs/trials.md#stage-a-linux-build-with-its-renderer)
+  resolved this in staging. The installed copy still needs replacement
+  when the hold lifts. Preserve the rollback and verify the paired GUI
+  before rollout. The earlier build passed the isolated Sway tag handoff
   including resize, focus loss, cancellation and file replacement.
 - Strix last reported `07c612d`, with a `7672404` rollback and disposable
   receive, retry and exact readback checks. The deployment hold remains.

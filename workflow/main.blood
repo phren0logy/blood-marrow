@@ -1,13 +1,18 @@
 namespace workflow
 
-priv fn run(move args: Vec<str>, cwd: str = ".") needs { std.sys.Process, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.sys.Nonzero } {
+priv fn run(move args: Vec<str>, cwd: str = ".", cc: str = "") needs { std.sys.Process, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.sys.Nonzero } {
     std.sys.Stdio.eprintln("blood ${std.text.join(args, " ")}")
     let cmd = std.sys.command("blood")
     cmd.cwd = cwd.clone()
     cmd.args = move args
     cmd.stdout = .Inherit
     cmd.stderr = .Inherit
-    cmd.env = .Some(build_env(cwd))
+    let env = build_env(cwd)
+    if !cc.is_empty() {
+        env = env.filter { entry => !entry.starts_with("BLOOD_CC=") }
+        env.push("BLOOD_CC=$cc")
+    }
+    cmd.env = .Some(move env)
     let _ = std.sys.Process.run(cmd)?
 }
 
@@ -35,11 +40,13 @@ pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys
         }
         return package_ios(args[1], args[0] == "device")?
     }
-    if args.len() == 2 && args[0] == "desktop" && args[1].starts_with("/") && args[1] != "/" {
+    if (args.len() == 2 || args.len() == 3) && args[0] == "desktop" && args[1].starts_with("/") && args[1] != "/" {
+        if args.len() == 3 && (!std.os.linux() || !args[2].starts_with("/") || args[2] == "/") { return 2 }
         // Stage in a new private directory. Never replace an installed binary.
         let stage = std.r#test.TempDir.new_in(args[1], "marrow-lab")?
         errdefer std.r#test.TempDir.close_quiet(move stage)
-        run(["build", "desktop.main", "--opt", "1", "-o", stage.join("marrow")?])?
+        if args.len() == 3 { linux_bundle(stage.path(),args[2])? }
+        else { run(["build", "desktop.main", "--opt", "1", "-o", stage.join("marrow")?])? }
         std.sys.Stdio.write_out("${stage.path()}\n")?
         let _ = std.r#test.TempDir.keep(move stage)
         return 0
@@ -56,7 +63,7 @@ pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys
         return 0
     }
     if args.len() != 1 || args[0] != "verify" {
-        std.sys.Stdio.eprintln("usage: blood run workflow.main -- verify | desktop /private/output-parent | simulator /private/output-parent | device /private/output-parent | power /path/to/vmlinuz | editor /path/to/marrow /path/to/fibril")
+        std.sys.Stdio.eprintln("usage: blood run workflow.main -- verify | desktop /private/output-parent [/linux/sdk] | simulator /private/output-parent | device /private/output-parent | power /path/to/vmlinuz | editor /path/to/marrow /path/to/fibril")
         return 2
     }
     run(["check"])?

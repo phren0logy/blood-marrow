@@ -5,6 +5,23 @@ See the [local save and replay model](#proved-within-the-model),
 [offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
 for tested bounds. Desktop rollout remains on hold.
 
+## Relocated Linux renderer · observed
+
+Following `a12aee5`, the installed beefmarchy executable (`50a367cb421b`)
+failed at startup with exit 127. Its runpath was `/usr/local/lib`.
+The [private staging workflow](workflow/linux.blood) used Blood 0.0.29
+(`60aab0c7`), Clang 23.1.5 and optimization level 1. The [driver](workflow/wgpu.blood)
+put `$ORIGIN/lib` first. After moving the bundle into a path with a space,
+`ldd` resolved the sibling renderer (`be0d8270dd9d`). From `/`, a temporary
+PATH symlink to Marrow (`305bebc9822a`) ran the guide and a disposable
+UTF-8 receive and readback without loader overrides. Removing the sibling
+library directory reproduced exit 127. Restoring it allowed startup again.
+
+This assumes a trusted private bundle and matching SDK. The 204 headless
+tests include linker argument checks and incomplete SDK cleanup. This
+exercise did not open a window, replace the installation or verify GPU
+or text input behavior. The installed executable retained its original hash.
+
 ## Backup check before restore · observed on Linux
 
 Following `548bd05`, Blood 0.0.29 (`60aab0c7`) passed 202 uncached

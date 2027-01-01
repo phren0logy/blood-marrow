@@ -40,6 +40,9 @@ PATH="$HOME/.blood/toolchains/v0.0.29:$PATH" blood run workflow.main -- desktop 
 The final line gives the fresh directory containing `marrow`.
 Use that directory in place of `/private/marrow-lab` below. The workflow
 uses optimization level 1 and leaves shared libraries on the host.
+If the Linux renderer is outside the loader's search path, use the
+[private SDK option](trials.md#stage-a-linux-build-with-its-renderer)
+and keep the resulting `lib/` beside `marrow`.
 
 ```sh
 /private/marrow-lab/marrow --profile /private/marrow-lab/profile init
