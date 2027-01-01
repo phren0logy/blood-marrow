@@ -38,14 +38,20 @@ pub fn Inbox.paste(list: Inbox, text: str) -> u64 needs { std.sys.Fs, std.sys.Ra
 
 priv fn receive_cli(path: str, args: Vec<str>) -> u8
     needs { std.sys.Stdio, std.sys.Fs, std.sys.Random } fails { std.sys.IoError, bsqlite.Error } {
-    let request = if args.len() == 3 { new_request() ?? { return report(4,"random","Cannot create a request ID.") } }
-        else { std.num.parse_u64(args[3]) ?? { return report(2,"invalid_request","Use a numeric request ID.") } }
+    let json = args.get_view(3) == .Some("--json")
+    let index: u64 = if json { 4 } else { 3 }
+    if args.len() > index+1 { return report(2,"usage","Use receive [--json] [REQUEST].") }
+    let request = if args.len() == index { new_request() ?? { return report(4,"random","Cannot create a request ID.") } }
+        else { std.num.parse_u64(args[index]) ?? { return report(2,"invalid_request","Use a numeric request ID.") } }
     let account = inspect(path)?.account
     let input = std.sys.Stdio.read_all_bytes(INPUT_LIMIT) catch {
         std.sys.IoError { kind: .Invalid, .. } => { return report(2,"too_large","Shorten the input.") },
         _ => ?
     }
-    let text = input.to_str() ?? { return report(2,"invalid_utf8","Use UTF-8 input.") }
+    let raw = input.to_str() ?? { return report(2,"invalid_utf8","Use UTF-8 input.") }
+    let text = if json {
+        std.json.decode<str>(raw) ?? { return report(2,"invalid_json","Supply one JSON string on stdin.") }
+    } else { move raw }
     let id = receive(path,account,text,request) catch {
         ReceiveError.Blank => { return report(2,"empty","Supply nonblank text on stdin.") },
         ReceiveError.TooLarge => { return report(2,"too_large","Shorten the input.") },

@@ -32,7 +32,12 @@ priv fn guide(args: Vec<str>) -> u8 needs { std.sys.Stdio } fails { std.sys.IoEr
             use the path in ~/.config/marrow/profile. Neither opens a window.
 
             marrow --profile /absolute/path receive < selected-message.txt
+            marrow --profile /absolute/path receive --json 42 < selected-string.json
             marrow --profile /absolute/path text REF checklist
+
+            Use --json to decode one JSON string. The input limit applies
+            before decoding. Retry with the same decoded text and request
+            number. Without --json, quotes and escapes stay literal.
 
             Close stdin after sending nonblank UTF-8. The input limit is ${INPUT_LIMIT}
             bytes. The JSON-encoded note must fit in ${NOTE_LIMIT} bytes.
@@ -66,7 +71,8 @@ priv fn guide(args: Vec<str>) -> u8 needs { std.sys.Stdio } fails { std.sys.IoEr
             For retryable input, choose an unused unsigned 64-bit request number
             per delivery in this profile. For example, in a fresh test profile use
             marrow --profile /absolute/path receive 42 < selected-message.txt
-            Retry with the same number and identical bytes. Without a number
+            Retry with the same number and identical text after any JSON
+            decoding. Without a number
             each successful receive creates another note.
 
             Use stdout only after exit 0. Read JSON diagnostics on stderr.

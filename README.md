@@ -114,9 +114,14 @@ ref=$(marrow --profile "$PROFILE" receive 42 < selected-message.txt) &&
   marrow --profile "$PROFILE" text "$ref"
 ```
 
+If the sending app gives you a JSON string, use
+`marrow --profile "$PROFILE" receive --json 42 < selected-string.json`
+instead. Marrow decodes the string once. Plain `receive` saves quotes and
+escapes literally. [See the JSON example](docs/text-exchange.md#bring-in-a-json-string).
+
 Omit the number for a new Inbox note each time. For retries, choose a
 unique numeric request per delivery across **all apps using that profile**.
-The example assumes 42 is unused. Identical retries return the original
+The example assumes 42 is unused. Identical text after decoding returns the original
 reference. Reusing the number for different text fails.
 [Plan for retries and profile switches](docs/text-exchange.md#connect-two-apps).
 

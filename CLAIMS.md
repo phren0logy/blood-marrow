@@ -175,6 +175,17 @@ are unchanged.
 
 ## App text exchange · observed on Linux
 
+On the JSON input change based on `7f45a37`, Blood 0.0.30 (`b47e811c`)
+passed 211 uncached headless tests. The [configured app test](marrow/receive_tests.blood)
+failed before the change when replaying a plain delivery as a JSON
+string. Seven invalid or blank inputs and an extra argument left the
+inspected profile unchanged. Plain input retained literal escapes.
+With the optimized CLI (`05792f8d8b9a`), request 42 returned the same
+receipt for literal and escaped é. Two JSON values returned exit 2 and
+changed text returned exit 3, both with empty stdout. The original
+two-line text still matched exactly. These observations cover local
+input only.
+
 On the JSON export change based on `3ae147b`, Blood 0.0.30 (`b47e811c`)
 passed 211 uncached headless tests. The [CLI tests](marrow/receive_tests.blood)
 decode the whole note, check exact output for selected ranges and require

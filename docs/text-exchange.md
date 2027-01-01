@@ -45,6 +45,25 @@ receipt. Use the same explicit `--profile` path on every attempt.
   `wrong_profile` with no text. Confirm the original profile before
   reading again. Keep the receipt intact.
 
+### Bring in a JSON string
+
+If a shortcut sends `"Café\nCall"` as JSON, use
+`marrow receive --json < selected-string.json`. The Inbox note has two
+lines, Café and Call. Plain `marrow receive` keeps the quotes and the
+literal backslash and n. Choose the format explicitly.
+
+Send one UTF-8 JSON string, up to 1 MiB including quotes and escapes.
+The decoded text must also fit the saved note limit in `marrow guide exchange`.
+Objects, arrays, multiple values and malformed JSON return exit 2 with
+`invalid_json` on stderr. A blank decoded string returns `empty`.
+Neither refusal creates a note or prints a receipt.
+
+For retries use `marrow --profile "$PROFILE" receive --json 42` with
+an unused number on the first attempt. Keep the same number and profile
+for that delivery. Marrow compares the decoded text byte for byte, so
+`"Caf\u00e9\nCall"` returns the same receipt as the example above.
+Different text with that number returns `conflict`.
+
 ### Pass text to a JSON reader
 
 For a local app that expects one JSON string, pass the receipt on stdin

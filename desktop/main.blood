@@ -115,7 +115,7 @@ priv fn show(mut anchor: marrow.Session, task: Task, picker: Option<Picker>, sea
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
     let args = std.os.args()
     if args == ["--help"] {
-        std.sys.Stdio.write_out("Marrow\n  marrow [capture|pad|inbox|badge]\n  marrow --profile /absolute/path COMMAND\n  Local commands include init, status, library, draft ID, search and apply.\n  receive [REQUEST]   Save UTF-8 stdin in Inbox and print REF.\n  text REF [FORMAT] [--lines FIRST:LAST[,FIRST:LAST...]]\n    Write the selected revision or excerpt to stdout. Use - for REF on stdin.\n  receive and text use the configured profile unless --profile is given.\n  Private desktop trials require MARROW_ISOLATED=1 with an explicit profile.\n  marrow guide list   Find offline workflows, formats and recovery steps.\n")?
+        std.sys.Stdio.write_out("Marrow\n  marrow [capture|pad|inbox|badge]\n  marrow --profile /absolute/path COMMAND\n  Local commands include init, status, library, draft ID, search and apply.\n  receive [--json] [REQUEST]   Save text or one JSON string in Inbox and print REF.\n  text REF [FORMAT] [--lines FIRST:LAST[,FIRST:LAST...]]\n    Write the selected revision or excerpt to stdout. Use - for REF on stdin.\n  receive and text use the configured profile unless --profile is given.\n  Private desktop trials require MARROW_ISOLATED=1 with an explicit profile.\n  marrow guide list   Find offline workflows, formats and recovery steps.\n")?
         return 0
     }
     let isolated = std.sys.Env.var("MARROW_ISOLATED") == .Some("1")

@@ -135,7 +135,7 @@ priv fn launch(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.
     if !std.sys.Fs.exists(path)? {
         return report(3, "missing_profile", "Check --profile or use init for a new profile.")
     }
-    if args[2] == "receive" && args.len() <= 4 { return receive_cli(path,args)? }
+    if args[2] == "receive" { return receive_cli(path,args)? }
     run(path, args.slice(2, args.len()))?
 }
 

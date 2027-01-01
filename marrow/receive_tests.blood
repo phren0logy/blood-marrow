@@ -226,6 +226,7 @@ priv fn check_offline_guide(binary: str) needs { std.sys.Process } fails { std.s
         cmd.args = ["guide",topic.clone()]
         let page = std.sys.Process.run_status(cmd)?
         assert page.status == .Code(0) && page.stderr.is_empty() && page.stdout.contains(example)
+        if topic == "exchange" { assert page.stdout.contains("receive --json 42 < selected-string.json") }
         if topic == "formats" {
             assert page.stdout.contains("marrow text - json --lines 2:2,4:5")
             assert page.stdout.contains("marrow text REF quote --lines 2:3")
@@ -277,6 +278,11 @@ test "configured apps share request numbers but a profile switch cannot redirect
         assert saved.stdout == "${first.account}:1:0\n"
         let replay = configured_output(binary,home,["receive","42"],body)?
         assert replay.status == .Code(0) && replay.stdout == saved.stdout
+        let decoded = configured_output(binary,home,["receive","--json","42"],"\"Caf\\u00e9\\nCall\"\n")?
+        assert decoded.status == .Code(0) && decoded.stdout == saved.stdout
+        let changed = configured_output(binary,home,["receive","--json","42"],"\"Other\"")?
+        assert changed.status == .Code(3) && changed.stdout.is_empty()
+        assert std.json.decode<Failure>(changed.stderr)?.code == "conflict"
         let collision = configured_output(binary,home,["receive","42"],"Other")?
         assert collision.status == .Code(3) && collision.stdout.is_empty()
         assert std.json.decode<Failure>(collision.stderr)?.code == "conflict"
@@ -297,6 +303,21 @@ test "configured apps share request numbers but a profile switch cannot redirect
         assert fresh.status == .Code(0) && fresh.stdout == "${second.account}:2:0\n"
         let result = configured_output(binary,home,["text","-","checklist"],fresh.stdout)?
         assert result.status == .Code(0) && result.stdout == "- [ ] Café\n- [ ] Call"
+        let wire = "\"Δ\\r\\n\\\"Keep\\\"\\\\\\n\""
+        let before = inspect("$b/marrow-lab.db")?
+        for bad in ["null","{}","[\"text\"]","\"a\" \"b\"","\"unterminated","\"\\q\"","\"  \""] {
+            let rejected = cli_output(binary,b,["receive","--json","77"],bad)?
+            assert rejected.status == .Code(2) && rejected.stdout.is_empty()
+            assert std.json.decode<Failure>(rejected.stderr)?.code == (if bad == "\"  \"" { "empty" } else { "invalid_json" })
+        }
+        let extra = cli_output(binary,b,["receive","--json","77","78"],wire)?
+        assert extra.status == .Code(2) && extra.stdout.is_empty()
+        assert inspect("$b/marrow-lab.db")? == before
+        let imported = cli_output(binary,b,["receive","--json"],wire)?
+        assert imported.status == .Code(0) && imported.stdout == "${second.account}:3:0\n"
+        assert cli_output(binary,b,["text","-"],imported.stdout)?.stdout == "Δ\r\n\"Keep\"\\\n"
+        let literal = cli_output(binary,b,["receive"],wire)?
+        assert literal.status == .Code(0) && cli_output(binary,b,["text","-"],literal.stdout)?.stdout == wire
     }
 }
 
