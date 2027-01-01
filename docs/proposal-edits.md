@@ -111,6 +111,6 @@ Open gaps:
   creation time are not checked. The inode and modification time change.
 * A stopped process can leave hidden staging siblings holding complete or
   partial text. Marrow does not clean them up. Review them before sharing.
-* No power-loss, macOS, network filesystem, Obsidian or Fibril check
+* No power-loss, macOS, network filesystem, Obsidian or Hound check
   ran for edits. The model does not cover file identity or durability.
 * Reviews are limited to 1 MiB of JSON, which includes both full texts.

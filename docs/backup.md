@@ -8,7 +8,7 @@ Use only a disposable profile you have permission to copy in full. The file is
 not encrypted. It includes the account token, every saved command, old text,
 removed drafts, Marrow's own tags, flags, unfinished text, the active Scratchpad
 and submission records. Keep it private. It leaves out external files, tags kept
-in Fibril (a separate tag catalogue) and edits not yet saved from an open window.
+in Hound (a separate tag catalogue) and edits not yet saved from an open window.
 
 Run `marrow guide backup` for the [offline steps](../marrow/guide.blood).
 Continue with the [disposable lab](../README.md#try-a-disposable-profile).

@@ -11,11 +11,13 @@ as you type and keeps earlier versions of your notes.
 [Watch the silent tour (MP4, 24 seconds)](docs/media/marrow.mp4?raw=true) ·
 [Animated WebP](docs/media/marrow.webp) · [Still image](docs/media/marrow.png)
 
-To [carry the radio tag to another device](docs/transfer.md#carry-one-fibril-tag),
+The recording shows the older Fibril picker. Current builds use Hound.
+
+To [carry the radio tag to another device](docs/transfer.md#carry-one-hound-tag),
 stage the tag and its history in **Copy & export**. The note stays here.
 Move the pending file privately. In **Bring in**, check the digest with the
 sender over a separate trusted channel before releasing the file.
-Fibril asks separately before adding the tag. If you cancel, **Review again**
+Hound asks separately before adding the tag. If you cancel, **Review again**
 reopens the same file without asking for its path again.
 
 In our current workflow,
@@ -73,9 +75,9 @@ See [the text exchange walkthrough](docs/text-exchange.md) for a worked example 
    Scratchpad alone. Choose **Review clipboard before saving…** to check
    the text first. For spoken input, open Capture and use system dictation
    where available, then choose **Add to Inbox**.
-2. Optionally choose **Add Fibril tag…** to add context with [Fibril](#if-a-test-copy-is-already-installed).
+2. Optionally choose **Add Hound tag…** to add context with [Hound](#if-a-test-copy-is-already-installed).
    **Filter by tag** searches local tags. It never attaches one.
-   Cancelling the Fibril picker keeps the saved note. **Actions → Related notes** finds connections and
+   Cancelling the Hound picker keeps the saved note. **Actions → Related notes** finds connections and
    **Actions → Shared tags** lets you narrow them to one tag with Tab.
 3. Select **Copy & export**. Copy just the note text to paste into an email
    draft or coding agent. Preview a Markdown quote, checklist, cleaned
@@ -85,9 +87,9 @@ See [the text exchange walkthrough](docs/text-exchange.md) for a worked example 
    The original stays in Inbox. Check the text and recipient before you
    send or run anything. Clipboard history may retain a copy.
 
-Want the same tag on another device? Choose **Copy & export → Carry a Fibril
+Want the same tag on another device? Choose **Copy & export → Carry a Hound
 tag only…** on a tagged Inbox note. [Set up offline staging and receiver
-review](docs/transfer.md#carry-one-fibril-tag). Exporting the note is a
+review](docs/transfer.md#carry-one-hound-tag). Exporting the note is a
 separate action.
 
 ### Connect another app
@@ -295,7 +297,7 @@ Run `marrow --help` for the entry points. The [app commands](#connect-another-ap
 `receive` and `text` also use this setting. Other note commands require
 an explicit `--profile`.
 
-Shared tags are optional and need [Fibril](https://github.com/phren0logy/blood-fibril),
+Shared tags are optional and need [Hound](https://github.com/phren0logy/blood-hound),
 a separate catalogue of tags. Once it is configured, Ctrl+Shift+Enter in
 Capture saves to Inbox and opens the tag picker. Cancelling keeps the note.
 If someone edits or archives it while you choose, the shared tag still
@@ -303,9 +305,12 @@ belongs to that same note. Check Notes for its current text and location.
 Choose **Review tags** to try again or **Open note** to edit that same note
 without making a copy. Plain Ctrl+Enter saves locally. On Mac use
 Command+Shift+Return and Command+Return. The trusted, user-owned
-`~/.config/marrow/fibril.json` names the absolute paths `api`, `binary` and
-`store` for the command line program, picker and catalogue. Marrow only uses
+`~/.config/marrow/hound.json` names the absolute paths `api`, `binary` and
+`store` for the `tags` command, `tags-picker` and catalogue. Marrow only uses
 this file for the configured test profile.
+See the [configuration example](docs/trials.md#confirm-a-shared-tag). Older
+`fibril.json` settings are ignored. Keep existing installs unchanged while
+the [desktop hold](CLAIMS.md#linux-release-review--desktop-hold) applies.
 
 ## Recover a local save
 
@@ -358,18 +363,18 @@ You can capture and reopen notes offline without setting up a tag catalogue
 or a transfer service. For new tagging and search integrations, start with
 [Hound](https://github.com/phren0logy/blood-hound).
 
-- **Desktop** uses the [configured Fibril command and picker](#if-a-test-copy-is-already-installed)
+- **Desktop** uses the [configured Hound command and picker](#if-a-test-copy-is-already-installed)
   to [share a reference to a saved draft](docs/trials.md#confirm-a-shared-tag).
   The text and Marrow's own tags stay here. If the reply is lost, check whether
   the tag is there before retrying it. Never resubmit the draft. You can
-  [test this recovery](docs/trials.md#fibril-editor-recovery) with both
+  [test this recovery](docs/trials.md#hound-editor-recovery) with both
   command line programs.
 - **iPhone** builds the [pinned Hound tags library](mobile/package.blood)
   (`226ed5e`) into Marrow. Its [phone catalogue](docs/mobile.md#hound-on-this-phone)
   stays on the device.
 
 [Circulation](https://github.com/phren0logy/blood-circulation) supports the
-[tag handoff](docs/transfer.md#carry-one-fibril-tag) and a separate
+[tag handoff](docs/transfer.md#carry-one-hound-tag) and a separate
 [two-note trial](docs/trials.md#selected-note-transfer-lab).
 See the [Blood projects overview](docs/blood-ecosystem.md).
 

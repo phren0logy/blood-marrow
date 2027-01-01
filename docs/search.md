@@ -34,7 +34,7 @@ On success, stdout contains one JSON array in displayed Inbox order, for
 example `[{"id":3,"revision":0},{"id":1,"revision":2}]`. No matches gives
 `[]`. The scan excludes previous revisions, removed rows, Quick Capture
 and the active Scratchpad. It reads one local snapshot without calling
-Fibril or opening linked files. A hit can go stale and grants no access
+Hound or opening linked files. A hit can go stale and grants no access
 or approval. Check the profile and revision before acting. The separate
 `draft ID` command also discloses history.
 

@@ -171,7 +171,7 @@ relative links to selected sources. Preview the exact change, recheck the
 source revision and destination, then reopen and verify the written bytes.
 Keep the local draft and outside edits on conflict. Require fresh review.
 
-Only the user promotes a proposal in the source editor. Fibril keeps drafts,
+Only the user promotes a proposal in the source editor. Hound keeps drafts,
 `Proposals/` paths, ambiguous proposals and conflicts out of current evidence.
 A link, tag or search result confers neither approval nor access.
 Marrow publishes new files and replaces one reviewed passage in a draft.

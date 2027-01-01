@@ -5,7 +5,7 @@ Catch the text now. Decide where it belongs later. A useful test is whether you 
 ## Try it on the desktop
 
 1. Leave a thought in Capture. Open Notes and choose **Bring in → Paste as new Inbox note** with an invented paragraph on the clipboard. **Resume Capture** takes you back to the thought.
-2. Select the pasted note. Choose **Add Fibril tag…** if a shared tag would help. You can skip this step. **Filter by tag** searches local tags.
+2. Select the pasted note. Choose **Add Hound tag…** if a shared tag would help. You can skip this step. **Filter by tag** searches local tags.
 3. Choose **Copy & export → Copy as Markdown quote**. Review the result and choose **Copy result**. Paste into an unsent reply. Each line gets a quote marker. The original stays in Inbox. Use **Copy note text** for exact text instead.
 4. For long-term writing, edit down to the decision and choose **Copy & export → Review proposal…**. Check the exact Markdown and destination before writing. Only you promote a draft in the source editor.
 5. Archive when you're done. Archive keeps a local copy. [Circulation](transfer.md) can stage a separate handoff. Staging alone delivers nothing.
@@ -139,7 +139,7 @@ on the command line to keep the original layout.
 Keep references local. Each identifies a profile, note and revision.
 It grants no access by itself. The receiving app needs access to that
 profile. For another device, use [Circulation review](transfer.md).
-Shared Fibril tags travel separately.
+Shared Hound tags travel separately.
 
 Use output only after exit 0. Read diagnostics separately on stderr.
 For exit 2 check input, for 3 check the profile and note, and for 4
@@ -157,7 +157,7 @@ Build toward three choices, with the same names and order in Relay, Press and So
 
 - **Bring in.** Offer Save now and Review first from a Linux selection shortcut, Mac Services and iPhone Share. Later add selected email, transcripts and OCR. When appending, show the destination and exact change. Never replace an unfinished capture.
 - **Transform.** Preview a quote, checklist, cleaned transcript or agent brief using selected text. Show original and result. Keep changes on the outgoing copy unless the user chooses to edit the note. If the selection disappears, stop.
-- **Send to.** Remember useful combinations such as “Quote → email draft” and “Selection + chosen context → coding agent”. Show the recipient, exact content and any included Fibril context. Keep permission to include sources separate from tags. A prepared draft, a staged Circulation file and a confirmed receipt each need their own status.
+- **Send to.** Remember useful combinations such as “Quote → email draft” and “Selection + chosen context → coding agent”. Show the recipient, exact content and any included Hound context. Keep permission to include sources separate from tags. A prepared draft, a staged Circulation file and a confirmed receipt each need their own status.
 
 On Linux, let a user register local tools that accept text on standard input. Keep commands separate from document bytes. A saved action can remember a destination and formatting, never unattended permission to publish, execute instructions in a note or share future context. Recheck the source, target and permissions before each handoff.
 
@@ -165,5 +165,5 @@ On Linux, let a user register local tools that accept text on standard input. Ke
 
 1. Share one Blood formatter across Notes, the command line and the phone. Keep plain bytes intact. Offer a Markdown quote, a task list, transcript cleanup and a coding brief. Every result is a copy. Retire desktop-only formatting.
 2. Pair immediate Inbox paste with Review first. Show the incoming text before saving, with a way back that leaves Capture, Scratchpad and Inbox alone. Make the outgoing result readable before copying. Refuse stale sources.
-3. Use revision-checked standard output as the local tool boundary. Make common transformations repeatable without giving a document authority to choose a program. Retain separate reviewed Obsidian, Fibril and Circulation operations.
+3. Use revision-checked standard output as the local tool boundary. Make common transformations repeatable without giving a document authority to choose a program. Retain separate reviewed Obsidian, Hound and Circulation operations.
 4. Add platform input extensions and destination adapters only where a real host can provide the selected content and show the intended destination. Gate release on isolated host checks for cancellation, selection loss, stale revisions and retry. Keep device-specific gaps visible.

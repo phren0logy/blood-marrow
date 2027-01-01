@@ -60,17 +60,19 @@ blocks the whole import. Files are limited to 4 MiB and histories to 256
 revisions for exchange. Each encoded note must fit 1,048,320 bytes.
 Local edits can exceed exchange limits. Keep those histories locally.
 
-## Carry one Fibril tag
+<a id="carry-one-fibril-tag"></a>
+
+## Carry one Hound tag
 
 Choose this when you want the same tag on a second device while keeping
 your writing private. The file includes the tag's history, which may
 reveal earlier names. It excludes the note, its assignments and other tags.
 To copy the actual writing, use [Inbox snapshots](#reviewed-inbox-snapshots).
 
-Use [Fibril `c086200`](https://github.com/phren0logy/blood-fibril/blob/c086200bba12e08baaed42004534ec45a243ed5f/docs/picker.md#from-another-program) or a picker with the same digest check, with fresh test catalogues. Earlier exports can include
+Use [Hound `226ed5e`](https://github.com/phren0logy/blood-hound/blob/226ed5e395ab923883e61e1dc9a5bfdec7d80f70/tags/docs/picker.md#from-another-program) or a picker with the same digest check, with fresh test catalogues. Earlier exports can include
 the identifier of the item used to create a tag. Do not share those files.
 
-Use two disposable homes with separate [Fibril configurations](../README.md#if-a-test-copy-is-already-installed).
+Use two disposable homes with separate [Hound configurations](../README.md#if-a-test-copy-is-already-installed).
 For this route, put the same labels in each device’s
 `~/.config/marrow/circulation.json` with the absolute path to your trusted
 Circulation executable. Use distinct device labels of 1–48 ASCII letters,
@@ -80,9 +82,9 @@ digits, hyphens or underscores.
 {"binary":"/absolute/path/to/circulation-link","sender":"desk","receiver":"laptop"}
 ```
 
-1. In **Notes → Inbox**, select a saved note. Use **Add Fibril tag…** to attach
-   `radio` if needed. Choose **Copy & export → Carry a Fibril tag only…**.
-   Review one tag in Fibril. **Write file** creates a local
+1. In **Notes → Inbox**, select a saved note. Use **Add Hound tag…** to attach
+   `radio` if needed. Choose **Copy & export → Carry a Hound tag only…**.
+   Review one tag in Hound. **Write file** creates a local
    `~/fibril-tags-….txt`. Escape before writing creates nothing.
 2. Review the device labels, paths, run ID and BLAKE3 digest in Marrow.
    **Prepare to stage**, then **Create pending file** (Ctrl+Enter, then Y
@@ -91,7 +93,7 @@ digits, hyphens or underscores.
    If staging is unavailable, keep the tag file and follow
    [Circulation's manual procedure](https://github.com/phren0logy/blood-circulation/blob/main/docs/paired-link.md#release-directly-to-a-picker).
 3. Move the file privately without renaming it. On the receiving desktop
-   choose **Notes → Bring in → Receive a Fibril tag file…**. Paste its
+   choose **Notes → Bring in → Receive a Hound tag file…**. Paste its
    absolute path and choose **Next**. Get the 64 lowercase hex digits of
    the BLAKE3 digest from the sender over a separate trusted channel.
    Paste them and choose **Preview**. Never use the incoming file itself
@@ -103,9 +105,9 @@ digits, hyphens or underscores.
    confirmation writes nothing. If you resize the window or switch away
    after **Prepare to release**, review the details and prepare again.
    Pressing Y alone then does nothing. An existing different file blocks release.
-5. Fibril opens the released file and checks it against the same digest.
+5. Hound opens the released file and checks it against the same digest.
    Review the change before accepting. If you cancel here, the file stays
-   at `~/<run>.tags` and Fibril adds no tags. **Review again** checks that same file
+   at `~/<run>.tags` and Hound adds no tags. **Review again** checks that same file
    without asking for its path again. A replacement with different bytes
    cannot be accepted. No note is created or tagged.
 
@@ -154,7 +156,7 @@ account to the sender privately.
    A conflict blocks the batch. Keep both the local note and the file.
 
 Only selected snapshots travel, including local tags and flags. Shared
-Fibril assignments and permissions stay behind. Links remain literal
+Hound assignments and permissions stay behind. Links remain literal
 profile-local references and can point to different notes on arrival.
 
 ## Separate command line lab

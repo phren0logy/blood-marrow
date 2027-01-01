@@ -1,5 +1,9 @@
 # Marrow handoff · 2027-01-01 UTC
 
+Both workspaces now pin Blood 0.0.30. Use fresh disposable profiles for
+the [new journal](docs/transfer.md#sync-one-saved-history). Keep installed
+builds unchanged. See the [desktop results](CLAIMS.md#hound-desktop--sampled).
+
 The [phone import checks](CLAIMS.md#app-text-exchange--observed-on-linux)
 passed 210 uncached Linux headless tests. The checkout checks encoded
 note size before mobile review. Signed candidate build 6 includes this
@@ -15,7 +19,7 @@ at `e43948b` passed 204, including linker and SDK cleanup checks.
 Use the current build's `marrow guide list` for offline help. From the checkout,
 use `./.marrow-lab/marrow guide list` after the verification workflow.
 
-Both workspaces pin Blood 0.0.29 (`60aab0c7`) at `9671476`.
+Both workspaces pinned Blood 0.0.29 (`60aab0c7`) at `9671476`.
 The [Linux verification](CLAIMS.md#blood-0029--observed-headlessly)
 passed 201 uncached headless tests in the root workspace. Both workspaces
 passed check and lint. The desktop and transfer binaries built.
@@ -24,9 +28,9 @@ on beefmarchy with the earlier helpers.
 
 The [shared overview](docs/blood-ecosystem.md) published at `1e3c988`
 matches Hound and Circulation. New tagging work lives in Hound’s Tags
-module. Marrow desktop still calls the [configured Fibril CLI and picker](README.md#if-a-test-copy-is-already-installed).
-The [mobile package](mobile/package.blood) pins `blood-fibril` at
-`eb8a709`, path `fibril`. It runs [inside the app](mobile/phone.blood)
+module. Desktop uses the [Hound command and picker](docs/trials.md#confirm-a-shared-tag).
+The [mobile package](mobile/package.blood) pins `blood-hound` at
+`226ed5e`, path `tags/tags`. It runs [inside the app](mobile/phone.blood)
 with a separate phone catalogue.
 
 At `1583599`, Oath 0.7.5 proved and replayed the [Inbox page cap](CLAIMS.md#inbox-page-length--proved)
@@ -38,7 +42,7 @@ There is no existing Oath contract for draft revisions. Use the
 
 The [keyboard issue](CLAIMS.md#linux-release-review--desktop-hold)
 still blocks general desktop release. The [receiver guide](docs/transfer.md)
-and README tour distinguish local release from Fibril approval.
+and README tour distinguish local release from Hound approval.
 
 - beefmarchy and Strix run identical `dafaa37` binaries (`199d91a1bee9`,
   Blood 0.0.29). Both retained `73c9b92` for rollback and verified
@@ -67,4 +71,4 @@ and README tour distinguish local release from Fibril approval.
    to push. Preserve private evidence, settings and rollback copies.
 3. For new changes use the root verification workflow and the isolated
    [desktop trials](docs/trials.md). Use disposable homes and a digest-aware
-   Fibril picker. Keep release and tag import approvals separate.
+   Hound picker. Keep release and tag import approvals separate.

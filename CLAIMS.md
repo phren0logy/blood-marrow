@@ -463,6 +463,18 @@ for the 1,024-note indexing tradeoff and [edit recovery](docs/edit-recovery.md)
 for conflict copy limits. No automatic cross-device sync or model-based
 similarity is claimed.
 
+## Hound desktop · sampled
+
+The integrated `7e21307` build passed 220 uncached Linux headless tests,
+checks, lint and the optimized desktop build. This does not verify input
+from a physical keyboard.
+
+On Linux, Marrow `0e23042` with Blood 0.0.30 and Hound `226ed5e` passed
+11 focused tag and transfer checks and 22 of 25 isolated desktop tests.
+The original executable reproduced all three failures. One launch lost
+Δ and two keyboard removal checks failed to reopen the picker after
+cancellation. Keep desktop rollout on hold. See the [isolated trials](docs/trials.md).
+
 ## Phone catalogue reuse · offline
 
 On macOS with Blood 0.0.30, a native test opened a disposable catalogue

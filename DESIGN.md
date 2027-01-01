@@ -22,7 +22,7 @@ Bring in and Send out are actions on the Inbox. Pasting is an explicit
 new note. Automated deliveries can supply a stable numeric request so a
 retry finds the same note even after an edit. Neither path takes over
 unfinished Capture or Scratchpad text. Tagging follows the save and
-refers to the same ID. Fibril owns shared context. Copy and plain text
+refers to the same ID. Hound owns shared context. Copy and plain text
 output contain only the selected body. A reviewed snapshot can also
 include local metadata. Circulation handles the separate file handoff.
 Only the receiver decides whether to import it.
@@ -177,11 +177,10 @@ compiler compatibility before claiming coverage.
   enlarges text and keeps recovery controls available. Keep proposed
   changes separate until accepted.
   Test long comparisons with reachable decision controls.
-- **Fibril and Avidity** · Save locally first. Offer a stable draft reference
-  to [Fibril](https://github.com/phren0logy/blood-fibril) for shared tags.
+- **Hound** · Save locally first. Offer a stable draft reference
+  to [Hound](https://github.com/phren0logy/blood-hound) for shared tags.
   A failed request retries only tagging. Native tags remain local to Marrow's
-  model. Fibril handles separately authorized passage search through
-  [Avidity](https://github.com/phren0logy/blood-avidity). A reference alone
+  model. Passage search requires separate authorization. A reference alone
   grants no access to the draft body.
 - **Weftbook and Obsidian** · Keep drafts autosaved and external Markdown
   writes explicit. Preview exports with relative provenance and mark proposals
@@ -223,13 +222,13 @@ shortcuts and production cutover are outside this experiment.
 ## Optional tag picker agreement
 
 Marrow commits the local save and freezes the opaque profile token and
-decimal saved ID before opening Fibril. A recovery
+decimal saved ID before opening Hound. A recovery
 attempt must never take its target from the currently focused draft. A
 writable clone or rollback can reuse numeric IDs for different notes. Give it
 a fresh profile token before registering new references. Replication writer
 identity is a separate concern.
 
-Fibril owns [selection and confirmation](docs/trials.md#confirm-a-shared-tag).
+Hound owns [selection and confirmation](docs/trials.md#confirm-a-shared-tag).
 Marrow reports the local save separately from the
 [tagging result](desktop/tagging.blood). Retry tagging alone. Resolve
 uncertain registration by replaying the same tuple and revision. Read
@@ -393,7 +392,7 @@ provides no general peer identity or automatic conflict resolution.
   names for ASCII case collisions before staging. Verify a fresh link
   and a lost-reply retry through the same bounded, no-follow readback.
   Only the draft marker and exact body leave
-  Marrow. Fibril owns Review exclusion. Check the exported file there.
+  Marrow. Hound owns Review exclusion. Check the exported file there.
 * **Capture and editing.** Keep one Inbox row per submit across restart.
   Existing private-seat tests cover focus, retry, IME and multiline cuts.
   Arrow keys follow logical lines by grapheme column across short lines.
@@ -470,7 +469,7 @@ show the count with an omission notice. Never shorten stored names.
 The picker process currently runs synchronously. Focus restoration relies
 on the compositor and the picker must close before Marrow can process input.
 
-Fibril owns IME composition and tag selection. Starting composition
+Hound owns IME composition and tag selection. Starting composition
 disarms the previously selected row. After cancellation or commit the
 user must select the intended canonical tag again before confirming it.
 Marrow tests that behavior through the chooser and catalogue, without
