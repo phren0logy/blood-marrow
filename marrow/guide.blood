@@ -6,7 +6,7 @@ priv fn guide(args: Vec<str>) -> u8 needs { std.sys.Stdio } fails { std.sys.IoEr
         ("backup","Check a private backup before restoring","""
             Stop writers. Use trusted absolute paths without symlinks.
             A backup is unencrypted and includes deleted text and history.
-            External files and Fibril tags are separate. Choose a new file.
+            External files and Hound tags are separate. Choose a new file.
 
             marrow --profile /lab/source backup /lab/local.json
             marrow check-backup /lab/local.json
