@@ -39,3 +39,10 @@ A sample or inconclusive result cannot establish a proof.
 When a required run is slow, use `--slowest` or phase profiling on that
 run. Reuse evidence only for matching inputs, compiler, dependencies and
 assumptions. Give the required combined checks one owner.
+
+## Choose a useful example
+
+Follow the user's edit through save and reopen within the requested
+scope. Reuse a disposable profile. Keep separate evidence for stale
+edits, restart and delivery. A headless check cannot establish that a
+person can reach the action with a keyboard on a particular device.
