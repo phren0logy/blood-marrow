@@ -644,7 +644,9 @@ These checks do not establish a latency bound.
 
 [Mobile tests](mobile/navigation_tests.blood) use headless touch events,
 including paging and stale selection. The mobile Archive and Trash views
-are previews. Search and filing are desktop features. Neither headless
+are previews. At that revision, search and filing were desktop-only.
+Later [mobile tests](mobile/tools_tests.blood) exercise Inbox search,
+tag filtering and flagged notes with simulated input. Neither headless
 tests nor installation establish physical keyboard, touch or screen reader
 behavior. The desktop hold below still applies.
 
