@@ -1,7 +1,8 @@
 # Marrow handoff · 2027-01-01 UTC
 
-The [line export workflow](CLAIMS.md#app-text-exchange--observed-on-linux)
-passed 205 uncached headless tests. The earlier offline guide run passed
+The [numbered preview workflow](CLAIMS.md#app-text-exchange--observed-on-linux)
+passed 206 uncached headless tests. The line export run at `59f9436`
+passed 205. The earlier offline guide run passed
 202. The [Linux packaging run](CLAIMS.md#relocated-linux-renderer--observed)
 at `e43948b` passed 204, including linker and SDK cleanup checks.
 Use the current build's `marrow guide list`

@@ -44,6 +44,7 @@ priv fn guide(args: Vec<str>) -> u8 needs { std.sys.Stdio } fails { std.sys.IoEr
             """),
         ("formats","Choose an outgoing copy","""
             marrow text REF [FORMAT] [--lines FIRST:LAST]
+            marrow text REF numbered
             marrow text REF quote --lines 2:3
 
             Review the saved revision privately. Lines start at 1. Both ends

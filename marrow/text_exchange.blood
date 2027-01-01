@@ -1,11 +1,12 @@
 namespace marrow
 
 @derive(Copy, Eq)
-pub enum TextStyle { Plain, Quote, Checklist, Clean, Brief }
+pub enum TextStyle { Plain, Quote, Checklist, Clean, Brief, Numbered }
 
 priv fn formats() -> Vec<(str, TextStyle, str)> {
     [
         ("plain",.Plain,"Original bytes, including final line endings (default)."),
+        ("numbered",.Numbered,"Private review. Source line number, tab and JSON string including its ending."),
         ("quote",.Quote,"Prefix each line with > and a space. Keep LF, CRLF and CR."),
         ("checklist",.Checklist,"One task per nonblank line. Keep checked boxes and flatten lists."),
         ("clean",.Clean,"Trim nonblank lines and join them with a space."),
@@ -29,14 +30,25 @@ priv fn after_line(text: str, start: u64) -> u64 {
 
 // Only the outgoing copy changes. A brief treats the selection as quoted data.
 pub fn format_text(text: str, style: TextStyle) -> str {
+    format_from(text,style,1)
+}
+
+priv fn format_from(text: str, style: TextStyle, first: u64) -> str {
     if style == .Plain || text.is_empty() { return text.clone() }
     if style == .Brief { return "Context for review (JSON string)\n${std.json.encode(text)}\n\nTask: " }
     let out = ""
     let at: u64 = 0
+    let number = first
     while at < text.len() {
         let start = at
         at = after_line(text,start)
         let line = text[start..at]
+        if style == .Numbered {
+            let quoted = std.json.encode(line.clone())
+            out.push("$number\t$quoted\n")
+            number += 1
+            continue
+        }
         if style == .Quote {
             out.push("> ")
             out.push(line)
@@ -66,7 +78,7 @@ pub fn Inbox.text_reference(list: Inbox, index: u64) -> Option<str> needs { std.
 
 // Never clip a request to the available lines. A final terminator belongs
 // to its line and does not start another one.
-priv fn excerpt(text: str, bounds: str) -> Option<str> {
+priv fn excerpt(text: str, bounds: str) -> Option<(str,u64)> {
     let parts = bounds.split(":")
     if parts.len() != 2 { return .None }
     let first = std.num.parse_u64(parts[0]) ?? { return .None }
@@ -78,7 +90,7 @@ priv fn excerpt(text: str, bounds: str) -> Option<str> {
     while at < text.len() {
         if line == first { start = at }
         at = after_line(text,at)
-        if line == last { return .Some(text[start..at].clone()) }
+        if line == last { return .Some((text[start..at].clone(),first)) }
         line += 1
     }
     .None
@@ -105,9 +117,9 @@ priv fn outgoing(path: str, args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys
     if reference(owner.account,id,rev) != key { return report(3,"wrong_profile","Check the profile and note reference.") }
     let buffer = saved_buffer(owner,id) ?? { return report(3,"missing_draft","Select a saved Inbox note.") }
     if buffer.version != (.Inbox { id, revision: rev }) { return report(3,"stale","Review the changed note and copy a fresh reference.") }
-    let body = if ranged {
+    let (body,first) = if ranged {
         excerpt(buffer.note.text,args[args.len()-1]) ?? { return report(2,"invalid_lines","Choose existing lines from 1 through the last line, in order.") }
-    } else { buffer.note.text }
-    std.sys.Stdio.write_out(format_text(body,style))?
+    } else { (buffer.note.text,1u64) }
+    std.sys.Stdio.write_out(format_from(body,style,first))?
     0
 }

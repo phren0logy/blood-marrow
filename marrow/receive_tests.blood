@@ -1,5 +1,17 @@
 namespace marrow
 
+test "numbered review keeps source positions and quotes each complete line" {
+    provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture } {
+        assert create_profile("/lab")
+        let list = inbox("/lab") ?? { fail NotFound {} }
+        assert list.paste("omit\r\n\rΔ\t\"x\"\nfinal")? == 1
+        let saved = inbox("/lab") ?? { fail NotFound {} }
+        let key = saved.text_reference(0) ?? { fail NotFound {} }
+        assert run("/lab/marrow-lab.db",["text",key,"numbered","--lines","2:4"])? == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == "2\t\"\\r\"\n3\t\"Δ\\t\\\"x\\\"\\n\"\n4\t\"final\"\n"
+    }
+}
+
 test "line exports limit every format to the reviewed excerpt and reject partial ranges" {
     provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture } {
         assert create_profile("/lab")
@@ -141,7 +153,7 @@ priv fn check_offline_guide(binary: str) needs { std.sys.Process } fails { std.s
         assert page.status == .Code(0) && page.stderr.is_empty() && page.stdout.contains(example)
         if topic == "formats" {
             assert page.stdout.contains("marrow text REF quote --lines 2:3")
-            for name in ["plain","quote","checklist","clean","brief"] { assert page.stdout.contains("\n$name  ") }
+            for name in ["plain","quote","checklist","clean","brief","numbered"] { assert page.stdout.contains("\n$name  ") }
         }
     }
     let invalid: Vec<Vec<str>> = [["guide","missing"],["guide","list","extra"]]
@@ -196,6 +208,9 @@ test "built CLI pipes a receipt only to its original profile and revision" {
         assert read.status == .Code(0) && read.stdout == first && read.stderr.is_empty()
         let local = cli_output(binary,b,["text","-"],other.stdout)?
         assert local.status == .Code(0) && local.stdout == second && local.stderr.is_empty()
+        let review = cli_output(binary,b,["text","-","numbered"],other.stdout)?
+        assert review.status == .Code(0) && review.stderr.is_empty()
+        assert review.stdout == "1\t\"* [x] 別のメモ\\r\\n\"\n2\t\"+ Pack\\r\"\n3\t\"2. Call\\n\"\n4\t\"[X] Sent\\n\"\n5\t\"-5 °C\\n\"\n"
         let excerpt = cli_output(binary,b,["text","-","quote","--lines","2:3"],other.stdout)?
         assert excerpt.status == .Code(0) && excerpt.stderr.is_empty() && excerpt.stdout == "> + Pack\r> 2. Call\n"
         let past = cli_output(binary,b,["text","-","--lines","5:6"],other.stdout)?
@@ -224,7 +239,7 @@ priv fn assert_refused_receipt(binary: str, profile: str, receipt: str, code: st
     let excerpt = cli_output(binary,profile,["text","-","--lines","1:1"],receipt)?
     assert excerpt.status == .Code(3) && excerpt.stdout.is_empty()
     assert std.json.decode<Failure>(excerpt.stderr)?.code == code
-    for style in ["","plain","quote","checklist","clean","brief"] {
+    for style in ["","plain","quote","checklist","clean","brief","numbered"] {
         let args: Vec<str> = ["text","-"]
         if !style.is_empty() { args.push(style.clone()) }
         let denied = cli_output(binary,profile,move args,receipt)?

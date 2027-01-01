@@ -24,6 +24,13 @@ bytes so trailing newlines survive.
 
 ### Send part of a note
 
+Run `marrow text "$ref" numbered` in a private terminal to see the
+whole note with line numbers. Each row contains a number, a tab and
+a JSON string. This makes tabs, blank lines and line endings visible.
+To check a smaller selection, `marrow text "$ref" numbered --lines 2:3`
+keeps the original numbers. Keep the preview local and use the same
+reference for the outgoing copy.
+
 Suppose a note has a private reminder on line 1, two decisions on lines
 2 and 3, and contact details on line 4. After reviewing that revision,
 use `marrow text "$ref" quote --lines 2:3` to prepare only the decisions

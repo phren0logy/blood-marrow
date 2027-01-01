@@ -120,7 +120,9 @@ return the original reference. Reusing the number for different text fails.
 `text` returns the exact saved bytes by default, without adding a newline,
 tags or history. A changed note, another profile or a note outside Inbox
 requires fresh selection. Check exit status before forwarding the result.
-To quote just lines 2 and 3 of a reviewed note, use
+Review the saved lines privately with
+`marrow --profile "$PROFILE" text "$ref" numbered`.
+To quote just lines 2 and 3, use
 `marrow --profile "$PROFILE" text "$ref" quote --lines 2:3`.
 If either line is missing, Marrow prints no note text.
 [See formats, limits and examples](docs/text-exchange.md#local-apps).
