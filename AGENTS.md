@@ -57,8 +57,8 @@ Record actual test bounds and any untested desktop or recovery claims.
 ## Shared project guidance
 
 Before handoff or release, compare the [phren0logy Blood projects overview](docs/blood-ecosystem.md)
-with the copies in Fibril, Avidity, Affinity and Circulation. Coordinate
-changes with the public project owners, copy the agreed text verbatim
+with the copies in Hound and Circulation. Leave archived copies unchanged.
+Coordinate changes with the public project owners, copy the agreed text verbatim
 and verify matching bytes. Keep the README link. Record unavailable
 copies or outstanding differences. Keep project-specific notes
 outside the shared document. Include this rule and the overview in new repos.
