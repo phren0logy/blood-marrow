@@ -75,7 +75,7 @@ impl verify.Sut<Delivery, DeliveryEvent> for DeliveryTrial {
                 order: ordering(t.owner), action: .Remove,
             },
         }
-        let result = transition(mut t.owner, command) catch {
+        let result = trial_entry(mut t.owner, mut t.log, command) catch {
             Rejection.ReusedRequest => {
                 if event is .Receive(source) {
                     for item in before.copies { if item.source == source && item.hidden { return } }
@@ -102,7 +102,6 @@ impl verify.Sut<Delivery, DeliveryEvent> for DeliveryTrial {
             if reply != .Saved(count+1) { fail verify.Refused {} }
         }
         if !changed { fail verify.Refused {} }
-        t.log.push(std.json.encode(command))
     }
 
     fn observe(t: DeliveryTrial) -> Delivery {
@@ -120,7 +119,7 @@ impl verify.Sut<Delivery, DeliveryEvent> for DeliveryTrial {
                 Draft { note: plain("local $id"), history: [plain("source $source")] }
             } else { Draft { note: plain("source $source") } })
         }
-        assert t.owner == expected
+        check_local_state(t.owner,expected)
         state
     }
 }

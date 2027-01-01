@@ -67,6 +67,28 @@ priv fn guide(args: Vec<str>) -> u8 needs { std.sys.Stdio } fails { std.sys.IoEr
             If a line is missing, exit 2 returns no text. For a stale reference
             (exit 3), review again before choosing lines in a new revision.
             """),
+        ("sync","Review one saved draft history between disposable profiles","""
+            Initialize two fresh profiles. Close editors. Use private absolute paths.
+            Select one Inbox or Trash ID. This shares ALL its saved revisions, tags,
+            flags and deleted text in plaintext. Check the recipient account TO.
+            Each preview prints a private review. Inspect it, then repeat without
+            preview- with those exact bytes on stdin. Never redirect to the file.
+
+            marrow --profile /lab/a sync preview-export 7 TO /lab/pond.json
+            marrow --profile /lab/b sync preview-import new /lab/pond.json
+            marrow --profile /lab/b sync show 2
+            marrow --profile /lab/b sync preview-import 2 /lab/later.json
+            marrow --profile /lab/b sync preview-resolve 2 1
+
+            Move files privately yourself. Verify the origin separately. Use new
+            for a first single-tip history, then the returned local ID (here 2).
+            More than one head means competing edits. Match heads to revision IDs
+            in show. Resolve chooses a head by position starting at 1, possibly
+            Trash, and records all reviewed heads as parents. Share again to return it.
+            File limits are ${HISTORY_LIMIT} revisions and ${BUNDLE_LIMIT} bytes.
+            Exit 2 means invalid input. For 3 keep both copies and review again.
+            For 4 or a lost reply check the file, library and sync show before retry.
+            """),
         ("retry","Handle a failed or interrupted delivery","""
             For retryable input, choose an unused unsigned 64-bit request number
             per delivery in this profile. For example, in a fresh test profile use

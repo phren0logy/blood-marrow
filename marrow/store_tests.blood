@@ -31,7 +31,7 @@ test "a fresh connection restores the stash pad and original receipt" {
 
 @target(os: "linux")
 @timeout(ms: 120000)
-test "terminate pad and two-note writers around commit and proposal writers around publication" {
+test "terminate pad snapshot and history writers around commit and proposal writers around publication" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("marrow-kill")?
         defer std.r#test.TempDir.close(move dir) ?? ()
@@ -44,11 +44,17 @@ test "terminate pad and two-note writers around commit and proposal writers arou
         for phase in ["proposal-partial", "proposal-before", "proposal-after", "proposal-occupied"] {
             interrupted_proposal(binary, dir.join(phase)?, phase)?
         }
-        for phase in ["before", "after", "pair-before", "pair-after"] {
+        for phase in ["before", "after", "pair-before", "pair-after", "history-before", "history-after"] {
             let pair = phase.starts_with("pair-")
+            let history = phase.starts_with("history-")
             let profile = dir.join(phase)?
             let path = std.path.join(profile, "marrow-drill.db")
-            if pair { initialize(path, "00000000000000000000000000000002")? }
+            if history {
+                initialize(path,RECEIVER)?
+                let packet = HistoryFile { version: 1,source: SENDER,destination: RECEIVER,
+                    history: Replica { draft: ROOT_ID,revisions: [branch_delivery(.Root),branch_delivery(.East)] } }
+                std.sys.write_text("$profile/history.json",std.json.encode(packet))?
+            } else if pair { initialize(path, "00000000000000000000000000000002")? }
             else {
                 fixture_profile(path)?
                 let _ = transact(path, .OpenPad)?
@@ -83,6 +89,14 @@ test "terminate pad and two-note writers around commit and proposal writers arou
                 continue
             }
             let recovered = inspect(path)?
+            if history {
+                if phase == "history-before" { assert recovered == Owner { account: RECEIVER } }
+                else {
+                    assert recovered.inbox == [1] && recovered.drafts[0].note == plain("east bank")
+                    assert recovered.histories[0].replica.revisions == [branch_delivery(.Root),branch_delivery(.East)]
+                }
+                continue
+            }
             assert recovered.drafts.len() == 1
             assert recovered.drafts[0].note == fixture()
             assert recovered.drafts[0].history == [plain("")]

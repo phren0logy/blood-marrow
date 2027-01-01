@@ -29,11 +29,11 @@ test "full simulated disk refuses submission and restart preserves the acknowled
         assert transact(path, submit)? == .Saved(1)
         std.sim.Disk.crash(23)
         assert transact(path, submit)? == .Saved(1)
-        assert inspect(path)? == Owner {
+        check_local_state(inspect(path)?,Owner {
             account: "00000000000000000000000000000001", generation: 2,
             drafts: [Draft { note: fixture() }], inbox: [1],
             receipts: [Receipt { request: 94, original: displayed, id: 1 }],
-        }
+        })
     }
 }
 

@@ -1,0 +1,145 @@
+namespace marrow
+
+@derive(std.Json)
+priv struct HistoryFile { version: u64, source: str, destination: str, history: Replica }
+
+@derive(Copy,Eq,std.Json)
+priv enum SyncAction { Export, Import, New, Resolve }
+
+@derive(std.Json)
+priv struct HistoryView {
+    saved: SavedHistory,
+    heads: Vec<RevisionId>,
+}
+
+priv fn history_view(owner: Owner, local: u64) -> HistoryView fails { Rejection } {
+    let index = history_index(owner,local) ?? { fail .Stale }
+    let saved = owner.histories[index]
+    HistoryView { saved: saved.clone(), heads: revision_heads(saved.replica) }
+}
+
+@derive(std.Json)
+priv struct SyncReview {
+    action: SyncAction,
+    file: str,
+    packet: HistoryFile,
+    result: HistoryView,
+}
+
+priv fn incoming_history(file: str, account: str) -> HistoryFile needs { std.sys.Fs } fails { Rejection } {
+    let bytes = std.sys.Fs.read_regular_bounded_nofollow(file,BUNDLE_LIMIT) ?? { fail .Stale }
+    let raw = bytes.to_str() ?? { fail .Stale }
+    let packet = std.json.decode<HistoryFile>(raw) ?? { fail .Stale }
+    if packet.version != 1 || packet.destination != account || packet.source == account ||
+        packet.source.len() != 32 || !std.enc.is_lower_hex(packet.source) ||
+        std.json.encode(packet) != raw { fail .Stale }
+    packet
+}
+
+priv fn decision(owner: Owner, local: u64, choice: str) -> Replica fails { Rejection } {
+    let view = history_view(owner,local)?
+    let position = std.num.parse_u64(choice) ?? { fail .Stale }
+    if view.heads.len() < 2 || position == 0 || position > view.heads.len() { fail .Stale }
+    let change = saved_change(view.saved.replica,view.heads[position-1])?
+    let id = next_revision(owner,writer_id(owner.account))?
+    let selected = view.saved.replica
+    selected.revisions.push(SavedRevision { draft: selected.draft, id, parents: view.heads, change })
+    selected
+}
+
+priv fn sync_usage() -> u8 needs { std.sys.Stdio } {
+    report(2,"usage","Choose sync show ID or a reviewed action. See marrow guide sync.")
+}
+
+// Work on the recovered in-memory owner only. A preview and a commit
+// calculate the same result, including which local row would be affected.
+priv fn prepare_sync(mut owner: Owner, action: SyncAction, local: u64, operand: str, file: str)
+    -> (SyncReview,bool) needs { std.sys.Fs } fails { Rejection } {
+    let account = owner.account.clone()
+    let packet = match action {
+        .Export => {
+            if operand.len() != 32 || !std.enc.is_lower_hex(operand) || operand == account ||
+                owner.archived.contains(local) { fail .Stale }
+            let selected = history_view(owner,local)?
+            if !complete_history(selected.saved.replica) { fail .Stale }
+            HistoryFile { version: 1, source: account.clone(), destination: operand.clone(), history: selected.saved.replica }
+        },
+        .Resolve => HistoryFile { version: 1, source: account.clone(), destination: account.clone(),
+            history: decision(owner,local,operand)? },
+        .Import | .New => incoming_history(file,account)?,
+    }
+    if std.json.encode(packet).len() > BUNDLE_LIMIT { fail .Stale }
+    let target = local
+    let changed = false
+    if action != .Export {
+        if action != .New {
+            let index = history_index(owner,local) ?? { fail .Stale }
+            if owner.histories[index].replica.draft != packet.history.draft { fail .Stale }
+        }
+        let prior_count = owner.drafts.len()
+        let (id,added) = merge_history(mut owner,packet.history)?
+        if action == .New {
+            // A retry may match an identical first import. Never expose a
+            // different existing local branch through a file-supplied ID.
+            if id <= prior_count && (added || history_view(owner,id)?.saved.replica != packet.history) { fail .Stale }
+            target = id
+        }
+        changed = added
+    }
+    let result = history_view(owner,target)?
+    (SyncReview { action, file: file.clone(), packet, result },changed)
+}
+
+priv fn append_history(mut db: bsqlite.Database, review: SyncReview)
+    needs { std.sys.Fs } fails { bsqlite.Error } {
+    append_command(mut db,std.json.encode(Entry.Merge(review.packet.history.clone())))?
+}
+
+priv fn sync_history(path: str, args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio }
+    fails { std.sys.IoError, bsqlite.Error, Rejection } {
+    if args.len() < 3 { return sync_usage() }
+    let local = if args[2] == "new" { 0u64 } else {
+        let id = std.num.parse_u64(args[2]) ?? { return sync_usage() }
+        if id == 0 { return sync_usage() }
+        id
+    }
+    if args[1] == "show" && args.len() == 3 {
+        let view = history_view(inspect(path)?,local)?
+        std.sys.Stdio.write_out("${std.json.encode(view)}\n")?
+        return 0
+    }
+    let action: SyncAction = match args[1] {
+        "preview-export" | "export" if args.len() == 5 && local != 0 => .Export,
+        "preview-import" | "import" if args.len() == 4 => if local == 0 { .New } else { .Import },
+        "preview-resolve" | "resolve" if args.len() == 4 && local != 0 => .Resolve,
+        _ => { return sync_usage() },
+    }
+    let file = if action == .Resolve { "" } else { args[args.len()-1].clone() }
+    if action != .Resolve && !transfer_file(file) {
+        return report(2,"invalid_file","Choose an absolute .json path without symlinks.")
+    }
+    let preview = args[1].starts_with("preview-")
+    let approved = if preview { "" } else {
+        let bytes = std.sys.Stdio.read_all_bytes(2*BUNDLE_LIMIT+65536) ?? { return report(2,"invalid_review","Use the complete bounded preview.") }
+        bytes.to_str() ?? { return report(2,"invalid_review","Use the exact UTF-8 preview.") }
+    }
+    let db = bsqlite.Database.open_rw(path)?
+    defer bsqlite.Database.close(move db)
+    if !preview { let _ = db.exec("BEGIN IMMEDIATE")? }
+    let owner = recover(mut db)?
+    let (review,changed) = prepare_sync(mut owner,action,local,args[3],file)?
+    let bytes = "${std.json.encode(review)}\n"
+    if bytes.len() > 2*BUNDLE_LIMIT+65536 { fail .Stale }
+    if preview {
+        std.sys.Stdio.write_out(bytes)?
+        return 0
+    }
+    if approved != bytes { return report(3,"stale","Review the history, destination and resulting branches again.") }
+    if action == .Export { return publish_new(file,std.json.encode(review.packet))? }
+    if changed { append_history(mut db,review)? }
+    let _ = db.exec("COMMIT")?
+    if inspect(path)? != owner { return report(4,"unverified","Reopen the selected history before retrying.") }
+    let heads = review.result.heads.len()
+    std.sys.Stdio.write_out("{\"id\":${review.result.saved.local},\"heads\":$heads}\n")?
+    0
+}

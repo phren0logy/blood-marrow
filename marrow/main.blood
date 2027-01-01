@@ -28,6 +28,13 @@ priv struct Status {
 }
 
 priv fn run(path: str, args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, bsqlite.Error } {
+    if args.get_view(0) == .Some("sync") {
+        return sync_history(path,args) catch {
+            Rejection.ReusedRequest => report(3,"conflict","A revision ID has different contents. Preserve both copies."),
+            Rejection.Stale | Rejection.Empty => report(3,"refused","Check the saved ID, accounts, complete history and limits. See marrow guide sync."),
+            _ => ?
+        }
+    }
     if args.get_view(0) == .Some("text") { return outgoing(path,args)? }
     if args.get_view(0) == .Some("review-edit") { return review_edit(path,args)? }
     if args.get_view(0) == .Some("search") { return search_cli(path, args.slice(1, args.len()))? }

@@ -221,7 +221,7 @@ priv fn check_offline_guide(binary: str) needs { std.sys.Process } fails { std.s
     assert index.status == .Code(0) && index.stderr.is_empty()
     cmd.args = ["guide"]
     assert std.sys.Process.run_status(cmd)?.stdout == index.stdout
-    for (topic,example) in [("backup","check-backup /lab/local.json"),("capture","marrow inbox"),("exchange","1048320"),("formats","checklist"),("retry","receive 42")] {
+    for (topic,example) in [("backup","check-backup /lab/local.json"),("capture","marrow inbox"),("exchange","1048320"),("formats","checklist"),("retry","receive 42"),("sync","sync preview-import new /lab/pond.json")] {
         assert index.stdout.contains("marrow guide $topic ")
         cmd.args = ["guide",topic.clone()]
         let page = std.sys.Process.run_status(cmd)?

@@ -1,12 +1,27 @@
 namespace marrow
 
-// One accepted transition per row. The request and its complete input
-// deterministically recreate the receipt, draft and consumed version.
+// Each row preserves the original writer even in a fork or restored backup.
+@derive(Eq, std.Json)
+priv enum Entry {
+    Local { command: Command, stamp: Option<Stamp> },
+    Merge(Replica),
+}
+
 priv fn replay(mut owner: Owner, body: str) fails { bsqlite.Error } {
-    let command = std.json.decode<Command>(body) ?? { fail .Corrupt }
-    if std.json.encode(command) != body { fail .Corrupt }
-    let (_, changed) = transition(mut owner, command) ?? { fail .Corrupt }
-    if !changed { fail .Corrupt }
+    let entry = std.json.decode<Entry>(body) ?? { fail .Corrupt }
+    if std.json.encode(entry) != body { fail .Corrupt }
+    match entry {
+        .Local { command, stamp } => {
+            let writer = if stamp is .Some(s) { s.id.writer } else { Writer { low: 0 } }
+            let (_, recorded) = local_entry(mut owner,command,writer) ?? { fail .Corrupt }
+            let .Some(.Local { stamp: actual, .. }) = recorded else { fail .Corrupt }
+            if actual != stamp { fail .Corrupt }
+        },
+        .Merge(history) => {
+            let (_,changed) = merge_history(mut owner,history) ?? { fail .Corrupt }
+            if !changed { fail .Corrupt }
+        },
+    }
 }
 
 priv fn read_account(mut db: bsqlite.Database) -> str needs { std.sys.Fs } fails { bsqlite.Error } {
@@ -91,10 +106,9 @@ priv fn stage(mut db: bsqlite.Database, command: Command, account: Option<str> =
 // Caller holds the write lease and recovered this owner inside it.
 priv fn record(mut db: bsqlite.Database, mut owner: Owner, command: Command) -> Reply
     needs { std.sys.Fs } fails { bsqlite.Error, Rejection } {
-    let (reply, changed) = transition(mut owner, command)?
-    if changed {
-        append_command(mut db, std.json.encode(command))?
-    }
+    let writer = writer_id(owner.account)
+    let (reply, entry) = local_entry(mut owner, command, writer)?
+    if entry is .Some(row) { append_command(mut db, std.json.encode(row))? }
     reply
 }
 

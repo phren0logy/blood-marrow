@@ -1,5 +1,28 @@
 namespace marrow
 
+// Exercise the same stamped journal entries as the store in all three
+// command models. Check the projected branch separately from local state.
+priv fn trial_entry(mut owner: Owner, mut log: Vec<str>, command: Command) -> (Reply,bool) fails { Rejection } {
+    let (reply,entry) = local_entry(mut owner,command,Writer { low: 1 })?
+    if entry is .Some(row) { log.push(std.json.encode(row)) }
+    (reply,entry.is_some())
+}
+
+priv fn check_local_state(owner: Owner, expected: Owner) {
+    assert owner.histories.len() == expected.drafts.len()
+    let count = 0u64
+    for history in owner.histories {
+        count += history.replica.revisions.len()
+        assert revision_heads(history.replica) == [history.visible]
+        let last = history.replica.revisions[history.replica.revisions.len()-1]
+        if expected.inbox.contains(history.local) || expected.archived.contains(history.local) {
+            assert last.change == .Write(expected.drafts[history.local-1].note.clone())
+        } else { assert last.change == .Trash }
+    }
+    assert count == owner.tick
+    assert owner == Owner { histories: owner.histories.clone(), tick: count, ..expected.clone() }
+}
+
 // Only generation 1 can be submitted in this protocol. Both request IDs
 // address that snapshot, even when a later edit is already visible.
 @derive(Copy, Eq, Hash)
@@ -79,12 +102,11 @@ impl verify.Sut<Phase, Event> for Trial {
             },
             _ => .None,
         }
-        let (reply, changed) = transition(mut t.owner, command) catch {
+        let (reply, changed) = trial_entry(mut t.owner, mut t.log, command) catch {
             Rejection.Stale if expected.is_none() => { return },
             _ => { fail verify.Refused {} },
         }
         if expected != .Some((reply, changed)) { fail verify.Refused {} }
-        if changed { t.log.push(std.json.encode(command)) }
     }
 
     fn observe(t: Trial) -> Phase {
@@ -99,8 +121,11 @@ impl verify.Sut<Phase, Event> for Trial {
             drafts: [Draft { note: plain("first") }],
             receipts: [Receipt { request: id, original: Buffer { version: .Capture(1), note: plain("first") }, id: 1 }],
         }
-        if o == saved { return .Saved(id) }
-        if (o == Owner { generation: 3, stash: plain("next"), ..saved }) { return .Later(id) }
+        if o.generation == 2 { check_local_state(o,saved); return .Saved(id) }
+        if o.generation == 3 {
+            check_local_state(o,Owner { generation: 3, stash: plain("next"), ..saved })
+            return .Later(id)
+        }
         .Invalid
     }
 }

@@ -192,25 +192,30 @@ compiler compatibility before claiming coverage.
 - **Optional exchange** · The [three-profile exercise](cli/offline_tests.blood)
   preserves distinct snapshots even on reordered delivery. Use the source
   receipt to distinguish arrival from revision order. This local exercise
-  leaves multi-peer Circulation delivery open. The separate
-  [offline model](marrow/replica_model_tests.blood) covers one admitted
-  draft. Its first saved revision identifies the draft. Each revision has
-  a writer ID and a counter above its parents. A writable fork needs a
-  fresh writer ID. The model takes these IDs as inputs. Only selected saved
-  notes and Trash enter it. The stash, active pointer, grants and external
-  files stay local.
+  leaves multi-peer Circulation delivery open. For continuing edits use
+  [one reviewed history](docs/transfer.md#sync-one-saved-history) between
+  two fresh disposable profiles. The [journal](marrow/store.blood) records
+  a saved revision's writer, counter and parent alongside its command.
+  The first saved revision identifies the draft across profiles. Promotion
+  starts at the submitted Scratchpad text. Earlier typing, the stash, active
+  pointer, grants and external files stay local. Archive and ordering are
+  local. Trash and restoring from Trash create revisions.
 
-  A revision waits for all ancestors. Keep every branch tip, including
-  Trash. A delayed rewrite alongside Trash needs review. Marrow resolves
-  a conflict by recording the decision with the reviewed tips as parents.
-  Unseen branches remain available. See [tested bounds](CLAIMS.md#offline-draft-branches).
+  The [branch rules](marrow/replica.blood) wait for ancestors. The
+  [file caller](marrow/sync.blood) requires the entire history. A reviewed
+  import joins it in one journal row under the profile writer lease.
+  Replay of a known revision adds nothing. A single tip updates the local
+  draft. With competing tips the local view stays in place, even in Trash.
+  Ordinary edits follow only the displayed branch. Explicit resolution
+  records a new revision with all reviewed tips as parents. An unseen
+  branch arriving later still needs review. See [bounds](CLAIMS.md#offline-draft-branches).
 
   For future sign-in sync, the open editor owns profile writes. Route
   incoming revisions through that owner or defer them while it is busy.
   Never let a background process replace an open buffer. Recheck its
   displayed revision before applying changes and keep unfinished edits
   for review. Without an editor, acquire the same exclusive ownership
-  before writing. This handoff, durable IDs and transport remain open.
+  before writing. Editor coordination and automatic transport remain open.
 
 Evaluate other platforms separately. Existing-data transition, global
 shortcuts and production cutover are outside this experiment.
@@ -306,7 +311,10 @@ large journal can block input. Command line operations do not need a window.
 A new store commits one 128-bit random account token alongside the empty
 journal schema. Reopening reads that token. A fork validates a single
 ordered command snapshot and recreates it under a fresh token in a new
-store. Profile identity is independent of writer provisioning, local draft
+store. The history writer uses the first 128 bits of a domain-separated
+BLAKE3 hash of that token. Forks and restores keep the original journal
+IDs and use their new writer for later saves. The counter advances past
+every accepted revision in the profile. It is independent of local draft
 numbers and submission receipts. No live registry detects copied files or
 restored old profiles. Use a fresh fork before authoring independently.
 Reject a missing or malformed identity. Never synthesize one on read.
@@ -371,8 +379,8 @@ remains for review. Only Circulation binds acceptance to the endpoints,
 run and digest before releasing bytes. Follow the
 [interrupted handoff procedure](docs/trials.md#selected-note-transfer-lab)
 before consuming the released file. The requests
-only work for this approved pair in disposable stores. No
-general peer identity, import mapping or automatic conflict merge exists.
+only work for this approved pair in disposable stores. This exercise
+provides no general peer identity or automatic conflict resolution.
 
 ## Review and remaining acceptance work
 

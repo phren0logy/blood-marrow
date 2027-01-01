@@ -1,0 +1,156 @@
+namespace marrow
+
+// The editor follows one branch. Receiving a competitor never makes it
+// a parent of the next ordinary edit. Only review can join branches.
+@derive(Eq, std.Json)
+priv struct SavedHistory {
+    local: u64,
+    visible: RevisionId,
+    replica: Replica,
+}
+
+@derive(Copy, Eq, std.Json)
+priv struct Stamp { id: RevisionId, parent: Option<RevisionId> }
+
+priv fn history_index(owner: Owner, local: u64) -> Option<u64> {
+    for i in 0..owner.histories.len() {
+        if owner.histories[i].local == local { return .Some(i) }
+    }
+    .None
+}
+
+priv fn next_revision(owner: Owner, writer: Writer) -> RevisionId fails { Rejection } {
+    if (writer == Writer { low: 0 }) || owner.tick == std.u64.MAX { fail .Stale }
+    RevisionId { writer, tick: owner.tick+1 }
+}
+
+// Called only for a changed command. Promotion starts at the submitted
+// note, so even a later export cannot expose earlier Scratchpad typing.
+priv fn save_revision(mut owner: Owner, command: Command, reply: Reply, writer: Writer, restoring: bool)
+    -> Option<Stamp> fails { Rejection } {
+    let local = match reply {
+        .Saved(id) => id,
+        .Ready(.Inbox { id, .. }) => id,
+        .Arranged => {
+            let .Arrange { id, action, .. } = command else { fail .Stale }
+            if action != .Remove && !restoring { return .None }
+            id
+        },
+        _ => { return .None },
+    }
+    let id = next_revision(owner,writer)?
+    let change: SavedChange = if !owner.inbox.contains(local) { .Trash }
+        else { .Write(owner.drafts[local-1].note.clone()) }
+    let parent: Option<RevisionId> = .None
+    if history_index(owner,local) is .Some(index) {
+        let previous = owner.histories[index].visible
+        parent = .Some(previous)
+        let draft = owner.histories[index].replica.draft
+        owner.histories[index].replica.revisions.push(SavedRevision { draft, id, parents: [previous], change })
+        owner.histories[index].visible = id
+    } else {
+        let root = SavedRevision { draft: id, id, parents: [], change }
+        owner.histories.push(SavedHistory { local, visible: id, replica: Replica { draft: id, revisions: [root] } })
+    }
+    owner.tick = id.tick
+    .Some(Stamp { id, parent })
+}
+
+priv fn local_entry(mut owner: Owner, command: Command, writer: Writer) -> (Reply,Option<Entry>) fails { Rejection } {
+    let restoring = if command is .Arrange { id, action: .Restore, .. } { !owner.archived.contains(id) } else { false }
+    let (reply,changed) = transition(mut owner,command)?
+    if !changed { return (reply,.None) }
+    let stamp = save_revision(mut owner,command,reply,writer,restoring)?
+    (reply,.Some(.Local { command: command.clone(), stamp }))
+}
+
+priv const HISTORY_LIMIT: u64 = 256
+
+// A file is a complete history in canonical order. No dangling parents,
+// duplicate deliveries within one file or isolated cycles are admitted.
+priv fn complete_history(replica: Replica) -> bool {
+    if replica.revisions.is_empty() || replica.revisions.len() > HISTORY_LIMIT { return false }
+    let checked = Replica { draft: replica.draft }
+    let seen: Vec<RevisionId> = []
+    for revision in replica.revisions {
+        if revision.id.tick > std.u64.MAX/2 || revision.parents.len() > seen.len() { return false }
+        for parent in revision.parents { if !seen.contains(parent) { return false } }
+        if revision.change is .Write(note) {
+            if std.json.encode(note).len() > NOTE_LIMIT || (seen.is_empty() && empty_submission(note.text)) { return false }
+        }
+        if admit_revision(mut checked,revision) != .Added { return false }
+        seen.push(revision.id)
+    }
+    checked == replica
+}
+
+priv fn saved_change(replica: Replica, id: RevisionId) -> SavedChange fails { Rejection } {
+    for revision in replica.revisions {
+        if revision.id == id { return revision.change.clone() }
+    }
+    fail .Stale
+}
+
+// Advance the local editor only with a single resulting tip. Trash keeps
+// the local text recoverable and cannot silently pick a competing edit.
+priv fn project_tip(mut owner: Owner, local: u64, change: SavedChange) {
+    let in_inbox = owner.inbox.contains(local)
+    if change is .Write(note) {
+        if owner.drafts[local-1].note != note {
+            let prior = std.mem.replace(mut owner.drafts[local-1].note,note.clone())
+            owner.drafts[local-1].history.push(move prior)
+        }
+        if !in_inbox {
+            owner.inbox.push(local)
+            owner.arrangements += 1
+        }
+    } else if in_inbox {
+        owner.inbox = [id for id in owner.inbox if id != local]
+        owner.arrangements += 1
+    }
+}
+
+// Build and validate the union before touching the owner. Numeric IDs,
+// receipts, capture state and local ordering never travel with revisions.
+priv fn merge_history(mut owner: Owner, incoming: Replica) -> (u64,bool) fails { Rejection } {
+    if !complete_history(incoming) { fail .Stale }
+    let index = owner.histories.len()
+    for i in 0..owner.histories.len() {
+        let known = owner.histories[i].replica
+        if known.draft == incoming.draft { index = i; continue }
+        for revision in known.revisions {
+            for item in incoming.revisions { if item.id == revision.id { fail .ReusedRequest } }
+        }
+    }
+    let fresh = index == owner.histories.len()
+    let joined = if fresh { Replica { draft: incoming.draft } } else { owner.histories[index].replica.clone() }
+    let count = joined.revisions.len()
+    for item in incoming.revisions {
+        if admit_revision(mut joined,item) == .Refused { fail .ReusedRequest }
+    }
+    let heads = revision_heads(joined)
+    if joined.revisions.len() > HISTORY_LIMIT || (fresh && heads.len() != 1) { fail .Stale }
+    let local = if fresh {
+        let .Write(root) = joined.revisions[0].change else { fail .Stale }
+        let id = create(mut owner,root)
+        owner.histories.push(SavedHistory { local: id, visible: joined.draft, replica: Replica { draft: joined.draft } })
+        id
+    } else { owner.histories[index].local }
+    if owner.archived.contains(local) { fail .Stale }
+    if joined.revisions.len() == count { return (local,false) }
+    if heads.len() == 1 {
+        let change = saved_change(joined,heads[0])?
+        // A complete history can arrive for the first time already in
+        // Trash. Retain the last saved edit for a subsequent local restore.
+        let last = joined.revisions[joined.revisions.len()-1]
+        if change == .Trash && last.parents.len() == 1 {
+            let prior = saved_change(joined,last.parents[0])?
+            if prior is .Write(_) { project_tip(mut owner,local,prior) }
+        }
+        project_tip(mut owner,local,change)
+        owner.histories[index].visible = heads[0]
+    }
+    owner.tick = std.num.max(owner.tick,joined.revisions[joined.revisions.len()-1].id.tick)
+    owner.histories[index].replica = move joined
+    (local,true)
+}

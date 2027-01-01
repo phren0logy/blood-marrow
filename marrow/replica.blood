@@ -2,16 +2,24 @@ namespace marrow
 
 // One history per admitted draft. A fresh writer on each writable fork
 // allocates logical ticks above its previous tick and all reviewed parents.
-@derive(Copy, Eq)
+@derive(Copy, Eq, std.Json)
+priv struct Writer { high: u64 = 0, low: u64 }
+
+priv fn writer_id(account: str) -> Writer {
+    let digest = std.hash.blake3("marrow-writer/$account")
+    Writer { high: std.bytes.load_u64_le(digest,0), low: std.bytes.load_u64_le(digest,8) }
+}
+
+@derive(Copy, Eq, std.Json)
 priv struct RevisionId {
-    writer: u64,
+    writer: Writer,
     tick: u64,
 }
 
-@derive(Eq)
+@derive(Eq, std.Json)
 priv enum SavedChange { Write(Note), Trash }
 
-@derive(Eq)
+@derive(Eq, std.Json)
 priv struct SavedRevision {
     draft: RevisionId,
     id: RevisionId,
@@ -19,7 +27,7 @@ priv struct SavedRevision {
     change: SavedChange,
 }
 
-@derive(Eq)
+@derive(Eq, std.Json)
 priv struct Replica {
     draft: RevisionId,
     revisions: Vec<SavedRevision> = [],
@@ -38,20 +46,23 @@ priv fn admit_revision(mut replica: Replica, revision: SavedRevision) -> Admissi
         }
     }
     let id = revision.id
-    if id.writer == 0 || id.tick == 0 { return .Refused }
+    if (id.writer == Writer { low: 0 }) || id.tick == 0 { return .Refused }
     if id == replica.draft {
         if !revision.parents.is_empty() || revision.change == .Trash { return .Refused }
     } else {
         if revision.parents.is_empty() { return .Refused }
+        let seen: Vec<RevisionId> = []
         for parent in revision.parents {
-            if parent.tick >= id.tick || parent.writer == 0 ||
+            if parent.tick >= id.tick || (parent.writer == Writer { low: 0 }) || seen.contains(parent) ||
                 (parent != replica.draft && parent.tick <= replica.draft.tick) { return .Refused }
+            seen.push(parent)
         }
     }
     replica.revisions.push(revision.clone())
     replica.revisions.sort_by { a,b =>
-        if a.id.tick == b.id.tick { a.id.writer.cmp(b.id.writer) }
-        else { a.id.tick.cmp(b.id.tick) }
+        if a.id.tick != b.id.tick { a.id.tick.cmp(b.id.tick) }
+        else if a.id.writer.high != b.id.writer.high { a.id.writer.high.cmp(b.id.writer.high) }
+        else { a.id.writer.low.cmp(b.id.writer.low) }
     }
     .Added
 }

@@ -2591,7 +2591,7 @@ clipboard managers.
 
 Following `08b9871`, Blood 0.0.30 (`b47e811c`) ran the
 [branch checks](marrow/replica_tests.blood) against the
-[in-memory model](marrow/replica_model_tests.blood).
+[branch rules](marrow/replica.blood).
 
 **Proved within bounds.** Assume one authorized draft, unique writer
 and counter pairs, and immutable revisions. A branch tip is a revision
@@ -2609,8 +2609,34 @@ replay and left the profile unchanged. A foreign draft, conflicting ID
 and self-parent were refused. Temporarily discarding all competing tips
 failed both checks at the expected branch assertions.
 
+### Reviewed file exchange
+
+Following `df84519`, Blood 0.0.30 (`b47e811c`, store `0a10e4f8`) checked
+the [local caller](marrow/sync.blood) and [journal](marrow/store.blood).
+Use [fresh disposable profiles](docs/transfer.md#sync-one-saved-history).
+
+**Proved within bounds.** For the same five deliveries with all ancestors
+included, [conformance](marrow/replica_tests.blood) exhausted 11 sets and
+55 transitions. It checks the actual union, branch tips, replay of each
+added row and preservation of the visible branch on conflict. Temporarily
+choosing the first competing tip failed the preservation assertion.
+This covers the finite model and its conformance paths. It does not
+exhaust every ordering of local editor states or disk failures.
+
+**Observed.** The [built CLI test](marrow/sync_tests.blood) carried a
+two-revision draft between two real temporary profiles with different
+local IDs. Repeated imports kept one mapping. Concurrent edits, Trash,
+a delayed rewrite and an explicit two-parent choice produced the same
+seven revisions after return. A changed file, a stale export or decision
+and the wrong local ID refused. Reviews and files omitted the unrelated
+notes, stash and active pad. Separate checks covered pre-promotion text,
+fork writer separation, invalid graphs, changed journal parents and
+full simulated disk followed by retry. The [Linux drill](marrow/store_tests.blood)
+terminates the writer before and after committing one two-revision import.
+
 No proof covers arbitrary histories, authorization, ID allocation,
-replica persistence, editor coordination or delivery. Oath 0.7.4 targets
+replica persistence, editor coordination or delivery. Maximum files,
+power loss during sync and automatic transport remain untested. Oath 0.7.4 targets
 Blood 0.0.26 and BIR 32. No Oath result is claimed for this build.
 
 ## Offline release and divergent changes · observed locally

@@ -1,10 +1,10 @@
 namespace marrow
 
-priv const ROOT_ID: RevisionId = RevisionId { writer: 1, tick: 1 }
-priv const EAST: RevisionId = RevisionId { writer: 1, tick: 2 }
-priv const WEST: RevisionId = RevisionId { writer: 2, tick: 2 }
-priv const REMOVED: RevisionId = RevisionId { writer: 1, tick: 3 }
-priv const LATE: RevisionId = RevisionId { writer: 3, tick: 3 }
+priv const ROOT_ID: RevisionId = RevisionId { writer: Writer { low: 1 }, tick: 1 }
+priv const EAST: RevisionId = RevisionId { writer: Writer { low: 1 }, tick: 2 }
+priv const WEST: RevisionId = RevisionId { writer: Writer { low: 2 }, tick: 2 }
+priv const REMOVED: RevisionId = RevisionId { writer: Writer { low: 1 }, tick: 3 }
+priv const LATE: RevisionId = RevisionId { writer: Writer { low: 3 }, tick: 3 }
 
 priv fn branch(id: RevisionId, move parents: Vec<RevisionId>, move change: SavedChange) -> SavedRevision {
     SavedRevision { draft: ROOT_ID, id, parents, change }
@@ -44,7 +44,7 @@ test "reopened saved draft excludes unfinished surfaces and preserves a delayed 
         assert admit_revision(mut replica, branch(WEST, [ROOT_ID], .Trash)) == .Refused
         assert admit_revision(mut replica, branch(LATE, [LATE], .Trash)) == .Refused
         assert replica == before
-        let reviewed = RevisionId { writer: 1, tick: 4 }
+        let reviewed = RevisionId { writer: Writer { low: 1 }, tick: 4 }
         assert admit_revision(mut replica, branch(reviewed, [WEST, REMOVED], .Trash)) == .Added
         assert admit_revision(mut replica, peer) == .Replay
         assert revision_heads(replica) == [reviewed]
@@ -66,7 +66,7 @@ priv struct Arrivals {
 priv enum BranchDelivery { Root, East, West, Remove, Late }
 
 @derive(Copy)
-priv struct Branches {}
+priv struct Branches { complete: bool = false }
 
 impl verify.Named<BranchDelivery> for Branches {
     fn action_name(_m: Branches, event: BranchDelivery) -> str { std.text.show(event) }
@@ -79,7 +79,7 @@ impl verify.Model<Arrivals, BranchDelivery> for Branches {
         out = [.Root, .East, .West, .Remove, .Late]
     }
 
-    fn step(_m: Branches, s: Arrivals, event: BranchDelivery) -> Option<Arrivals> {
+    fn step(m: Branches, s: Arrivals, event: BranchDelivery) -> Option<Arrivals> {
         let next = s
         match event {
             .Root => { next.root = true },
@@ -87,6 +87,10 @@ impl verify.Model<Arrivals, BranchDelivery> for Branches {
             .West => { next.west = true },
             .Remove => { next.removed = true },
             .Late => { next.late = true },
+        }
+        if m.complete {
+            next.root = true
+            if next.removed || next.late { next.east = true }
         }
         .Some(next)
     }
@@ -146,4 +150,60 @@ test "exhaust five deliveries across competing rewrites missing ancestors Trash 
     assert found.space.generated_edges() == 160
     let replica = Replica { draft: ROOT_ID }
     spec.try_conform(found.space, mut replica, verify.ConformOptions {}).assert_proved()
+}
+
+priv struct HistoryTrial { owner: Owner = Owner {} }
+
+impl verify.Sut<Arrivals,BranchDelivery> for HistoryTrial {
+    fn reset(mut t: HistoryTrial) { t = HistoryTrial {} }
+
+    fn apply(mut t: HistoryTrial, event: BranchDelivery) fails { verify.Refused } {
+        let packet = Replica { draft: ROOT_ID, revisions: [branch_delivery(.Root)] }
+        match event {
+            .Root => {},
+            .East | .West => { packet.revisions.push(branch_delivery(event)) },
+            .Remove | .Late => {
+                packet.revisions.push(branch_delivery(.East))
+                packet.revisions.push(branch_delivery(event))
+            },
+        }
+        let before = t.owner.clone()
+        let (local,added) = merge_history(mut t.owner,packet) ?? { fail verify.Refused {} }
+        assert local == 1
+        if revision_heads(t.owner.histories[0].replica).len() > 1 {
+            assert t.owner.histories[0].visible == before.histories[0].visible
+            assert t.owner.drafts == before.drafts && t.owner.inbox == before.inbox
+        }
+        let replayed = before.clone()
+        if added {
+            replay(mut replayed,std.json.encode(Entry.Merge(packet))) ?? { fail verify.Refused {} }
+        }
+        assert replayed == t.owner
+    }
+
+    fn observe(t: HistoryTrial) -> Arrivals {
+        if t.owner.histories.is_empty() { return Arrivals {} }
+        assert t.owner.histories.len() == 1 && t.owner.drafts.len() == 1
+        let history = t.owner.histories[0]
+        let tips = revision_heads(history.replica)
+        if tips.len() == 1 { assert history.visible == tips[0] }
+        for revision in history.replica.revisions {
+            if revision.id == history.visible {
+                assert t.owner.inbox.contains(1) == (revision.change != .Trash)
+                if revision.change is .Write(note) { assert t.owner.drafts[0].note == note }
+            }
+        }
+        history.replica.observe()
+    }
+}
+
+test "exhaust complete packets through merge and journal replay" {
+    let spec = verify.spec<Branches, Arrivals, BranchDelivery>(Branches { complete: true })
+    let found = spec.try_explore(verify.ExploreOptions {})
+    found.verdict.assert_proved()
+    assert found.space.is_exhausted()
+    assert found.space.states_len() == 11
+    assert found.space.generated_edges() == 55
+    let trial = HistoryTrial {}
+    spec.try_conform(found.space, mut trial, verify.ConformOptions {}).assert_proved()
 }

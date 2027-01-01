@@ -46,6 +46,19 @@ test "library filing preserves hidden drafts through retry backup and return" {
         assert run(copy, ["return-to-inbox", token.clone(), "4", "2", "0"])? == 3
         assert run(copy, ["return-to-inbox", token.clone(), "5", "2", "0"])? == 0
         let expected = before.clone()
+        // Archive is local. Trash and restore descend from the second
+        // saved draft, with the restore written by the fresh account.
+        let wing = RevisionId { writer: writer_id(before.account), tick: 3 }
+        let removed = RevisionId { writer: wing.writer, tick: 4 }
+        let restored = RevisionId { writer: writer_id(token), tick: 5 }
+        expected.histories[1].replica.revisions.push(SavedRevision {
+            draft: wing, id: removed, parents: [wing], change: .Trash,
+        })
+        expected.histories[1].replica.revisions.push(SavedRevision {
+            draft: wing, id: restored, parents: [removed], change: .Write(plain("wing")),
+        })
+        expected.histories[1].visible = restored
+        expected.tick = 5
         expected.account = token
         expected.arrangements = 4
         assert inspect(copy)? == expected

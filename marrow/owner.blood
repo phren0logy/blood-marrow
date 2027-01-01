@@ -70,6 +70,8 @@ priv struct Owner {
     arrangements: u64 = 0,
     receipts: Vec<Receipt> = [],
     imports: Vec<Imported> = [],
+    histories: Vec<SavedHistory> = [],
+    tick: u64 = 0,
 }
 
 priv fn capture(owner: Owner) -> Buffer {

@@ -55,7 +55,7 @@ test "restore refuses damaged bytes and impossible transitions before creating a
         let _ = transact(path, .Edit { base: .Capture(0), note: plain("lark") })?
         let bad = read_backup(path)?
         let raw = std.json.encode(bad)
-        bad.journal.rows.push(r#""OpenPad""#)
+        bad.journal.rows.push(bad.journal.rows[0].clone())
         bad.checksum = journal_checksum(bad.journal)
         let restore: Vec<str> = ["--profile", "/lab/new", "restore", "/lab/private.json"]
         assert launch(["check-backup"])? == 2

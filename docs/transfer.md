@@ -1,5 +1,65 @@
 # Offline handoffs
 
+## Sync one saved history
+
+Use this when two disposable profiles will keep editing the same draft.
+For one independent copy use [Inbox snapshots](#reviewed-inbox-snapshots).
+Start with fresh profiles created by this build. The journal format changed.
+Close editors and use invented data only. Run `marrow guide sync` offline.
+
+**Every saved version travels in plaintext**, including deleted text,
+competing edits, native tags, flags and Trash decisions. Check the whole
+history for the intended recipient. Treat links as literal text. Earlier
+Scratchpad typing, the active pad, stash, other notes, receipts and shared
+tag permissions stay local. Archive stays local and blocks exchange.
+
+Use the [built executable](../README.md#check-your-copy). In the commands
+below replace A and B with absolute profile directories, TO with B's
+32-character lowercase hex account from `library`, and FILE with a fresh
+absolute `.json` path in a trusted private directory without symlinks.
+Use a new path for each exchange. Verify the origin independently.
+Nothing authenticates the sender, moves the file or starts a service.
+
+1. On A, choose one Inbox or Trash ID from `library`. Run
+   `marrow --profile A sync preview-export 7 TO FILE`. Save stdout exactly,
+   including its newline, in a separate private review file. Check the
+   path, accounts and entire selected history. After approval run
+   `marrow --profile A sync export 7 TO FILE` with that review on stdin.
+   Never redirect to FILE. The existing exclusive publication and readback
+   checks apply. Move the file privately yourself.
+2. On B, run `marrow --profile B sync preview-import new FILE`. Inspect
+   this separate review and its resulting draft. For a first import
+   the history must have one head, meaning a revision with no successor.
+   After approval run `marrow --profile B sync import new FILE` with the
+   exact receiving review on stdin. Record the returned local ID, here 2.
+3. Edit normally in either profile. To bring a later file to B, use
+   `marrow --profile B sync preview-import 2 FILE` and after review
+   `marrow --profile B sync import 2 FILE`. To go back, export B's ID 2
+   for A's account and import into A's ID 7. A mismatched draft refuses.
+4. Check `marrow --profile B sync show 2`. Match each ID in `heads` to
+   its revision in `saved.replica.revisions`. Multiple heads need review.
+   The editor keeps its local version, identified by `saved.visible`.
+   A late edit cannot bring a competing trashed note back into the Inbox.
+   To choose the first head, run `marrow --profile B sync preview-resolve 2 1`.
+   Check that exact choice, including whether it selects Trash. After
+   approval run `marrow --profile B sync resolve 2 1` with that review on
+   stdin. This records a new revision descending from all reviewed heads.
+   Export again to share the decision. Earlier versions remain readable.
+
+Exit 2 means invalid input. For exit 3 preserve both copies, check IDs
+and review again. For exit 4 or a lost reply reopen with `library` and
+`sync show ID` and inspect the file before retrying. Repeating the same
+import with the same result adds no row. After further edits use the
+existing ID and a fresh review. A result with one head can still be Trash.
+
+The [version 1 file](../marrow/sync.blood) uses canonical compact UTF-8
+JSON without a trailing newline. It contains source and destination
+accounts and one complete history sorted by counter and writer. The
+first revision ID identifies the draft. An ID reused for different data
+blocks the whole import. Files are limited to 4 MiB and histories to 256
+revisions for exchange. Each encoded note must fit 1,048,320 bytes.
+Local edits can exceed exchange limits. Keep those histories locally.
+
 ## Carry one Fibril tag
 
 Choose this when you want the same tag on a second device while keeping
