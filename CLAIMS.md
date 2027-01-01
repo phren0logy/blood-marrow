@@ -7,6 +7,16 @@ for tested bounds. Desktop rollout remains on hold.
 
 ## Relocated Linux renderer · observed
 
+The beefmarchy and Strix installers built `dafaa37` with Blood 0.0.29
+(`60aab0c7`, optimization level 1). Both installed binaries matched
+SHA-256 `199d91a1bee9b3459a733c3732846258f8af9eb3c411fe1f4aff3f1339539dcc`.
+Both resolved the sibling renderer without loader overrides. In disposable
+profiles, numbered and quoted output for `--lines 1:1,3:4` omitted the
+second line and matched expected bytes. Quoting `1:1,3:5` from four
+lines exited 2 with empty stdout. Both retained the verified `73c9b92`
+binary and preserved launcher, settings and paired tools. No window or
+live profile was used.
+
 On beefmarchy, the installed test build at `73c9b92` (Blood 0.0.29
 `60aab0c7`, optimization level 1, SHA-256 prefix `83f295bc002d`)
 resolved the existing sibling renderer through the original CLI symlink

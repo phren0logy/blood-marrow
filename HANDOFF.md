@@ -1,8 +1,8 @@
 # Marrow handoff · 2027-01-01 UTC
 
 The [multiple range workflow](CLAIMS.md#app-text-exchange--observed-on-linux)
-passed 207 uncached headless tests. Use the checkout build for comma-separated
-ranges. The installed `73c9b92` supports one range and passed 206 Linux
+passed 207 uncached Linux headless tests at `dafaa37`. The previous
+build `73c9b92` supports one range and passed 206 Linux
 headless tests. The line export run at `59f9436`
 passed 205. The earlier offline guide run passed
 202. The [Linux packaging run](CLAIMS.md#relocated-linux-renderer--observed)
@@ -35,18 +35,17 @@ The [keyboard issue](CLAIMS.md#linux-release-review--desktop-hold)
 still blocks general desktop release. The [receiver guide](docs/transfer.md)
 and README tour distinguish local release from Fibril approval.
 
-- beefmarchy runs `73c9b92` (`83f295bc002d`, Blood 0.0.29).
-  The [private renderer](CLAIMS.md#relocated-linux-renderer--observed)
-  resolves through the installed symlink. The saved `07c612d` binary
-  still needs the bundled library directory on its loader path if restored.
+- beefmarchy and Strix run identical `dafaa37` binaries (`199d91a1bee9`,
+  Blood 0.0.29). Both retained `73c9b92` for rollback and verified
+  [multiple ranges and private renderer loading](CLAIMS.md#relocated-linux-renderer--observed)
+  through the installed symlinks. Both disposable profiles were removed.
   Verify the paired GUI separately before rollout.
-- Strix installed the identical Linux executable with a `07c612d` rollback.
-  Both Linux installers verified the sibling renderer without overrides,
-  the guide, retry and numbered output using disposable profiles.
-- Mac build 15 at `73c9b92` passed all 23 installation checksums. Signed
-  build 14 is available for rollback. Blood 0.0.29 (`c8e66b85`) passed
-  200 tests with six Linux skips. Retry, conflict refusal, numbered
-  output and exact readback passed. Bandage was unavailable on Mac.
+- Mac build 16 at `dafaa37` (`c4a7c80ed459`) passed signature verification
+  and all 23 installation checksums. Signed build 15 is available for
+  rollback. Blood 0.0.29 passed 201 tests with six Linux skips. Numbered
+  and quoted exports omitted line 2 from four lines. A missing final line
+  gave exit 2 and empty stdout. Full readback was unchanged. The installer
+  removed its temporary checkout, build and disposable profiles.
 - The disposable iPhone 17 simulator on iOS 27.3 refused an unflagged
   launch with exit 78. The isolated process stayed alive for 14 seconds
   before cleanup. This did not test input or the desktop CLI.
