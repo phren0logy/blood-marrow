@@ -171,6 +171,34 @@ test "iPhone exports one selected note and rechecks the addressed packet before 
     }
 }
 
+test "phone refuses oversized encoded text before review and accepts a shorter replacement" {
+    provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
+        assert marrow.create_profile("/lab")
+        let s = marrow.open_session("/lab",false) ?? { fail NotFound {} }
+        let c = Capture.new(move s,.Relay)
+        c.model.transfer = "/lab/Marrow.json"
+        assert c.commit(0,"unfinished",ui.doc.Selection {})
+        navigate(mut c.model,.Notes(.Inbox))
+        switch_tool(mut c.model,.Menu)
+        let path = "/lab/Marrow-in.txt"
+        for text in ["\"".repeat(524160),"a".repeat(1048576)] {
+            std.sys.write_text(path,text)?
+            run_tool(mut c.model,.TextIn)
+            assert c.model.tool == .Menu && c.model.review.is_none()
+            assert c.model.notice.contains("shorter") && c.model.preview.is_empty()
+            assert std.sys.Fs.read_text(path)? == text
+            assert marrow.inbox("/lab") is .Some(list) && list.len() == 0 && list.has_capture()
+        }
+        std.sys.write_text(path,"Shorter Δ")?
+        run_tool(mut c.model,.TextIn)
+        assert c.model.tool == .Review
+        run_tool(mut c.model,.Apply)
+        run_tool(mut c.model,.Confirm)
+        assert marrow.inbox("/lab") is .Some(list) && list.len() == 1 && list.has_capture()
+            && list.open(0) is .Some(note) && note.text() == "Shorter Δ"
+    }
+}
+
 test "phone reviews plain files, rejects changed input and never overwrites another app's result" {
     provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
         assert marrow.create_profile("/lab")

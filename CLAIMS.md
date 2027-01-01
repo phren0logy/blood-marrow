@@ -175,6 +175,15 @@ are unchanged.
 
 ## App text exchange · observed on Linux
 
+Following `d61521a`, Blood 0.0.29 (`60aab0c7`) passed 210 uncached
+headless tests. The [phone import regression](mobile/review_tests.blood)
+failed before the change. In MemFs, 524,160 double quotes and 1,048,576
+ASCII letters each stayed outside review, with the input intact, Inbox
+empty and Capture still present. Confirming a shorter UTF-8 replacement
+created one note. The optimized CLI (`8545b442652b`) returned exit 2,
+`too_large` and empty stdout for the quotes. Request 42 then accepted
+the shorter input and read it back exactly. No device or simulator run.
+
 Following `d23474f`, Blood 0.0.29 (`60aab0c7`) passed 209 uncached
 headless tests. The [busy delivery test](marrow/receive_tests.blood)
 held an uncommitted import of request 42 while a separate CLI process

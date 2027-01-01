@@ -18,7 +18,9 @@ priv fn review_text_file(mut m: Model, action: Action) needs { std.sys.Fs } {
         if std.sys.Fs.exists(path) ?? true { m.notice = "Move Marrow-out.txt before exporting"; return }
         marrow.format_text(m.text,style)
     } else {
-        incoming_text(path) ?? { m.notice = "Choose nonblank UTF-8 in Marrow-in.txt"; return }
+        let body = incoming_text(path) ?? { m.notice = "Use nonblank UTF-8 up to 1 MiB in Marrow-in.txt"; return }
+        if !marrow.plain_note_fits(body) { m.notice = "Too large · Choose a shorter passage"; return }
+        move body
     }
     switch_tool(mut m,.Review)
     m.preview = "Documents/$name\n${quoted(text)}"

@@ -13,10 +13,15 @@ priv fn new_request() -> Option<u64> needs { std.sys.Random } {
     .Some(reader.u64_le() ?? { return .None })
 }
 
+// Preview and save must budget the same note, including JSON escaping.
+pub fn plain_note_fits(text: str) -> bool {
+    text.len() <= NOTE_LIMIT && std.json.encode(plain(text)).len() <= NOTE_LIMIT
+}
+
 priv fn receive(path: str, account: str, text: str, request: u64) -> u64
     needs { std.sys.Fs } fails { ReceiveError } {
     if empty_submission(text) { fail .Blank }
-    if text.len() > NOTE_LIMIT || std.json.encode(plain(text)).len() > NOTE_LIMIT { fail .TooLarge }
+    if !plain_note_fits(text) { fail .TooLarge }
     let item = Selected { destination: account.clone(), account: INPUT_SOURCE, id: request, revision: 0, note: plain(text) }
     let reply = transact(path,.Import(move item),.Some(account.clone())) catch {
         Rejection.ReusedRequest | Rejection.Stale => { fail ReceiveError.Conflict },

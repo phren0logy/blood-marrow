@@ -35,6 +35,13 @@ In the development container, place a nonblank UTF-8 file named
 Marrow-in.txt…**. Review the text and confirm **Add one Inbox note**.
 The file stays in place. Confirming a second import creates another note.
 
+If Marrow asks for a shorter passage, keep the original and put only
+the selected passage in `Marrow-in.txt`. Choose **Bring in** again.
+Marrow reads up to 1 MiB and checks the size of the saved note before
+showing the preview. The encoded note must fit in 1,048,320 bytes,
+including its fields and escapes for characters such as quotes and
+line breaks. A smaller file can therefore still exceed the note limit.
+
 For the other direction, open a saved Inbox note and use **More** to
 choose plain text, quote, checklist, clean transcript or coding brief.
 Review and confirm **Write Marrow-out.txt**. Move the file out of
