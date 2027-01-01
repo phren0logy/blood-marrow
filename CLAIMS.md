@@ -2587,6 +2587,32 @@ state. All 43 uncached tests, lint and CLI build passed. No clipboard
 persistence claim after closing the owner or interaction with external
 clipboard managers.
 
+## Offline draft branches
+
+Following `08b9871`, Blood 0.0.30 (`b47e811c`) ran the
+[branch checks](marrow/replica_tests.blood) against the
+[in-memory model](marrow/replica_model_tests.blood).
+
+**Proved within bounds.** Assume one authorized draft, unique writer
+and counter pairs, and immutable revisions. A branch tip is a revision
+whose ancestors have arrived and which has no connected child. Replays
+must retain one copy and all such tips, even when Trash competes with
+an edit. The five deliveries are the original, two sibling rewrites and
+two children of the first rewrite (Trash and a delayed edit). Blood
+`verify` exhausted 32 arrival subsets and 160 transitions. Conformance
+checked stored revisions and tips against independent presence rules.
+
+**Observed.** An invented profile reopened with one selected saved note,
+an active pad and a stash. After local Trash, the model retained the
+delayed edit beside Trash. A reviewed decision naming both tips survived
+replay and left the profile unchanged. A foreign draft, conflicting ID
+and self-parent were refused. Temporarily discarding all competing tips
+failed both checks at the expected branch assertions.
+
+No proof covers arbitrary histories, authorization, ID allocation,
+replica persistence, editor coordination or delivery. Oath 0.7.4 targets
+Blood 0.0.26 and BIR 32. No Oath result is claimed for this build.
+
 ## Offline release and divergent changes · observed locally
 
 Marrow tree `d367610f36c9eaf17c399816bd0d3508757b13a9`, CLI tree

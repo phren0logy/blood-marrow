@@ -192,13 +192,25 @@ compiler compatibility before claiming coverage.
 - **Optional exchange** · The [three-profile exercise](cli/offline_tests.blood)
   preserves distinct snapshots even on reordered delivery. Use the source
   receipt to distinguish arrival from revision order. This local exercise
-  leaves multi-peer Circulation delivery open. Before adding automatic
-  sync, model admitted saved revisions with stable IDs and
-  parent links. Keep the stash, active pointer, grants and external files
-  out of draft sync. Preserve both branches on concurrent rewrites. Exercise
-  edit versus Trash, delayed peers after deletion, duplicates and reordered
-  delivery. Marrow owns conflict resolution. Defer transport decisions until
-  the offline model passes.
+  leaves multi-peer Circulation delivery open. The separate
+  [offline model](marrow/replica_model_tests.blood) covers one admitted
+  draft. Its first saved revision identifies the draft. Each revision has
+  a writer ID and a counter above its parents. A writable fork needs a
+  fresh writer ID. The model takes these IDs as inputs. Only selected saved
+  notes and Trash enter it. The stash, active pointer, grants and external
+  files stay local.
+
+  A revision waits for all ancestors. Keep every branch tip, including
+  Trash. A delayed rewrite alongside Trash needs review. Marrow resolves
+  a conflict by recording the decision with the reviewed tips as parents.
+  Unseen branches remain available. See [tested bounds](CLAIMS.md#offline-draft-branches).
+
+  For future sign-in sync, the open editor owns profile writes. Route
+  incoming revisions through that owner or defer them while it is busy.
+  Never let a background process replace an open buffer. Recheck its
+  displayed revision before applying changes and keep unfinished edits
+  for review. Without an editor, acquire the same exclusive ownership
+  before writing. This handoff, durable IDs and transport remain open.
 
 Evaluate other platforms separately. Existing-data transition, global
 shortcuts and production cutover are outside this experiment.

@@ -1,0 +1,75 @@
+namespace marrow
+
+// One history per admitted draft. A fresh writer on each writable fork
+// allocates logical ticks above its previous tick and all reviewed parents.
+@derive(Copy, Eq)
+priv struct RevisionId {
+    writer: u64,
+    tick: u64,
+}
+
+@derive(Eq)
+priv enum SavedChange { Write(Note), Trash }
+
+@derive(Eq)
+priv struct SavedRevision {
+    draft: RevisionId,
+    id: RevisionId,
+    parents: Vec<RevisionId>,
+    change: SavedChange,
+}
+
+@derive(Eq)
+priv struct Replica {
+    draft: RevisionId,
+    revisions: Vec<SavedRevision> = [],
+}
+
+@derive(Copy, Eq)
+priv enum Admission { Added, Replay, Refused }
+
+// Input is already authorized. Reject conflicting reuse even for pending
+// revisions. Strictly increasing ticks rule out cycles before parents arrive.
+priv fn admit_revision(mut replica: Replica, revision: SavedRevision) -> Admission {
+    if revision.draft != replica.draft { return .Refused }
+    for known in replica.revisions {
+        if known.id == revision.id {
+            return if known == revision { .Replay } else { .Refused }
+        }
+    }
+    let id = revision.id
+    if id.writer == 0 || id.tick == 0 { return .Refused }
+    if id == replica.draft {
+        if !revision.parents.is_empty() || revision.change == .Trash { return .Refused }
+    } else {
+        if revision.parents.is_empty() { return .Refused }
+        for parent in revision.parents {
+            if parent.tick >= id.tick || parent.writer == 0 ||
+                (parent != replica.draft && parent.tick <= replica.draft.tick) { return .Refused }
+        }
+    }
+    replica.revisions.push(revision.clone())
+    replica.revisions.sort_by { a,b =>
+        if a.id.tick == b.id.tick { a.id.writer.cmp(b.id.writer) }
+        else { a.id.tick.cmp(b.id.tick) }
+    }
+    .Added
+}
+
+// Parents precede children. A missing ancestor leaves the whole branch
+// pending. Only a reviewed descendant can retire multiple competing heads.
+priv fn revision_heads(replica: Replica) -> Vec<RevisionId> {
+    let connected: Vec<RevisionId> = []
+    let heads: Vec<RevisionId> = []
+    for revision in replica.revisions {
+        let ready = true
+        for parent in revision.parents {
+            if !connected.contains(parent) { ready = false }
+        }
+        if !ready { continue }
+        connected.push(revision.id)
+        heads = [id for id in heads if !revision.parents.contains(id)]
+        heads.push(revision.id)
+    }
+    heads
+}

@@ -1,0 +1,149 @@
+namespace marrow
+
+priv const ROOT_ID: RevisionId = RevisionId { writer: 1, tick: 1 }
+priv const EAST: RevisionId = RevisionId { writer: 1, tick: 2 }
+priv const WEST: RevisionId = RevisionId { writer: 2, tick: 2 }
+priv const REMOVED: RevisionId = RevisionId { writer: 1, tick: 3 }
+priv const LATE: RevisionId = RevisionId { writer: 3, tick: 3 }
+
+priv fn branch(id: RevisionId, move parents: Vec<RevisionId>, move change: SavedChange) -> SavedRevision {
+    SavedRevision { draft: ROOT_ID, id, parents, change }
+}
+
+test "reopened saved draft excludes unfinished surfaces and preserves a delayed peer after Trash" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-branches")?
+        defer std.r#test.TempDir.close(move dir) ?? ()
+        let path = dir.join("branches.db")?
+        seed_transfer(path)?
+        let source = inspect(path)?
+        assert saved_buffer(source, 4).is_none()
+        let .Some(saved) = saved_buffer(source, 1) else {
+            assert false
+            return
+        }
+        let first = branch(ROOT_ID, [], .Write(saved.note.clone()))
+        assert first.change == .Write(Note { text: "pond", tags: ["lake"], flagged: true })
+        let replica = Replica { draft: ROOT_ID }
+        assert admit_revision(mut replica, first) == .Added
+        let _ = transact(path, .Arrange { id: 1, revision: 0, order: ordering(source), action: .Remove })?
+        let reopened = inspect(path)?
+        let trash = library(reopened).trash
+        assert trash.len() == 1 && trash[0].id == 1 && trash[0].revision == 0
+        assert admit_revision(mut replica, branch(REMOVED, [ROOT_ID], .Trash)) == .Added
+        assert admit_revision(mut replica, first) == .Replay
+        assert revision_heads(replica) == [REMOVED]
+        let peer = branch(WEST, [ROOT_ID], .Write(plain("pond  \nreeds")))
+        assert admit_revision(mut replica, peer) == .Added
+        assert revision_heads(replica) == [WEST, REMOVED]
+        let before = replica.clone()
+        let foreign = peer.clone()
+        foreign.draft = WEST
+        foreign.id = LATE
+        assert admit_revision(mut replica, foreign) == .Refused
+        assert admit_revision(mut replica, branch(WEST, [ROOT_ID], .Trash)) == .Refused
+        assert admit_revision(mut replica, branch(LATE, [LATE], .Trash)) == .Refused
+        assert replica == before
+        let reviewed = RevisionId { writer: 1, tick: 4 }
+        assert admit_revision(mut replica, branch(reviewed, [WEST, REMOVED], .Trash)) == .Added
+        assert admit_revision(mut replica, peer) == .Replay
+        assert revision_heads(replica) == [reviewed]
+        assert replica.revisions[1] == peer
+        assert inspect(path)? == reopened
+    }
+}
+
+@derive(Copy, Eq, Hash)
+priv struct Arrivals {
+    root: bool = false,
+    east: bool = false,
+    west: bool = false,
+    removed: bool = false,
+    late: bool = false,
+}
+
+@derive(Copy, Show)
+priv enum BranchDelivery { Root, East, West, Remove, Late }
+
+@derive(Copy)
+priv struct Branches {}
+
+impl verify.Named<BranchDelivery> for Branches {
+    fn action_name(_m: Branches, event: BranchDelivery) -> str { std.text.show(event) }
+}
+
+impl verify.Model<Arrivals, BranchDelivery> for Branches {
+    fn init(_m: Branches, mut out: Vec<Arrivals>) { out.push(Arrivals {}) }
+
+    fn actions(_m: Branches, _s: Arrivals, mut out: Vec<BranchDelivery>) {
+        out = [.Root, .East, .West, .Remove, .Late]
+    }
+
+    fn step(_m: Branches, s: Arrivals, event: BranchDelivery) -> Option<Arrivals> {
+        let next = s
+        match event {
+            .Root => { next.root = true },
+            .East => { next.east = true },
+            .West => { next.west = true },
+            .Remove => { next.removed = true },
+            .Late => { next.late = true },
+        }
+        .Some(next)
+    }
+}
+
+priv fn branch_delivery(event: BranchDelivery) -> SavedRevision {
+    match event {
+        .Root => branch(ROOT_ID, [], .Write(plain("pond"))),
+        .East => branch(EAST, [ROOT_ID], .Write(plain("east bank"))),
+        .West => branch(WEST, [ROOT_ID], .Write(plain("west bank"))),
+        .Remove => branch(REMOVED, [EAST], .Trash),
+        .Late => branch(LATE, [EAST], .Write(plain("east pier"))),
+    }
+}
+
+impl verify.Sut<Arrivals, BranchDelivery> for Replica {
+    fn reset(mut r: Replica) { r = Replica { draft: ROOT_ID } }
+
+    fn apply(mut r: Replica, event: BranchDelivery) fails { verify.Refused } {
+        let revision = branch_delivery(event)
+        let expected: Admission = if r.revisions.contains(revision) { Admission.Replay } else { .Added }
+        if admit_revision(mut r, revision) != expected { fail verify.Refused {} }
+    }
+
+    fn observe(r: Replica) -> Arrivals {
+        let seen = Arrivals {
+            root: r.revisions.contains(branch_delivery(.Root)),
+            east: r.revisions.contains(branch_delivery(.East)),
+            west: r.revisions.contains(branch_delivery(.West)),
+            removed: r.revisions.contains(branch_delivery(.Remove)),
+            late: r.revisions.contains(branch_delivery(.Late)),
+        }
+        let count: u64 = 0
+        for present in [seen.root, seen.east, seen.west, seen.removed, seen.late] {
+            if present { count += 1 }
+        }
+        assert r.revisions.len() == count
+        let expected: Vec<RevisionId> = []
+        if seen.root {
+            if !seen.east && !seen.west { expected.push(ROOT_ID) }
+            if seen.east && !seen.removed && !seen.late { expected.push(EAST) }
+            if seen.west { expected.push(WEST) }
+            if seen.east && seen.removed { expected.push(REMOVED) }
+            if seen.east && seen.late { expected.push(LATE) }
+        }
+        assert revision_heads(r) == expected
+        seen
+    }
+}
+
+test "exhaust five deliveries across competing rewrites missing ancestors Trash and replay" {
+    let spec = verify.spec<Branches, Arrivals, BranchDelivery>(Branches {})
+    let found = spec.try_explore(verify.ExploreOptions {})
+    found.verdict.assert_proved()
+    assert found.space.is_exhausted()
+    assert found.space.states_len() == 32
+    assert found.space.generated_edges() == 160
+    let replica = Replica { draft: ROOT_ID }
+    spec.try_conform(found.space, mut replica, verify.ConformOptions {}).assert_proved()
+}
