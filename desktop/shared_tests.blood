@@ -34,7 +34,7 @@ test "Actions exposes every Inbox operation at minimum width and rejects mixed c
         }
         assert b.prompt == .Some(.Proposal)
         b.prompt = .None
-        for (term,intent) in [("HISTORY",BrowserIntent.History),("shared tags",.SharedTags),("add a fibril",.TagNote),("import",.BringFile),("or create",.Daily(.Today)),("previous",.Daily(.Previous)),("for today",.Daily(.Append)),("related",.Related),("map",.Sonar),("layout · press",.SetLayout(.Press)),("scratchpad",.Switch(.Pad)),("wing 0",.Edit)] {
+        for (term,intent) in [("HISTORY",BrowserIntent.History),("shared tags",.SharedTags),("add a hound",.TagNote),("import",.BringFile),("or create",.Daily(.Today)),("previous",.Daily(.Previous)),("for today",.Daily(.Append)),("related",.Related),("map",.Sonar),("layout · press",.SetLayout(.Press)),("scratchpad",.Switch(.Pad)),("wing 0",.Edit)] {
             assert navigate(mut b,.Char('k'),ui.Mods { cmd: true }) == .Stay
             assert action_input(mut b,sh,.Commit { text: term.clone(), composed: true },.None) == .Stay
             assert action_input(mut b,sh,enter,.None) == intent && b.actions == .Closed
@@ -60,7 +60,7 @@ test "Actions exposes every Inbox operation at minimum width and rejects mixed c
 
 @target(os: "linux")
 @tag("desktop")
-test "Fibril lookup groups by exact tag and refuses a stale jump without registering untagged notes" {
+test "Hound lookup groups by exact tag and refuses a stale jump without registering untagged notes" {
     provide { std.sys.Host, ui.WindowHost } {
         let dir = std.r#test.TempDir.with_prefix("marrow-shared")?
         defer std.r#test.TempDir.close_quiet(move dir)
@@ -71,7 +71,7 @@ test "Fibril lookup groups by exact tag and refuses a stale jump without registe
             assert s.sync(title,.Submit) is .Saved { .. }
         }
         let b = Browser { list: marrow.inbox(root) ?? { fail NotFound {} }, wide: true }
-        let api = Picker { api: std.sys.Env.var("MARROW_FIBRIL") ?? { fail NotFound {} }, binary: "", store: dir.join("catalogue")? }
+        let api = Picker { api: std.sys.Env.var("MARROW_HOUND") ?? { fail NotFound {} }, binary: "", store: dir.join("catalogue")? }
         std.sys.Fs.make_dir_all(api.store)?
         let init = std.sys.command(api.api)
         init.args = ["--init",api.store.clone()]
@@ -164,7 +164,7 @@ test "Same tag closes a stale selection after a carried merge and rename" {
         }
         let b = Browser { list: marrow.inbox(root) ?? { fail NotFound {} }, wide: true }
         let account = b.list.account_token()
-        let api = Picker { api: std.sys.Env.var("MARROW_FIBRIL") ?? { fail NotFound {} }, binary: "", store: dir.join("local")? }
+        let api = Picker { api: std.sys.Env.var("MARROW_HOUND") ?? { fail NotFound {} }, binary: "", store: dir.join("local")? }
         let desk = dir.join("desk")?
         for store in [desk.clone(),api.store.clone()] {
             std.sys.Fs.make_dir_all(store)?

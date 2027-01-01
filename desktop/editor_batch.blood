@@ -32,14 +32,14 @@ priv fn launch_tags(session: marrow.Session, mut p: Page, mut route: TagRoute)
     }
     let frozen = target.clone()
     let state = pick(config, mut frozen, p.tagging ?? .Pending)
-    // Fibril tags the stable ID. Only the local receipt can go stale.
+    // Hound tags the stable ID. Only the local receipt can go stale.
     if session.submission_current(target.account, target.draft) {
         p.status = feedback(state)
         p.tagging = .Some(move state)
     } else {
         p.status = match state {
             .Attached(_) => "Shared tag added. Check note in Notes.",
-            .Unknown | .Review(_) => "Tag unconfirmed. Check Notes and Fibril.",
+            .Unknown | .Review(_) => "Tag unconfirmed. Check Notes and Hound.",
             .Cancelled => "Tagging cancelled. Check Notes.",
             _ => "Tag not added. Check Notes.",
         }

@@ -12,7 +12,7 @@ priv fn beacon_inbox(root: str) -> Option<marrow.Inbox> needs { std.sys.Fs, std.
 }
 
 @timeout(ms: 120000)
-test "Fibril joins 257 notes only when both lookup pages have the same catalogue revision" {
+test "Hound joins 257 notes only when both lookup pages have the same catalogue revision" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("marrow-mixed-pages")?
         defer std.r#test.TempDir.close_quiet(move dir)
@@ -39,14 +39,14 @@ test "Fibril joins 257 notes only when both lookup pages have the same catalogue
 
 @target(os: "linux")
 @tag("desktop")
-test "Fibril joins 257 Inbox notes across pages and rechecks the selected note before jumping" {
+test "Hound joins 257 Inbox notes across pages and rechecks the selected note before jumping" {
     provide { std.sys.Host, ui.WindowHost } {
         let dir = std.r#test.TempDir.with_prefix("marrow-shared-boundary")?
         defer std.r#test.TempDir.close_quiet(move dir)
         let root = dir.join("profile")?
         let b = Browser { list: beacon_inbox(root) ?? { fail NotFound {} }, wide: true }
         assert b.list.len() == 257 && b.list.row(255) == .Some((2,"Near beacon")) && b.list.row(256) == .Some((1,"Far beacon"))
-        let api = Picker { api: std.sys.Env.var("MARROW_FIBRIL") ?? { fail NotFound {} }, binary: "", store: dir.join("catalogue")? }
+        let api = Picker { api: std.sys.Env.var("MARROW_HOUND") ?? { fail NotFound {} }, binary: "", store: dir.join("catalogue")? }
         std.sys.Fs.make_dir_all(api.store)?
         let init = std.sys.command(api.api)
         init.args = ["--init",api.store.clone()]

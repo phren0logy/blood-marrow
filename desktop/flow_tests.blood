@@ -2,7 +2,7 @@ namespace desktop
 
 @target(os: "linux")
 @tag("desktop")
-test "Bring in and Send out carry one note through Circulation and leave Fibril local" {
+test "Bring in and Send out carry one note through Circulation and leave Hound local" {
     provide { std.sys.Host, ui.WindowHost } {
         let dir = std.r#test.TempDir.with_prefix("marrow-flow")?
         defer std.r#test.TempDir.close_quiet(move dir)
@@ -15,7 +15,7 @@ test "Bring in and Send out carry one note through Circulation and leave Fibril 
         assert source.paste("Private memo")? == 1
         assert source.paste("Studio Δ\r\n  ")? == 2
         let b = Browser { list: marrow.inbox(desk) ?? { fail NotFound {} }, wide: true }
-        let api = Picker { api: std.sys.Env.var("MARROW_FIBRIL") ?? { fail NotFound {} }, binary: "", store: dir.join("catalogue")? }
+        let api = Picker { api: std.sys.Env.var("MARROW_HOUND") ?? { fail NotFound {} }, binary: "", store: dir.join("catalogue")? }
         std.sys.Fs.make_dir_all(api.store)?
         let _ = std.sys.Process.run(isolated(api.api,dir.path(),"",["--init",api.store.clone()]))?
         let binding = Binding { account: b.list.account_token(), draft: 2 }

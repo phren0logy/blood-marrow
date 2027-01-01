@@ -23,7 +23,7 @@ test "Related filters bodies locally, follows the selected note, and refuses eit
         start_related(mut b,.None)
         let _ = scene.step_host_with(b,mut sh,draw_inbox)
         let status = scene.a11y.speak(panel.child("header").child("layout"))
-        assert status.contains("Local word match") && status.contains("Fibril off")
+        assert status.contains("Local word match") && status.contains("Hound off")
         assert scene.a11y.speak(panel.child("hit0")).contains("Backlink")
         assert scene.a11y.speak(panel.child("hit1")).contains("1 word")
         assert scene.rect_of(panel.child("hit2")).is_none()
@@ -39,7 +39,7 @@ test "Related filters bodies locally, follows the selected note, and refuses eit
         start_related(mut b,unavailable)
         scene.invalidate()
         let _ = scene.step_host_with(b,mut sh,draw_inbox)
-        assert scene.a11y.speak(panel.child("header").child("layout")).contains("Fibril unavailable")
+        assert scene.a11y.speak(panel.child("header").child("layout")).contains("Hound unavailable")
         shared_input(mut b,sh,enter,.None,unavailable)
         assert b.cursor == 1 && b.trail == [1u64]
         press_list(mut b,.Left)
@@ -85,12 +85,12 @@ test "Related pages six results, clears a missing match and cancels without chan
 
 @target(os: "linux")
 @tag("desktop")
-test "Related combines Fibril IDs with links and words and rechecks the catalogue before jumping" {
+test "Related combines Hound IDs with links and words and rechecks the catalogue before jumping" {
     provide { std.sys.Host, ui.WindowHost } {
         let dir = std.r#test.TempDir.with_prefix("marrow-related-tags")?
         defer std.r#test.TempDir.close_quiet(move dir)
         let b = Browser { list: discovery_list(dir.join("profile")?) ?? { fail NotFound {} }, cursor: 3, wide: true }
-        let api = Picker { api: std.sys.Env.var("MARROW_FIBRIL") ?? { fail NotFound {} }, binary: "", store: dir.join("catalogue")? }
+        let api = Picker { api: std.sys.Env.var("MARROW_HOUND") ?? { fail NotFound {} }, binary: "", store: dir.join("catalogue")? }
         std.sys.Fs.make_dir_all(api.store)?
         let init = std.sys.command(api.api)
         init.args = ["--init",api.store.clone()]

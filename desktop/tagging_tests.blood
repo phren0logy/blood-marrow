@@ -1,5 +1,27 @@
 namespace desktop
 
+priv const PICKER_APP_ID: str = "tagspicker"
+
+test "Hound configuration requires the selected profile and absolute paths" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        std.sys.Env.Test.set("HOME", "/lab")
+        let root = "/lab/.config/marrow"
+        std.sys.Fs.make_dir_all(root)?
+        std.sys.write_text("$root/profile", "/notes\n")?
+        let settings = r#"{"api":"/bin/tags","binary":"/bin/tags-picker","store":"/catalogue"}"#
+        std.sys.write_text("$root/fibril.json", settings)?
+        assert configured_picker("/notes").is_none()
+        for field in ["api", "binary", "store"] {
+            std.sys.write_text("$root/hound.json", settings.replace("\"$field\":\"/", "\"$field\":\""))?
+            assert configured_picker("/notes").is_none()
+        }
+        std.sys.write_text("$root/hound.json", settings)?
+        assert configured_picker("/other").is_none()
+        let picker = configured_picker("/notes") ?? { fail NotFound {} }
+        assert picker.api == "/bin/tags" && picker.binary == "/bin/tags-picker" && picker.store == "/catalogue"
+    }
+}
+
 priv fn expect_line(mut child: std.sys.IoChild, ending: str) -> bool fails { std.sys.IoError } {
     let output = std.bytes.Bytes.new()
     while output.len() < 4096 {
@@ -55,8 +77,8 @@ test "resuming a picker selects the exact cafe ID after navigating to cafeteria"
 priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, trace: PickerTrace, trial: u64 = 0) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.sys.Unix, std.sys.Net, std.sys.Random }
     fails { std.sys.IoError, std.sys.Nonzero } {
-    let .Some(tool) = std.sys.Env.var("MARROW_FIBRIL") else {
-        std.sys.Stdio.eprintln("Set MARROW_FIBRIL and MARROW_PICKER to absolute test executable paths")
+    let .Some(tool) = std.sys.Env.var("MARROW_HOUND") else {
+        std.sys.Stdio.eprintln("Set MARROW_HOUND and MARROW_PICKER to absolute test executable paths")
         return false
     }
     let .Some(picker) = std.sys.Env.var("MARROW_PICKER") else { return false }
@@ -86,7 +108,7 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
         let config = "$dir/.config/marrow"
         std.sys.Fs.make_dir_all(config)?
         std.sys.write_text("$config/profile", "$profile\n")?
-        std.sys.write_text("$config/fibril.json", std.json.encode(Picker { api: endpoint.clone(), binary: picker.clone(), store: store.clone() }))?
+        std.sys.write_text("$config/hound.json", std.json.encode(Picker { api: endpoint.clone(), binary: picker.clone(), store: store.clone() }))?
         args = []
     }
     std.sys.Stdio.eprintln("picker launch: editor")
@@ -100,7 +122,7 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
     submit.push("ctrl")
     std.sys.Stdio.eprintln("picker launch: submit and map")
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, move submit))?
-    if !mapped(dir, display, ipc, "fibrilpicker")? { return false }
+    if !mapped(dir, display, ipc, PICKER_APP_ID)? { return false }
     let saved = std.sys.Process.run(isolated(cli, dir, display, ["--profile", profile.clone(), "draft", "1"]))?
     if !saved.stdout.contains("tile samples") { return false }
     if trace is .Edited || trace is .Archived {
@@ -142,7 +164,7 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
         let target = std.json.decode<Resolution>(raw) ?? { std.sys.Stdio.eprintln("invalid tag resolution"); return false }
         if target.code != "ok" || target.revision != 6 || target.tag.name != "cafe" || target.tag.id.is_empty() { std.sys.Stdio.eprintln(raw); return false }
         if trace is .Delayed {
-            // Registration and the chooser use real Fibril. Only Marrow's
+            // Registration and the chooser use real Hound. Only Marrow's
             // next API call goes to the delayed process.
             let token = account.as_str() ?? { return false }
             let ack = ""
@@ -165,7 +187,7 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
             }
             let setup = presses(protocol_since(log, offset)?, true)
             std.sys.Stdio.eprintln("before resume $setup")
-            if !mapped(dir, display, ipc, "fibrilpicker")? || setup != "+1 2 3 4 5 5 leave" { keyboard_events(dir); return false }
+            if !mapped(dir, display, ipc, PICKER_APP_ID)? || setup != "+1 2 3 4 5 5 leave" { keyboard_events(dir); return false }
             let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["-M", "ctrl", "k", "-m", "ctrl", "e", "-k", "Down", "-M", "ctrl", "-k", "Return", "-m", "ctrl"]))?
             if !expect_line(mut app, "Saved to Inbox. Shared tag added.\n")? { keyboard_events(dir); return false }
         }
@@ -192,7 +214,7 @@ priv fn test_picker(dir: str, display: str, ipc: str, binary: str, cli: str, tra
             let untagged = catalogue(tool, dir, display, store, "get 1\nquit\n")?
             if !untagged.ends_with(" 1 []\nrev 10\n") { return false }
             let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["r"]))?
-            if !mapped(dir, display, ipc, "fibrilpicker")? { return false }
+            if !mapped(dir, display, ipc, PICKER_APP_ID)? { return false }
         }
         if !compose_picker(dir, display, tool, store, outcome, burst)? {
             std.sys.Stdio.eprintln(catalogue(tool, dir, display, store, "get 1\nquit\n")?)
@@ -288,7 +310,7 @@ priv fn retry_picker(dir: str, display: str, ipc: str, tool: str, store: str, ac
         if before.code != "ok" || before.revision != (if stale { 6 } else { 7 }) ||
             before.objects.len() != 1 || !before.objects[0].tags.is_empty() { return false }
         let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, [if repeated { "rr" } else { "r" }]))?
-        if !mapped(dir, display, ipc, "fibrilpicker")? { return false }
+        if !mapped(dir, display, ipc, PICKER_APP_ID)? { return false }
         std.sys.Stdio.eprintln("picker selection: $attempt")
         if stale {
             let changed = catalogue(tool, dir, display, store, "rename 6 kitchen/a revised\nquit\n")?
@@ -623,12 +645,12 @@ priv fn hotplug_check(dir: str, display: str, ipc: str, binary: str, cli: str, i
     let activated = loss == .ActiveSuffix || loss == .DroppedC || loss == .ActiveEmpty || loss == .IntentionalSuffix ||
         loss == .Intact || (loss == .None && i % 2 == 1)
     std.sys.Stdio.eprintln("hotplug $i case=${std.text.show(loss)} stage=${trace.stage} ctrlK=$activated initial=${std.json.encode(trace.initial)} retry=${std.json.encode(trace.retry)}")
-    // Only Fibril's disposable diagnostic build writes confirmation rows.
+    // Only Hound's disposable diagnostic build writes confirmation rows.
     // Absence cannot establish cancellation or a failed transaction.
     let rows = std.sys.Fs.read_regular_bounded_nofollow("$dir/tags-$i/picker-trace", 16384) ?? std.bytes.Bytes.new()
     let attempts = if rows.is_empty() { "unavailable" } else { rows.to_str() ?? "invalid UTF-8" }
     std.sys.Stdio.eprintln("picker confirmations $attempts")
-    if std.sys.Env.var("MARROW_FIBRIL") is .Some(tool) {
+    if std.sys.Env.var("MARROW_HOUND") is .Some(tool) {
         let report = catalogue(tool, dir, display, "$dir/tags-$i", "get 1\nfind café/Δ\nfind afé/Δ\nquit\n") ?? ""
         std.sys.Stdio.eprintln("catalogue get 1, intended, suffix\n$report")
         let actual = assignment(tool, dir, display, "$dir/tags-$i", trace.account) ?? "API read failed"
@@ -649,7 +671,7 @@ priv fn hotplug_check(dir: str, display: str, ipc: str, binary: str, cli: str, i
 priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, i: u64, loss: Loss, mut trace: HotplugTrace) -> bool
     needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio }
     fails { std.sys.IoError, std.sys.Nonzero } {
-    let .Some(tool) = std.sys.Env.var("MARROW_FIBRIL") else { return false }
+    let .Some(tool) = std.sys.Env.var("MARROW_HOUND") else { return false }
     let .Some(picker) = std.sys.Env.var("MARROW_PICKER") else { return false }
     let store = "$dir/tags-$i"
     let profile = "$dir/notes-$i"
@@ -675,7 +697,7 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
     defer std.sys.IoChild.abort(move app)
     if !mapped(dir, display, ipc, "io.github.phren0logy.marrowlab")? { return false }
     let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["coffee", "-M", "ctrl", "-k", "Return", "-m", "ctrl"]))?
-    if !mapped(dir, display, ipc, "fibrilpicker")? { std.sys.Stdio.eprintln("initial picker missing"); return false }
+    if !mapped(dir, display, ipc, PICKER_APP_ID)? { std.sys.Stdio.eprintln("initial picker missing"); return false }
     trace.stage = "save acknowledgement"
     if !expect_line(mut app, "\"id\":1}\n")? { return false }
     let protocol = "$dir/protocol.log"
@@ -707,7 +729,7 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
         for action in ["move scratchpad", "scratchpad show"] {
             let _ = std.sys.Process.run(isolated("/usr/bin/swaymsg", dir, display, ["-s", "$dir/$ipc", action.clone()]))?
         }
-        if !mapped(dir, display, ipc, "fibrilpicker")? { return false }
+        if !mapped(dir, display, ipc, PICKER_APP_ID)? { return false }
         let expected = if loss == .Blur { "+1 2 3 4 5 6 7 leave" } else { "+1 leave" }
         if presses(protocol_since(protocol, setup)?, true) != expected { return false }
     }
@@ -807,7 +829,7 @@ priv fn hotplug_picker(dir: str, display: str, ipc: str, binary: str, cli: str, 
         if !untagged(tool, dir, display, store, trace.account)? { return false }
         trace.stage = "retry map"
         let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, ["r"]))?
-        if !mapped(dir, display, ipc, "fibrilpicker")? { std.sys.Stdio.eprintln("no picker after R"); return false }
+        if !mapped(dir, display, ipc, PICKER_APP_ID)? { std.sys.Stdio.eprintln("no picker after R"); return false }
         trace.stage = "retry keys"
         let _ = std.sys.Process.run(isolated("/usr/bin/wtype", dir, display, move start))?
         trace.stage = "retry picker reply"

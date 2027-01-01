@@ -73,9 +73,9 @@ priv fn shared_snapshot(list: marrow.Inbox, config: Picker) -> Option<Shared> ne
 }
 
 priv fn start_shared(mut b: Browser, config: Option<Picker>) needs { std.sys.Process } {
-    let .Some(api) = config else { b.notice = "Configure Fibril to browse shared tags"; return }
+    let .Some(api) = config else { b.notice = "Configure Hound to browse shared tags"; return }
     b.shared = shared_snapshot(b.list,api)
-    if b.shared.is_none() { b.notice = "Fibril unavailable or changed · Update or retry S"; return }
+    if b.shared.is_none() { b.notice = "Hound unavailable or changed · Update or retry S"; return }
     b.field = page("",.Capture)
 }
 
@@ -86,11 +86,11 @@ priv fn draw_shared(b: Browser,data: Shared,mut v: ui.View<u8>) {
         let count = data.hits.len()
         let (start,end) = page_bounds(data.cursor,count)
         if data.discovery is .Some(d) {
-            let tags = match d.coverage { .Off => "Fibril off", .Unavailable => "Fibril unavailable", .Current => "Fibril tags" }
+            let tags = match d.coverage { .Off => "Hound off", .Unavailable => "Hound unavailable", .Current => "Hound tags" }
             masthead(l,mut v,"RELATED TO #${d.source}","Local word match · $tags    $end / $count")
         } else {
             let mode = if data.related.is_empty() { "SHARED TAGS" } else { "SAME TAG" }
-            masthead(l,mut v,"FIBRIL   /   $mode","Inbox selection    $end / $count")
+            masthead(l,mut v,"HOUND   /   $mode","Inbox selection    $end / $count")
         }
         let query = b.field.doc.text()
         let prompt = if data.discovery.is_some() { "Filter related notes by text…" } else { "Type a tag or note title…" }
@@ -128,7 +128,7 @@ priv fn show_shared(mut b: Browser, data: Shared, config: Option<Picker>) needs 
     let local = data.discovery is .Some(d) && d.coverage != .Current
     let current = local || (config is .Some(api) && catalogue_revision(api) == .Some(data.revision))
     if !current || (data.discovery.is_some() && b.list.open(b.cursor).is_none()) || b.list.open(index).is_none() {
-        b.notice = "Notes or Fibril changed · Refresh and retry"
+        b.notice = "Notes or Hound changed · Refresh and retry"
         return
     }
     if data.discovery is .Some(origin) { b.trail.push(origin.source) }
