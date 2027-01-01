@@ -19,10 +19,12 @@ priv fn open_receipt(mut session: marrow.Session, mut p: Page) -> bool needs { s
 }
 
 priv fn window(mut sh: ui.Window, mut session: marrow.Session, surface: Surface, picker: Option<Picker>, resident: bool,
-    mut appearance: Appearance, move context: Vec<(u64, str)>, move link_scope: Option<marrow.Inbox> = .None) -> u8
+    mut appearance: Appearance, move context: Vec<(u64, str)>, move link_scope: Option<marrow.Inbox> = .None,
+    words: str = "") -> u8
     needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Random, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
     let scene = if context.is_empty() { ui.Scene.new<u8>(560.0, 340.0) } else { ui.Scene.new<u8>(920.0, 520.0) }
     let p = page(session.text(), surface)
+    land(mut p, words)
     let optional: Option<Picker> = if surface is .Capture && picker.is_none() { appearance.optional_picker.clone() } else { .None }
     p.can_tag = optional.is_some()
     let route = TagRoute { required: picker.clone(), optional, active: picker.clone() }

@@ -1,0 +1,105 @@
+namespace desktop
+
+// Invented text. Multi-byte lines and CRLF separate the start from two copies
+// of the searched words, well beyond one screen.
+priv fn long_note() -> str {
+    let text = ""
+    for i in 0..40 { text.push("潮汐メモ $i · cafe\u{301} 🐚\r\n") }
+    text.push("灯台の青い旗 first\r\n")
+    for i in 0..40 { text.push("Ωμέγα αρχείο $i 👩‍🚀\n") }
+    text.push("灯台の青い旗 second\n")
+    for i in 0..40 { text.push("конец $i\n") }
+    text
+}
+
+priv fn open_cursor(mut b: Browser) -> Option<Page> needs { std.sys.Fs } {
+    assert navigate(mut b, .Enter, ui.Mods {}) == .Edit
+    let session = b.list.open(b.cursor)?
+    let (id, _) = b.list.row(b.cursor)?
+    let p = page(session.text(), .Saved(id))
+    land(mut p, b.query)
+    .Some(move p)
+}
+
+@timeout(ms: 120000)
+test "a searched note reached through Same tag opens at its first match, unselected and in view" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-opening")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let binary = build_picker(dir)?
+        let root = dir.join("profile")?
+        assert marrow.create_profile(root)
+        let words = "灯台の青い旗"
+        let body = long_note()
+        // The fixture tags the last note of each lookup page: IDs 2 and 1.
+        let first_note = marrow.open_session(root, false) ?? { fail NotFound {} }
+        assert first_note.sync(body, .Submit) is .Saved { id: 1, .. }
+        for id in 2..258 {
+            let s = marrow.open_session(root, false) ?? { fail NotFound {} }
+            assert s.sync("$words $id", .Submit) is .Saved { .. }
+        }
+        let api = Picker { api: binary.clone(), binary: "", store: dir.join("stable-pages")? }
+        std.sys.Fs.make_dir_all(api.store)?
+        let config = Option.Some(api)
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let b = Browser { list: marrow.inbox(root) ?? { fail NotFound {} }, wide: true }
+        select_folder(mut b, .Inbox, words)
+        assert b.list.len() == 257
+        start_shared(mut b, config)
+        shared_input(mut b, sh, .Key { key: .Tab, mods: ui.Mods {} }, .None, config)
+        assert b.shared is .Some(same) && !same.related.is_empty() && same.hits.len() == 2
+        shared_input(mut b, sh, .Key { key: .Down, mods: ui.Mods {} }, .None, config)
+        shared_input(mut b, sh, .Key { key: .Enter, mods: ui.Mods {} }, .None, config)
+        assert b.shared.is_none() && b.query == words && b.list.row(b.cursor) is .Some((1, _))
+
+        let p = open_cursor(mut b) ?? { fail NotFound {} }
+        let first = body.find(words)?
+        assert body.find_from(words, first + words.len())? > first
+        assert p.selection.is_empty() && p.selection.caret == first && p.doc.text() == body
+        p.context = [(1, "潮汐メモ")]
+        let scene = ui.Scene.new<u8>(920.0, 520.0)
+        let cursor = redraw(mut p, mut scene, mut sh)
+        let field = scene.rect_of(ui.key("workspace").child("capture").child("body")) ?? { fail NotFound {} }
+        let offset = cursor.y - field.y
+        assert cursor.active == 1 && cursor.sel_start == cursor.sel_end
+        assert p.scroll > 0.0 && offset > field.h * 0.2 && offset < field.h * 0.5
+        // A second frame must not move it, and no highlight is painted.
+        assert redraw(mut p, mut scene, mut sh) == cursor
+        assert scene.slab.shown.field_paints.len() == 1 && scene.slab.shown.field_paints[0].caret_ink
+
+        // The filtered list returns to the same note and search.
+        let back = Browser { list: marrow.inbox(root) ?? { fail NotFound {} }, wide: true }
+        resume_view(mut back, 1, .Some(InboxView { id: 1, query: b.query.clone(), flagged: false, tag: "" }))
+        assert !back.stale && back.query == words && back.list.len() == 257
+        assert back.list.row(back.cursor) is .Some((1, _))
+
+        // A change after the search refuses to open the unseen revision.
+        let writer = b.list.open(b.cursor) ?? { fail NotFound {} }
+        assert writer.sync("changed $words", .Flush) == .Current
+        assert open_cursor(mut b).is_none()
+    }
+}
+
+test "an opening match starts on a whole character and other filters keep the end position" {
+    for (text, words, caret) in [("first line\r\nsecond", "\nsecond", 10u64), ("cafe\u{301} au lait", "\u{301}", 3),
+        ("crew 👩‍🚀 log", "🚀", 5), ("pier pier", "pier", 0), ("harbor", "", 6), ("harbor", "Harbor", 6)] {
+        let p = page(text, .Saved(1))
+        land(mut p, words)
+        assert p.selection.is_empty() && p.selection.caret == caret
+        assert p.landing == (caret != text.len())
+    }
+}
+
+test "a match on the first screen opens without scrolling" {
+    provide { ui.WindowHost } {
+        let sh = ui.Window.headless(.Dark)
+        defer sh.close()
+        let scene = ui.Scene.new<u8>(920.0, 520.0)
+        let text = "title\nharbor\n${"later line\n".repeat(80)}"
+        let p = page(text, .Saved(1))
+        land(mut p, "harbor")
+        let cursor = redraw(mut p, mut scene, mut sh)
+        assert cursor.active == 1 && cursor.sel_start == 6 && p.scroll == 0.0 && !p.landing
+    }
+}

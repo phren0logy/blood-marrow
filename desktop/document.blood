@@ -26,6 +26,8 @@ priv struct Page {
     tools: bool = false,
     preview: Option<Reader> = .None,
     scroll: f32 = 0.0,
+    // Reveal the opening match with some surrounding text, once laid out.
+    landing: bool = false,
     status: str,
     preedit: str = "",
     save: SaveState = .Current,
@@ -49,6 +51,18 @@ priv fn page(text: str, surface: Surface) -> Page {
         doc: ui.doc.Document.new(text.clone(), ui.doc.HistoryLimit {}),
         selection: ui.doc.Selection { anchor: text.len(), caret: text.len() },
     }
+}
+
+// Start a note opened from a search at its first exact match, selecting nothing.
+// Without search words, or without a match, keep the end position.
+priv fn land(mut p: Page, words: str) {
+    if words.is_empty() { return }
+    let found = try p.doc.text().find(words)
+    let .Ok(hit) = found else { return }
+    // Search is byte-exact, so a hit may begin inside one visible character.
+    let at = ui.doc.boundary(p.doc.text(), hit, .Before)
+    p.selection = ui.doc.Selection { anchor: at, caret: at }
+    p.landing = true
 }
 
 priv fn modifier() -> str { if std.os.macos() { "Cmd" } else { "Ctrl" } }

@@ -389,7 +389,8 @@ priv fn browse_inbox(mut sh: ui.Window, move list: marrow.Inbox, mut appearance:
                         for i in start..end {
                             if b.list.row(i) is .Some(row) { context.push(row.clone()) }
                         }
-                        return window(mut sh, mut session, .Saved(id), .None, false, mut appearance, move context, .Some(move b.list))?
+                        // `open` refused any revision other than the one searched.
+                        return window(mut sh, mut session, .Saved(id), .None, false, mut appearance, move context, .Some(move b.list), b.query.clone())?
                     }
                     b.stale = true
                 },

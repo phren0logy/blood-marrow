@@ -66,6 +66,10 @@ priv fn place_caret(mut p: Page, decl: ui.engine.Decl, mut shown: ui.engine.Show
             y = std.num.max(y, std.simd.f32x4.to_array(row.rect)[1])
         }
     }
+    if p.landing {
+        p.scroll = std.num.max(0.0, y - height * std.f32.floor(viewport.h / height / 3.0))
+        p.landing = false
+    }
     p.scroll = std.num.clamp(p.scroll, std.num.max(0.0, y + height - viewport.h), y)
     if p.scroll > 0.0 {
         shown.field_slides.push(ui.engine.TextSlide { node, dx: 0.0, dy: -p.scroll, fade_y: 0.0 })
