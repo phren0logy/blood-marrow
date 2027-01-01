@@ -463,6 +463,16 @@ for the 1,024-note indexing tradeoff and [edit recovery](docs/edit-recovery.md)
 for conflict copy limits. No automatic cross-device sync or model-based
 similarity is claimed.
 
+## Phone catalogue reuse · offline
+
+On macOS with Blood 0.0.30, a native test opened a disposable catalogue
+written by Fibril `eb8a709` with Hound tags `226ed5e`. The bytes, writer,
+object and tag IDs stayed the same. Adding another tag kept the old IDs.
+The [phone tests](mobile/phone_tests.blood) also check profile isolation
+and refusal of damaged catalogues. The unsigned arm64 iOS build passed
+on the phone branch before integration with the new draft journal. This
+checks catalogue reuse only. Start with fresh disposable draft profiles.
+
 ## Inbox actions and mobile tools · sampled
 
 At `82ffb0f` with the [batch boundary regressions](desktop/shared_boundary_tests.blood)

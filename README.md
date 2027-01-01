@@ -356,8 +356,7 @@ Try each of these in a disposable profile.
 
 You can capture and reopen notes offline without setting up a tag catalogue
 or a transfer service. For new tagging and search integrations, start with
-[Hound](https://github.com/phren0logy/blood-hound). Marrow still uses
-the archived Fibril project in two ways.
+[Hound](https://github.com/phren0logy/blood-hound).
 
 - **Desktop** uses the [configured Fibril command and picker](#if-a-test-copy-is-already-installed)
   to [share a reference to a saved draft](docs/trials.md#confirm-a-shared-tag).
@@ -365,8 +364,8 @@ the archived Fibril project in two ways.
   the tag is there before retrying it. Never resubmit the draft. You can
   [test this recovery](docs/trials.md#fibril-editor-recovery) with both
   command line programs.
-- **iPhone** builds the [pinned Fibril library](mobile/package.blood)
-  (`eb8a709`) into Marrow. Its [phone catalogue](docs/mobile.md#fibril-on-this-phone)
+- **iPhone** builds the [pinned Hound tags library](mobile/package.blood)
+  (`226ed5e`) into Marrow. Its [phone catalogue](docs/mobile.md#hound-on-this-phone)
   stays on the device.
 
 [Circulation](https://github.com/phren0logy/blood-circulation) supports the
