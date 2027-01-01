@@ -14,6 +14,24 @@ check and lint. The desktop and transfer binaries built. This run did
 not exercise a live window or device. The installed Oath 0.7.4 embeds
 Blood 0.0.26, so the earlier proof remains scoped to its original image.
 
+## Blood 0.0.29 receiver · observed on Linux
+
+At `1e3c988` on beefmarchy, the [tag handoff](desktop/carry_tests.blood)
+passed once with Blood 0.0.29 (`60aab0c7`, `--opt 1`, Marrow SHA-256
+prefix `1d6492ed397b`). The [earlier helpers](#desktop-tag-release--observed-on-linux)
+were unchanged (Circulation `e950c90`, Fibril CLI and picker `c086200`).
+Two setup attempts stopped before handoff. The default build lacked
+WebGPU support, then the renderer found no compatible adapter. The
+passing run used a private WebGPU SDK and exposed the software Vulkan
+driver to the network-disabled headless Sway session.
+
+Resize and hiding the window each invalidated a pending confirmation.
+After fresh release, cancelling import left the catalogue unchanged.
+The picker refused substituted bytes. Restoring and approving the
+original added only the selected tag, with zero notes on the receiver.
+This used invented data in two disposable homes on one host. It did
+not test network delivery, installed apps or physical devices.
+
 ## Phone tag retry · observed headlessly
 
 At `ef3deaf`, [the phone test](mobile/phone_tests.blood) used two notes

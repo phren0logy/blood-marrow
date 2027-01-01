@@ -1,18 +1,29 @@
-# Marrow handoff · 2026-12-30 UTC
+# Marrow handoff · 2027-01-01 UTC
 
-Published and tested on main at `07c612d` with official Blood 0.0.27.
-The [receiver guide](docs/transfer.md) covers local release, separate
-Fibril approval and cancellation. The README tour still matches the steps.
-See [evidence](CLAIMS.md) for the resize failure and fix. All 201 uncached
-headless tests, both lints, optimized build and five selected Linux desktop
-checks passed. The prior CLI receipt regression is in `2ccb28e`.
+Both workspaces pin Blood 0.0.29 (`60aab0c7`) at `9671476`.
+The [Linux verification](CLAIMS.md#blood-0029--observed-headlessly)
+passed 201 uncached headless tests in the root workspace. Both workspaces
+passed check and lint. The desktop and transfer binaries built.
+A disposable 0.0.29 build also passed the [receiver and picker trial](CLAIMS.md#blood-0029-receiver--observed-on-linux)
+on beefmarchy with the earlier helpers. Installed desktop test copies
+still use Blood 0.0.27.
+
+The [shared overview](docs/blood-ecosystem.md) published at `1e3c988`
+matches Hound and Circulation. New tagging work lives in Hound’s Tags
+module. Marrow desktop still calls the [configured Fibril CLI and picker](README.md#if-a-test-copy-is-already-installed).
+The [mobile package](mobile/package.blood) pins `blood-fibril` at
+`eb8a709`, path `fibril`. It runs [inside the app](mobile/phone.blood)
+with a separate phone catalogue.
 
 At `1583599`, Oath 0.7.5 proved and replayed the [Inbox page cap](CLAIMS.md#inbox-page-length--proved)
 with embedded Blood 0.0.27. The seven-row control failed as intended.
 There is no existing Oath contract for draft revisions. Use the
 [documented PATH](README.md#check-your-copy) for nested builds.
 
-Private desktop test copies only. General release remains on hold.
+## Installed test builds · Blood 0.0.27
+
+General release remains on hold. The [receiver guide](docs/transfer.md)
+and README tour distinguish local release from Fibril approval.
 
 - beefmarchy and Strix have backed-up installs updated to `07c612d`.
   The installed beefmarchy binary passed the isolated Sway tag handoff
