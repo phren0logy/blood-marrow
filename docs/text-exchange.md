@@ -45,6 +45,21 @@ receipt. Use the same explicit `--profile` path on every attempt.
   `wrong_profile` with no text. Confirm the original profile before
   reading again. Keep the receipt intact.
 
+### If another app is saving
+
+If `receive` exits 4 with `busy`, wait for the other save to finish
+and check Inbox. Keep the original bytes. If you supplied a request
+number, retry with the **same profile, number and text**. Changing the
+number can create a second copy.
+
+- If the same delivery already finished, you get its original reference.
+- If another delivery claimed that number with different text, you get
+  `conflict`. Review both inputs before starting a separate delivery.
+- If the other save rolled back, the retry can create the note.
+
+Without a request number, check for the note before saving again.
+If the outcome is unknown, keep the input and follow `marrow guide retry`.
+
 ### Send part of a note
 
 Run `marrow text "$ref" numbered` in a private terminal to see the

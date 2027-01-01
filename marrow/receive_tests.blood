@@ -1,5 +1,49 @@
 namespace marrow
 
+// One pending delivery owns the write lease while a second app tries
+// the same request. Exercise both outcomes before the second app retries.
+@timeout(ms: 120000)
+test "busy app delivery retries after commit or rollback without copying a competing note" {
+    provide { std.sys.Host } {
+        let base = if std.sys.Fs.exists("/private/tmp")? { "/private/tmp" } else { "/tmp" }
+        let dir = std.r#test.TempDir.new_in(base,"marrow-busy")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let binary = build_cli(dir)?
+        for (name,commit,body) in [("same",true,"First"),("different",true,"Second Δ"),("rollback",false,"Second Δ")] {
+            let profile = dir.join(name)?
+            assert cli_output(binary,profile,["init"])?.status == .Code(0)
+            let path = "$profile/marrow-lab.db"
+            let before = inspect(path)?
+            let key = "${before.account}:1:0\n"
+            {
+                let db = bsqlite.Database.open_rw(path)?
+                defer bsqlite.Database.close(move db)
+                let pending = Selected { destination: before.account.clone(), account: INPUT_SOURCE, id: 42,
+                    revision: 0, note: plain("First") }
+                assert stage(mut db,.Import(move pending))? == .Saved(1)
+                let busy = cli_output(binary,profile,["receive","42"],body)?
+                assert !busy.timed_out && busy.status == .Code(4) && busy.stdout.is_empty()
+                assert std.json.decode<Failure>(busy.stderr)?.code == "busy"
+                let _ = db.exec(if commit { "COMMIT" } else { "ROLLBACK" })?
+            }
+            let settled = inspect(path)?
+            if !commit { assert settled == before }
+            let retry = cli_output(binary,profile,["receive","42"],body)?
+            if commit && body != "First" {
+                assert retry.status == .Code(3) && retry.stdout.is_empty()
+                assert std.json.decode<Failure>(retry.stderr)?.code == "conflict"
+            } else {
+                assert retry.status == .Code(0) && retry.stdout == key
+            }
+            let after = inspect(path)?
+            if commit { assert after == settled }
+            assert after.drafts.len() == 1 && after.imports.len() == 1
+            let read = cli_output(binary,profile,["text","-"],key)?
+            assert read.status == .Code(0) && read.stdout == (if commit { "First" } else { "Second Δ" })
+        }
+    }
+}
+
 test "separate ranges omit intervening lines and reject a bad tail without partial output" {
     provide { std.sys.MemFs, std.sys.Random.Live, std.sys.Stdio.Capture } {
         assert create_profile("/lab")

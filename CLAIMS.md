@@ -175,6 +175,16 @@ are unchanged.
 
 ## App text exchange · observed on Linux
 
+Following `d23474f`, Blood 0.0.29 (`60aab0c7`) passed 209 uncached
+headless tests. The [busy delivery test](marrow/receive_tests.blood)
+held an uncommitted import of request 42 while a separate CLI process
+tried that number. In three fresh profiles the CLI returned exit 4,
+`busy` and empty stdout. After commit, retrying identical text returned
+the original receipt and different text returned `conflict`. After
+rollback the other text saved successfully. Each profile ended with
+one draft and one import, with exact body readback. This samples a
+held write lease, not every lock schedule or an interrupted commit.
+
 Following `a9a864e`, Blood 0.0.29 (`60aab0c7`) passed 208 uncached
 headless tests. The [configured app test](marrow/receive_tests.blood)
 used a disposable HOME, two independent profiles and request 42. Both

@@ -1,8 +1,9 @@
 # Marrow handoff · 2027-01-01 UTC
 
-The [configured app checks](CLAIMS.md#app-text-exchange--observed-on-linux)
-passed 208 uncached Linux headless tests. The optimized CLI was byte-identical
-to the prior checkout build. The multiple range workflow
+The [busy delivery checks](CLAIMS.md#app-text-exchange--observed-on-linux)
+passed 209 uncached Linux headless tests. The configured app checks at
+`d23474f` passed 208. Both retained the optimized CLI from the multiple
+range workflow, which
 passed 207 uncached Linux headless tests at `dafaa37`. The previous
 build `73c9b92` supports one range and passed 206 Linux
 headless tests. The line export run at `59f9436`
@@ -51,7 +52,7 @@ and README tour distinguish local release from Fibril approval.
 - The disposable iPhone 17 simulator on iOS 27.3 refused an unflagged
   launch with exit 78. The isolated process stayed alive for 14 seconds
   before cleanup. This did not test input or the desktop CLI.
-- The physical iPhone remained unavailable at the 07:57 UTC retry. Build 4 remains
+- The physical iPhone remained unavailable at the 08:57 UTC retry. Build 4 remains
   the last confirmed install. Its signed rollback verified. Recheck
   reachability and idle state before updating. Preserve active sessions.
 
