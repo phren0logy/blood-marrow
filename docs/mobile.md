@@ -74,12 +74,18 @@ The [touch tests](../mobile/tools_tests.blood) use an in-memory profile.
 Target validation happens before saving the source. A later change can
 leave an unresolved reference. The two notes are never locked together.
 
-### Fibril on this phone
+### Hound on this phone
 
-**Tags → Fibril · On this phone** opens a separate catalogue in this app
-container. Opening it registers the saved note with Fibril using the app
-name, profile token and note number. The app sends no note text, title,
-file path or local labels. Fibril runs inside Marrow without a subprocess.
+**Tags → Hound · On this phone** opens a separate catalogue in this app
+container. Hound runs inside Marrow and works offline. Opening the picker
+registers the saved note using the app name (`marrow`), profile token and
+note number. The request contains no note text, title, file path or local
+labels. Another profile's note with the same number has its own reference.
+
+Hound uses the same `PhoneTags/catalogue.fibril` file as the earlier
+Fibril build. Leave the file in place. If the picker reports **Tags
+unavailable**, preserve the catalogue for inspection. The note and its
+local labels remain in Marrow.
 
 Choose an available tag, check the displayed note number and name, then
 tap **Attach**. For a new name, type a tag such as `sky/air`, tap **Review
@@ -91,7 +97,8 @@ Never resubmit the note to retry tagging.
 These assignments stay on this phone. They do not change Marrow's local
 tag filter, travel in snapshots or connect to a computer's catalogue.
 The [phone tests](../mobile/phone_tests.blood) exercise the pinned
-[Fibril package](../mobile/package.blood) in memory.
+[Hound tags package](../mobile/package.blood) in memory and reopen a
+disposable catalogue on disk.
 
 ### Daily notes and history
 

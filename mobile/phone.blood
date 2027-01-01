@@ -14,22 +14,22 @@ priv struct PhonePicker {
     draft: u64,
     object: PhoneObject,
     revision: u32,
-    options: fibril.Selection,
+    options: tags.Selection,
 }
 
 priv fn phone_reply(path: str, request: str) -> Option<PhoneReply> needs { std.sys.Fs } {
-    let reply = std.json.decode<PhoneReply>(fibril.ask(path,request)) ?? { return .None }
+    let reply = std.json.decode<PhoneReply>(tags.ask(path,request)) ?? { return .None }
     if reply.version != 1 { return .None }
     .Some(move reply)
 }
 
-// The only identities crossing into Fibril are the saved key and its owner.
+// The only identities crossing into Hound are the saved key and its owner.
 // No body, title, selected line, local labels or document path in requests.
 priv fn phone_picker(path: str, account: str, draft: u64) -> Option<PhonePicker>
     needs { std.sys.Fs, std.sys.Random } {
     if path.is_empty() { return .None }
     std.sys.Fs.make_dir_all(path) ?? { return .None }
-    match fibril.create_store(path) { .Created | .Exists => (), _ => { return .None } }
+    match tags.create_store(path) { .Created | .Exists => (), _ => { return .None } }
     let caps = phone_reply(path, r#"{"version":1,"op":"capabilities"}"#)?
     if caps.code != "ok" { return .None }
     let request = "{\"version\":1,\"op\":\"register\",\"revision\":${caps.revision},\"app\":\"marrow\",\"account\":${std.json.encode(account)},\"key\":\"$draft\"}"
@@ -37,7 +37,7 @@ priv fn phone_picker(path: str, account: str, draft: u64) -> Option<PhonePicker>
     if reply.code != "ok" || reply.objects.len() != 1 { return .None }
     let object = reply.objects[0].clone()
     if object.kind != "draft" || object.id.is_empty() { return .None }
-    let options = fibril.selection(path,object.id)?
+    let options = tags.selection(path,object.id)?
     .Some(PhonePicker { draft, object, revision: reply.revision, options })
 }
 
@@ -72,7 +72,7 @@ priv fn phone_action(mut m: Model, action: Action) needs { std.sys.Fs } {
         return
     }
     let code = match target {
-        .Existing(i) => fibril.attach(p.options,i),
+        .Existing(i) => tags.attach(p.options,i),
         .Create => {
             let request = "{\"version\":1,\"op\":\"create_tag\",\"revision\":${p.revision},\"id\":${std.json.encode(p.object.id)},\"name\":${std.json.encode(m.entry)}}"
             if phone_reply(m.catalogue,request) is .Some(reply) { reply.code.clone() } else { "unknown" }
@@ -89,7 +89,7 @@ priv fn phone_action(mut m: Model, action: Action) needs { std.sys.Fs } {
 
 priv fn draw_phone(m: Model, mut v: ui.View<Action>, active: ui.StyleId, secondary: ui.StyleId) {
     v.row("phone", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
-        v.text("title", "Fibril · On this phone", ui.StyleId.none())
+        v.text("title", "Hound · On this phone", ui.StyleId.none())
         v.button_box("back", "Back", .Fixed(76.0), .Fixed(44.0), secondary, .Tool(.Tags))
     }
     if !m.notice.is_empty() { v.text("notice",m.notice,ui.StyleId.none()) }

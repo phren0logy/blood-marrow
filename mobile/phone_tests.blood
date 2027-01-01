@@ -84,7 +84,46 @@ test "iPhone requires a fresh tag choice after reordering and keeps note text an
     }
 }
 
-test "iPhone rejects stale Fibril choices and changed drafts before creating a tag" {
+test "phone tags reopen on disk by profile and note number and preserve a damaged catalogue" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-phone")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        assert marrow.create_profile(dir.path())
+        let session = marrow.open_session(dir.path(),false) ?? { fail NotFound {} }
+        assert session.sync("Lantern",.Submit) is .Saved { .. }
+        let list = session.inbox() ?? { fail NotFound {} }
+        let note = list.open(0) ?? { fail NotFound {} }
+        assert note.edit_label(.Add("local")) == .Some(.Current)
+        let c = Capture.new(move note,.Relay)
+        c.model.catalogue = dir.join("PhoneTags")?
+        c.model.editor = .Draft(1)
+        run_tool(mut c.model,.Tool(.Phone))
+        let .Some(first) = c.model.phone else { fail NotFound {} }
+        let id = first.object.id.clone()
+        c.model.entry = "sky/air"
+        run_tool(mut c.model,.Pick(.Create))
+        run_tool(mut c.model,.Confirm)
+        assert c.model.notice == "Attached on this phone"
+
+        let file = dir.join("PhoneTags/catalogue.fibril")?
+        let before = std.sys.Fs.read(file)?
+        let saved = marrow.inbox(dir.path()) ?? { fail NotFound {} }
+        assert saved.len() == 1 && saved.labels(0) == (false,["local"])
+        let same = phone_picker(c.model.catalogue,saved.account_token(),1) ?? { fail NotFound {} }
+        assert same.object.id == id && same.object.tags.len() == 1 && same.object.tags[0].name == "sky/air"
+        assert std.sys.Fs.read(file)? == before
+        let other = phone_picker(c.model.catalogue,"alternate",1) ?? { fail NotFound {} }
+        assert other.object.id != id && other.object.tags.is_empty()
+
+        std.sys.write_text(file,"incomplete")?
+        run_tool(mut c.model,.Tool(.Phone))
+        assert c.model.phone.is_none() && c.model.notice == "Note saved · Tags unavailable"
+        assert std.sys.Fs.read_text(file)? == "incomplete"
+        assert marrow.inbox(dir.path()) is .Some(after) && after.labels(0) == (false,["local"])
+    }
+}
+
+test "iPhone rejects stale Hound choices and changed drafts before creating a tag" {
     provide { std.sys.MemFs, std.sys.Random.Live, ui.WindowHost } {
         std.sys.Fs.make_dir_all("/lab")?
         assert marrow.create_profile("/lab")

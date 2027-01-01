@@ -7,9 +7,9 @@ Package {
     test_caps: [.Process]
     deps: [
         Dep { name: "marrow", caps: [.Stdio, .Fs, .Clock, .Env, .Random] }
-        Dep { name: "fibril", caps: [.Env, .Fs, .Random, .Stdio], source: .Git {
-            url: "https://github.com/phren0logy/blood-fibril.git",
-            rev: "eb8a709bd5b925ece48fe2a77e10a2b10957963e", path: "fibril" } }
+        Dep { name: "tags", caps: [.Env, .Fs, .Random, .Stdio], source: .Git {
+            url: "https://github.com/phren0logy/blood-hound.git",
+            rev: "226ed5e395ab923883e61e1dc9a5bfdec7d80f70", path: "tags/tags" } }
         Dep { name: "ui.doc", source: .Blood }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
     ]
