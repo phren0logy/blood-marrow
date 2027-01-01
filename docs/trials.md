@@ -31,7 +31,7 @@ Follow the [README build steps](../README.md#build-marrow). On Linux, run
 
 - If `libwgpu_native.so` is absent from the list, the standard build omitted
   window support. You can still use the command line. To enable the window,
-  check the [Blood UI requirements](https://github.com/anomalyco/blood/blob/v0.0.29/pkg/ui/README.md)
+  check the [Blood UI requirements](https://github.com/anomalyco/blood/blob/v0.0.30/pkg/ui/README.md)
   and rebuild with the headers and libraries installed.
 - If a library is listed as `not found`, the executable needs that library
   to start. For a private Linux build with a bundled renderer, follow
@@ -66,7 +66,7 @@ Build `cli.main` as `build/fibril` in a sibling Fibril checkout. From Marrow
 run the [two-CLI trial](../workflow/editor.blood).
 
 ```sh
-PATH="$HOME/.blood/toolchains/v0.0.29:$PATH" blood run workflow.main -- editor "$PWD/.marrow-lab/marrow" "$PWD/../blood-fibril/build/fibril"
+PATH="$HOME/.blood/toolchains/v0.0.30:$PATH" blood run workflow.main -- editor "$PWD/.marrow-lab/marrow" "$PWD/../blood-fibril/build/fibril"
 ```
 
 The trial discards registration and tag replies, switches drafts and checks
@@ -179,7 +179,7 @@ use a trusted kernel with built-in virtio PCI, virtio block, ext4, devtmpfs
 and serial console support.
 
 ```sh
-PATH="$HOME/.blood/toolchains/v0.0.29:$PATH" blood run workflow.main -- power /absolute/path/to/vmlinuz
+PATH="$HOME/.blood/toolchains/v0.0.30:$PATH" blood run workflow.main -- power /absolute/path/to/vmlinuz
 ```
 
 The [drill](../workflow/power.blood) boots eight temporary disk images
@@ -344,7 +344,7 @@ The SDK must contain these regular files.
 From the workspace root, substitute absolute paths for both directories.
 
 ```sh
-PATH="$HOME/.blood/toolchains/v0.0.29:$PATH" blood run workflow.main -- desktop /private/output /private/sdk
+PATH="$HOME/.blood/toolchains/v0.0.30:$PATH" blood run workflow.main -- desktop /private/output /private/sdk
 ```
 
 The last line names a new directory. Keep `marrow` and its sibling
@@ -373,9 +373,9 @@ no isolation. Use Sway, swaymsg, Foot, wtype, Blood UI development
 libraries, wgpu-native v29 and a Vulkan driver for headless Wayland.
 
 ```sh
-PATH="$HOME/.blood/toolchains/v0.0.29:$PATH" BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "100 private" --show-output
-PATH="$HOME/.blood/toolchains/v0.0.29:$PATH" BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "keyboard attached" --show-output
-PATH="$HOME/.blood/toolchains/v0.0.29:$PATH" BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "private Inbox" --show-output
+PATH="$HOME/.blood/toolchains/v0.0.30:$PATH" BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "100 private" --show-output
+PATH="$HOME/.blood/toolchains/v0.0.30:$PATH" BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "keyboard attached" --show-output
+PATH="$HOME/.blood/toolchains/v0.0.30:$PATH" BLOOD_NO_VERDICT_CACHE=1 blood test --tag desktop -k "private Inbox" --show-output
 ```
 
 In the isolated session `--profile /absolute/disposable/profile inbox`
@@ -412,7 +412,7 @@ set `MARROW_RELEASE_DIR` to the trusted absolute directory containing
 `marrow` printed by the [desktop build](tray.md).
 
 ```sh
-PATH="$HOME/.blood/toolchains/v0.0.29:$PATH" \
+PATH="$HOME/.blood/toolchains/v0.0.30:$PATH" \
 MARROW_LINK="$PWD/../blood-circulation/build/circulation-link" \
 MARROW_FIBRIL="$PWD/../blood-fibril/build/fibril" \
 MARROW_PICKER="$PWD/../blood-fibril/build/fibril-picker" \

@@ -34,7 +34,7 @@ directory throughout. The isolation flag alone cannot isolate a desktop.
 From the workspace root in the lab, run
 
 ```sh
-PATH="$HOME/.blood/toolchains/v0.0.29:$PATH" blood run workflow.main -- desktop /private
+PATH="$HOME/.blood/toolchains/v0.0.30:$PATH" blood run workflow.main -- desktop /private
 ```
 
 The final line gives the fresh directory containing `marrow`.

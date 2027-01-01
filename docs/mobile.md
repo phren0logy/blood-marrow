@@ -185,7 +185,7 @@ check Blood's trap indicator after each call.
 On a Mac with Xcode, set `out` to a private absolute output parent and run
 
 ```sh
-PATH="$HOME/.blood/toolchains/v0.0.29:$PATH" blood run workflow.main -- device "$out"
+PATH="$HOME/.blood/toolchains/v0.0.30:$PATH" blood run workflow.main -- device "$out"
 ```
 
 This builds for iPhoneOS arm64,
@@ -232,7 +232,7 @@ Use an Apple Silicon Mac with Xcode and an existing private output directory.
 Fetch the locked dependencies first. From the workspace root run
 
 ```sh
-PATH="$HOME/.blood/toolchains/v0.0.29:$PATH" blood run workflow.main -- simulator "$out"
+PATH="$HOME/.blood/toolchains/v0.0.30:$PATH" blood run workflow.main -- simulator "$out"
 ```
 
 The [Blood workflow](../workflow/simulator.blood) stages two Blood archives
