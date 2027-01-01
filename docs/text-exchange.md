@@ -14,29 +14,13 @@ Clipboard history can retain text. Use only content you chose for that destinati
 
 ## Local apps
 
-Run the single `marrow` executable directly. Pass text on stdin, separate
-from command arguments. Both commands use the initialized profile named in
-`~/.config/marrow/profile`. Supply `--profile /absolute/path` before the
-command to select another. Neither command opens a window.
-
-- **In** — Run `marrow receive` with nonblank UTF-8 on stdin. Close stdin.
-  Read one reference followed by LF on stdout. Allow up to 1 MiB of input.
-  The encoded note must also fit within 1 MiB minus 256 bytes.
-- **Out** — Pass the reference as one argument to `marrow text REF`, or
-  write it to stdin for `marrow text -`. Append a format if desired.
-  Read stdout as bytes so trailing newlines survive.
-- **Retry** — For a retryable save, use `marrow receive REQUEST` with a
-  unique unsigned 64-bit number per delivery. Keep that number and the
-  exact input together. Retrying after an edit never grants access to
-  the edit through the old reference.
-
-| Format | Output |
-| --- | --- |
-| `plain` (default) | Original text including spaces and line endings |
-| `quote` | Each line prefixed with `> `, keeping its original LF, CRLF or CR ending |
-| `checklist` | One Markdown task per nonblank line, keeping checked and unchecked boxes |
-| `clean` | Trimmed nonblank lines joined by a space |
-| `brief` | JSON-quoted context and a blank task for you to fill in |
+Use the [offline guide](../marrow/guide.blood) in the same executable
+that runs your commands. Run `marrow guide exchange` for stdin, profile
+selection and size limits, `marrow guide formats` for the
+[supported transformations](../marrow/text_exchange.blood), and
+`marrow guide retry` for recovery. The guide needs no profile or window.
+Read the reference as one LF-terminated line and the returned text as
+bytes so trailing newlines survive.
 
 For example, copy a list from an email and choose **Copy as checklist**.
 Marrow turns `* [x] Book tickets` into `- [x] Book tickets` and

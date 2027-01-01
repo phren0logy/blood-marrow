@@ -92,6 +92,10 @@ separate action.
 
 ### Connect another app
 
+Run `marrow guide list` for offline help without opening your notes.
+Start with `marrow guide exchange` for a worked example or
+`marrow guide retry` if an app lost its reply.
+
 Any local app that can run a command can send UTF-8 text to Marrow and
 read it back. With a [configured test profile](#if-a-test-copy-is-already-installed),
 save a selection and get a checklist back in one pipeline.

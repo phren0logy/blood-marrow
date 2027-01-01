@@ -149,6 +149,7 @@ pub fn configured_profile() -> Option<str> needs { std.sys.Fs, std.sys.Env } {
 
 pub fn run_cli() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Random } {
     let args = std.os.args()
+    if args.get_view(0) == .Some("guide") { return guide(args) ?? 4 }
     if args.get_view(0) == .Some("receive") || args.get_view(0) == .Some("text") {
         let profile = configured_profile() ?? { return report(2,"missing_profile","Choose --profile.") }
         let full: Vec<str> = ["--profile", move profile]

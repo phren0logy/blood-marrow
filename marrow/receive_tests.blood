@@ -90,12 +90,43 @@ test "exchange formats a selected revision and refuses cross-profile references 
     }
 }
 
+priv fn check_offline_guide(binary: str) needs { std.sys.Process } fails { std.sys.IoError, std.json.Bad } {
+    let cmd = std.sys.command(binary)
+    cmd.env = .Some([])
+    cmd.timeout_ns = 5000000000
+    cmd.args = ["--help"]
+    let help = std.sys.Process.run_status(cmd)?
+    assert help.status == .Code(0) && help.stderr.is_empty() && help.stdout.contains("marrow guide list")
+    cmd.args = ["guide","list"]
+    let index = std.sys.Process.run_status(cmd)?
+    assert index.status == .Code(0) && index.stderr.is_empty()
+    cmd.args = ["guide"]
+    assert std.sys.Process.run_status(cmd)?.stdout == index.stdout
+    for (topic,example) in [("capture","marrow inbox"),("exchange","1048320"),("formats","checklist"),("retry","receive 42")] {
+        assert index.stdout.contains("marrow guide $topic ")
+        cmd.args = ["guide",topic.clone()]
+        let page = std.sys.Process.run_status(cmd)?
+        assert page.status == .Code(0) && page.stderr.is_empty() && page.stdout.contains(example)
+        if topic == "formats" {
+            for name in ["plain","quote","checklist","clean","brief"] { assert page.stdout.contains("\n$name  ") }
+        }
+    }
+    let invalid: Vec<Vec<str>> = [["guide","missing"],["guide","list","extra"]]
+    for args in invalid {
+        cmd.args = args.clone()
+        let refused = std.sys.Process.run_status(cmd)?
+        assert refused.status == .Code(2) && refused.stdout.is_empty()
+        assert std.json.decode<Failure>(refused.stderr)?.code == "usage"
+    }
+}
+
 @timeout(ms: 120000)
 test "built CLI pipes a receipt only to its original profile and revision" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("marrow-receipts")?
         defer std.r#test.TempDir.close_quiet(move dir)
         let binary = build_cli(dir)?
+        check_offline_guide(binary)?
         let a = dir.join("a")?
         let b = dir.join("b")?
         let first = "  Café Δ\r\n👩🏽‍💻\n"
@@ -108,6 +139,9 @@ test "built CLI pipes a receipt only to its original profile and revision" {
         let other = cli_output(binary,b,["receive","42"],second)?
         let left = inspect("$a/marrow-lab.db")?
         let right = inspect("$b/marrow-lab.db")?
+        let oversized = cli_output(binary,a,["receive","43"],"a".repeat(INPUT_LIMIT+1))?
+        assert oversized.status == .Code(2) && oversized.stdout.is_empty()
+        assert std.json.decode<Failure>(oversized.stderr)?.code == "too_large"
         assert left.account != right.account && left.inbox == [1u64] && right.inbox == [1u64]
         assert source.status == .Code(0) && source.stderr.is_empty() && source.stdout == "${left.account}:1:0\n"
         assert other.status == .Code(0) && other.stderr.is_empty() && other.stdout == "${right.account}:1:0\n"

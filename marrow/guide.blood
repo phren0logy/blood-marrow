@@ -1,0 +1,58 @@
+namespace marrow
+
+// No profile, environment, window or network dependency.
+priv fn guide(args: Vec<str>) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let topics = [
+        ("capture","Save a thought and find it again","""
+            On a configured desktop, open marrow to resume Capture.
+            Press Ctrl+Enter (Mac Command+Return) to save to Inbox.
+            Run marrow inbox to reopen it. Use marrow pad for Scratchpad.
+            Archive keeps a local copy. It does not publish to Obsidian.
+            For long-term writing, review the proposal and destination first.
+            """),
+        ("exchange","Pass selected text between local apps","""
+            Use an initialized test profile. Without --profile, receive and text
+            use the path in ~/.config/marrow/profile. Neither opens a window.
+
+            marrow --profile /absolute/path receive < selected-message.txt
+            marrow --profile /absolute/path text REF checklist
+
+            Close stdin after sending nonblank UTF-8. The input limit is ${INPUT_LIMIT}
+            bytes. The JSON-encoded note must fit in ${NOTE_LIMIT} bytes.
+            After exit 0, replace REF with the single reference printed by receive.
+            Or pipe that line to marrow --profile /absolute/path text - checklist.
+            Only the selected body goes out. Tags and history stay local.
+            A reference identifies a revision and grants no access by itself.
+            See marrow guide formats and marrow guide retry.
+            """),
+        ("formats","Choose an outgoing copy","marrow text REF [FORMAT]\n"),
+        ("retry","Handle a failed or interrupted delivery","""
+            For retryable input, choose an unused unsigned 64-bit request number
+            per delivery in this profile. For example, in a fresh test profile use
+            marrow --profile /absolute/path receive 42 < selected-message.txt
+            Retry with the same number and identical bytes. Without a number
+            each successful receive creates another note.
+
+            Use stdout only after exit 0. Read JSON diagnostics on stderr.
+            2  Correct input or arguments. For too_large, shorten the selection.
+            3  Check the profile and Inbox. For stale, review the note and copy
+               a fresh reference. For conflict, check the earlier delivery.
+            4  Or lost reply: check Inbox before retrying. Never assume delivery.
+            An old reference cannot read a newer edit. Never forward partial output.
+            """),
+    ]
+    let topic = args.get_view(1) ?? "list"
+    let out = ""
+    if args.len() <= 2 {
+        for (key,title,body) in topics {
+            if topic == "list" { out.push("marrow guide $key    $title\n") }
+            else if topic == key { out.push("$title\n\n${body.trim()}\n") }
+        }
+    }
+    if out.is_empty() { return report(2,"usage","Use marrow guide list or marrow guide TOPIC.") }
+    if topic == "formats" {
+        for (key,_,description) in formats() { out.push("\n$key  $description\n") }
+    }
+    std.sys.Stdio.write_out(out)?
+    0
+}

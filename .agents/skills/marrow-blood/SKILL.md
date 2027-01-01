@@ -16,6 +16,10 @@ Follow [project instructions](../../../AGENTS.md) for setup and verification.
 Upgrade only on explicit request. Leave overrides unset and the host default
 unchanged. This guide grants no access.
 
+Use `marrow guide list` for offline instructions from the built version.
+Check the exchange, formats and retry topics against the
+[guide source](../../../marrow/guide.blood) when changing app handoffs.
+
 ## Choose checks by risk
 
 For prose or skill instructions alone, follow the documentation rule in

@@ -125,6 +125,16 @@ are unchanged.
 
 ## App text exchange · observed on Linux
 
+Following `0977d31`, Blood 0.0.29 (`60aab0c7`) passed 202 uncached
+headless tests. The [built CLI test](marrow/receive_tests.blood) opened
+all four [guide topics](marrow/guide.blood) with an empty environment.
+Unknown topics and extra arguments returned exit 2 with JSON on stderr
+and empty stdout. A 1,048,577-byte delivery returned `too_large` and
+left the profile unchanged. The optimized build (`188b578feed5`) also
+returned the same reference twice for request 42 in a fresh profile,
+kept the checked task in checklist output and reproduced the original
+bytes in plain output. No installed app or device was exercised.
+
 Following `15bd215`, Blood 0.0.29 (`60aab0c7`) passed 202 uncached
 headless tests. The [built CLI](marrow/receive_tests.blood) took a
 receipt on stdin and returned a checklist without duplicating boxes

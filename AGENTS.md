@@ -183,6 +183,14 @@ These are Marrow conventions.
 
 ## Documentation and skills
 
+Keep operational guidance in the same revision as the commands. Keep
+`marrow --help` short and expose workflows offline through `marrow guide list`
+and `marrow guide TOPIC`. Update [guide topics](marrow/guide.blood) and
+reuse the command's typed metadata for choices and limits. Link to that
+source from docs and skills. Keep diagnostics off protocol stdout. On
+changes and before release, verify examples, refusals and drift with the
+[built CLI test](marrow/receive_tests.blood) and the optimized executable.
+
 For ordinary prose and skill instructions alone, skip implementation
 checks, clean builds and test suites. Review changed commands, paths and
 claims against their sources. Keep documentation-specific checks.

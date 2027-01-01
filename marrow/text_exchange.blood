@@ -3,11 +3,19 @@ namespace marrow
 @derive(Copy, Eq)
 pub enum TextStyle { Plain, Quote, Checklist, Clean, Brief }
 
+priv fn formats() -> Vec<(str, TextStyle, str)> {
+    [
+        ("plain",.Plain,"Original bytes, including final line endings (default)."),
+        ("quote",.Quote,"Prefix each line with > and a space. Keep LF, CRLF and CR."),
+        ("checklist",.Checklist,"One task per nonblank line. Keep checked boxes and flatten lists."),
+        ("clean",.Clean,"Trim nonblank lines and join them with a space."),
+        ("brief",.Brief,"JSON-quoted context and a blank task. Review before sharing."),
+    ]
+}
+
 priv fn text_style(name: str) -> Option<TextStyle> {
-    match name {
-        "plain" => .Some(.Plain), "quote" => .Some(.Quote), "checklist" => .Some(.Checklist),
-        "clean" => .Some(.Clean), "brief" => .Some(.Brief), _ => .None,
-    }
+    for (key,style,_) in formats() { if key == name { return .Some(style) } }
+    .None
 }
 
 // Include the original terminator so a quote can preserve mixed line endings.
@@ -57,7 +65,7 @@ pub fn Inbox.text_reference(list: Inbox, index: u64) -> Option<str> needs { std.
 }
 
 priv fn outgoing(path: str, args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { bsqlite.Error, std.sys.IoError } {
-    let invalid = "Use text ACCOUNT:ID:REVISION [plain|quote|checklist|clean|brief]."
+    let invalid = "Use text REF [FORMAT] or text - [FORMAT]. See marrow guide formats."
     if args.len() < 2 || args.len() > 3 { return report(2,"usage",invalid) }
     let key = if args[1] == "-" {
         let bytes = std.sys.Stdio.read_all_bytes(128) ?? { return report(2,"invalid_reference",invalid) }

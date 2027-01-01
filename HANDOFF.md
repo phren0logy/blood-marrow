@@ -1,5 +1,9 @@
 # Marrow handoff · 2027-01-01 UTC
 
+The [app exchange checks](CLAIMS.md#app-text-exchange--observed-on-linux)
+now cover 202 headless tests. Use the current build's `marrow guide list`
+for offline help. The installed test copies predate this command.
+
 Both workspaces pin Blood 0.0.29 (`60aab0c7`) at `9671476`.
 The [Linux verification](CLAIMS.md#blood-0029--observed-headlessly)
 passed 201 uncached headless tests in the root workspace. Both workspaces

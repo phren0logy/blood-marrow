@@ -36,7 +36,11 @@ priv fn receive_cli(path: str, args: Vec<str>) -> u8
     let request = if args.len() == 3 { new_request() ?? { return report(4,"random","Cannot create a request ID.") } }
         else { std.num.parse_u64(args[3]) ?? { return report(2,"invalid_request","Use a numeric request ID.") } }
     let account = inspect(path)?.account
-    let text = std.sys.Stdio.read_all_bytes(INPUT_LIMIT)?.to_str() ?? { return report(2,"invalid_utf8","Use UTF-8 input.") }
+    let input = std.sys.Stdio.read_all_bytes(INPUT_LIMIT) catch {
+        std.sys.IoError { kind: .Invalid, .. } => { return report(2,"too_large","Shorten the input.") },
+        _ => ?
+    }
+    let text = input.to_str() ?? { return report(2,"invalid_utf8","Use UTF-8 input.") }
     let id = receive(path,account,text,request) catch {
         ReceiveError.Blank => { return report(2,"empty","Supply nonblank text on stdin.") },
         ReceiveError.TooLarge => { return report(2,"too_large","Shorten the input.") },
