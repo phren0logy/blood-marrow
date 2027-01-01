@@ -7,6 +7,16 @@ for tested bounds. Desktop rollout remains on hold.
 
 ## Relocated Linux renderer · observed
 
+On beefmarchy, the installed test build at `73c9b92` (Blood 0.0.29
+`60aab0c7`, optimization level 1, SHA-256 prefix `83f295bc002d`)
+resolved the existing sibling renderer through the original CLI symlink
+from `/` without loader overrides. The guide opened. Two identical
+deliveries returned one reference in a fresh profile. Numbered and
+quoted output matched lines 2–3 exactly, and requesting 3–5 of four lines
+returned exit 2 with empty stdout. Launcher, settings, picker and library
+hashes were unchanged. The old binary and manifest were backed up.
+This check covered CLI startup and exchange only.
+
 Following `a12aee5`, the installed beefmarchy executable (`50a367cb421b`)
 failed at startup with exit 127. Its runpath was `/usr/local/lib`.
 The [private staging workflow](workflow/linux.blood) used Blood 0.0.29
