@@ -100,12 +100,19 @@ test "phone tags reopen on disk by profile and note number and preserve a damage
         run_tool(mut c.model,.Tool(.Phone))
         let .Some(first) = c.model.phone else { fail NotFound {} }
         let id = first.object.id.clone()
+        let file = dir.join("PhoneTags/catalogue.fibril")?
+        let registered = std.sys.Fs.read(file)?
+        c.model.entry = "sky air"
+        run_tool(mut c.model,.Pick(.Create))
+        run_tool(mut c.model,.Confirm)
+        assert c.model.notice == "Invalid tag · Use a name without spaces"
+        assert std.sys.Fs.read(file)? == registered
+        run_tool(mut c.model,.Tool(.Phone))
         c.model.entry = "sky/air"
         run_tool(mut c.model,.Pick(.Create))
         run_tool(mut c.model,.Confirm)
         assert c.model.notice == "Attached on this phone"
 
-        let file = dir.join("PhoneTags/catalogue.fibril")?
         let before = std.sys.Fs.read(file)?
         let saved = marrow.inbox(dir.path()) ?? { fail NotFound {} }
         assert saved.len() == 1 && saved.labels(0) == (false,["local"])

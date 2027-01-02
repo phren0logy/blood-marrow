@@ -370,7 +370,7 @@ or a transfer service. For new tagging and search integrations, start with
   [test this recovery](docs/trials.md#hound-editor-recovery) with both
   command line programs.
 - **iPhone** builds the [pinned Hound tags library](mobile/package.blood)
-  (`226ed5e`) into Marrow. Its [phone catalogue](docs/mobile.md#hound-on-this-phone)
+  (`053a662`) into Marrow. Its [phone catalogue](docs/mobile.md#hound-on-this-phone)
   stays on the device.
 
 [Circulation](https://github.com/phren0logy/blood-circulation) supports the

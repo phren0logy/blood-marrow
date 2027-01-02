@@ -9,7 +9,7 @@ Package {
         Dep { name: "marrow", caps: [.Stdio, .Fs, .Clock, .Env, .Random] }
         Dep { name: "tags", caps: [.Env, .Fs, .Random, .Stdio], source: .Git {
             url: "https://github.com/phren0logy/blood-hound.git",
-            rev: "226ed5e395ab923883e61e1dc9a5bfdec7d80f70", path: "tags/tags" } }
+            rev: "053a662680eb18139202b9357408e07ba563bf33", path: "tags/tags" } }
         Dep { name: "ui.doc", source: .Blood }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
     ]

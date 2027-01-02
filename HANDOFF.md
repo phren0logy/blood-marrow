@@ -30,7 +30,7 @@ The [shared overview](docs/blood-ecosystem.md) published at `1e3c988`
 matches Hound and Circulation. New tagging work lives in Hound’s Tags
 module. Desktop uses the [Hound command and picker](docs/trials.md#confirm-a-shared-tag).
 The [mobile package](mobile/package.blood) pins `blood-hound` at
-`226ed5e`, path `tags/tags`. It runs [inside the app](mobile/phone.blood)
+`053a662`, path `tags/tags`. It runs [inside the app](mobile/phone.blood)
 with a separate phone catalogue.
 
 At `1583599`, Oath 0.7.5 proved and replayed the [Inbox page cap](CLAIMS.md#inbox-page-length--proved)

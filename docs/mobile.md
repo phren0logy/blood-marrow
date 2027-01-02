@@ -77,7 +77,8 @@ leave an unresolved reference. The two notes are never locked together.
 ### Hound on this phone
 
 **Tags → Hound · On this phone** opens a separate catalogue in this app
-container. Hound runs inside Marrow and works offline. Opening the picker
+container. Marrow calls [Hound’s typed editor](https://github.com/phren0logy/blood-hound/blob/053a662680eb18139202b9357408e07ba563bf33/tags/docs/editor-api.md)
+directly, without a command or JSON exchange. Opening the picker
 registers the saved note using the app name (`marrow`), profile token and
 note number. The request contains no note text, title, file path or local
 labels. Another profile's note with the same number has its own reference.

@@ -3,24 +3,11 @@ namespace mobile
 @derive(Copy, Eq)
 priv enum PhoneTarget { Existing(u64), Create }
 
-@derive(std.Json)
-priv struct PhoneTag { id: str, name: str }
-@derive(std.Json)
-priv struct PhoneObject { id: str, kind: str, tags: Vec<PhoneTag> }
-@derive(std.Json)
-priv struct PhoneReply { version: u64, code: str, revision: u32, objects: Vec<PhoneObject>, capabilities: Vec<str> }
-
 priv struct PhonePicker {
     draft: u64,
-    object: PhoneObject,
+    object: tags.TaggedItem,
     revision: u32,
     options: tags.Selection,
-}
-
-priv fn phone_reply(path: str, request: str) -> Option<PhoneReply> needs { std.sys.Fs } {
-    let reply = std.json.decode<PhoneReply>(tags.ask(path,request)) ?? { return .None }
-    if reply.version != 1 { return .None }
-    .Some(move reply)
 }
 
 // The only identities crossing into Hound are the saved key and its owner.
@@ -30,15 +17,17 @@ priv fn phone_picker(path: str, account: str, draft: u64) -> Option<PhonePicker>
     if path.is_empty() { return .None }
     std.sys.Fs.make_dir_all(path) ?? { return .None }
     match tags.create_store(path) { .Created | .Exists => (), _ => { return .None } }
-    let caps = phone_reply(path, r#"{"version":1,"op":"capabilities"}"#)?
-    if caps.code != "ok" { return .None }
-    let request = "{\"version\":1,\"op\":\"register\",\"revision\":${caps.revision},\"app\":\"marrow\",\"account\":${std.json.encode(account)},\"key\":\"$draft\"}"
-    let reply = phone_reply(path, request)?
-    if reply.code != "ok" || reply.objects.len() != 1 { return .None }
-    let object = reply.objects[0].clone()
-    if object.kind != "draft" || object.id.is_empty() { return .None }
-    let options = tags.selection(path,object.id)?
-    .Some(PhonePicker { draft, object, revision: reply.revision, options })
+    let key = tags.DraftKey {
+        app: tags.Token.from_str("marrow") ?? { return .None },
+        account: tags.Token.from_str(account) ?? { return .None },
+        key: tags.Token.from_str("$draft") ?? { return .None },
+    }
+    let caps = tags.perform(path,.Retrieve(.Capabilities)) ?? { return .None }
+    let reply = tags.perform(path,.Register { draft: move key, revision: caps.revision }) ?? { return .None }
+    let .Item(object) = reply.found else { return .None }
+    if object.kind != "draft" { return .None }
+    let options = tags.selection(path,object.id.to_str())?
+    .Some(PhonePicker { draft, object: object.clone(), revision: reply.revision, options })
 }
 
 priv fn open_phone(mut m: Model) needs { std.sys.Fs, std.sys.Random } {
@@ -71,20 +60,30 @@ priv fn phone_action(mut m: Model, action: Action) needs { std.sys.Fs } {
         m.notice = "Note changed · Reopen it"
         return
     }
-    let code = match target {
-        .Existing(i) => tags.attach(p.options,i),
+    m.notice = attach_phone(m.catalogue,p,target,m.entry)
+    m.phone = .None
+}
+
+priv fn attach_phone(path: str, p: PhonePicker, target: PhoneTarget, name: str) -> str needs { std.sys.Fs } {
+    let stale = "Tags changed · Reopen and choose"
+    let uncertain = "Check tags before retrying"
+    match target {
+        // Hound owns the displayed ordering and the IDs behind it.
+        .Existing(i) => match tags.attach(p.options,i) {
+            "ok" => (),
+            "stale" => return stale,
+            _ => return uncertain,
+        },
         .Create => {
-            let request = "{\"version\":1,\"op\":\"create_tag\",\"revision\":${p.revision},\"id\":${std.json.encode(p.object.id)},\"name\":${std.json.encode(m.entry)}}"
-            if phone_reply(m.catalogue,request) is .Some(reply) { reply.code.clone() } else { "unknown" }
+            let tag = tags.TagPath.from_str(name) ?? { return "Invalid tag · Use a name without spaces" }
+            let _ = tags.perform(path,.Edit {
+                item: p.object.id.clone(), edit: .Create(move tag), revision: p.revision,
+            }) catch {
+                tags.EditorRefusal { code, .. } => return if code == .Stale { stale } else { uncertain },
+            }
         },
     }
-    m.phone = .None
-    m.notice = match code {
-        "ok" => "Attached on this phone",
-        "stale" => "Tags changed · Reopen and choose",
-        "invalid_request" => "Invalid tag · Use a name without spaces",
-        _ => "Check tags before retrying",
-    }
+    "Attached on this phone"
 }
 
 priv fn draw_phone(m: Model, mut v: ui.View<Action>, active: ui.StyleId, secondary: ui.StyleId) {

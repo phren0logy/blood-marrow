@@ -63,16 +63,16 @@ Lock {
       name: "ranking"
       url: "https://github.com/phren0logy/blood-hound.git"
       version: "0.1.0"
-      commit: "226ed5e395ab923883e61e1dc9a5bfdec7d80f70"
-      hash: "blake3:2bbc52614dd9610e024f9e44c4c32470a3956730d01f09f212341047669aeac1"
+      commit: "053a662680eb18139202b9357408e07ba563bf33"
+      hash: "blake3:35bb9b725a509bc152b3d18f6d03e690eeb5212023e05d1e83772d31ea1bb651"
       path: "ranking/ranking"
     }
     LockedDep {
       name: "retrieval"
       url: "https://github.com/phren0logy/blood-hound.git"
       version: "0.1.0"
-      commit: "226ed5e395ab923883e61e1dc9a5bfdec7d80f70"
-      hash: "blake3:698d715f8bd683bc1387a85a3f5143d280deeca76491bb0c177f5403183cd0f8"
+      commit: "053a662680eb18139202b9357408e07ba563bf33"
+      hash: "blake3:592fcba18f14c7d201f58bea0612ec7ba093eff5520b0d268f9e74113b6ce0f6"
       path: "retrieval"
       deps: ["ranking"]
     }
@@ -80,8 +80,8 @@ Lock {
       name: "tags"
       url: "https://github.com/phren0logy/blood-hound.git"
       version: "0.1.0"
-      commit: "226ed5e395ab923883e61e1dc9a5bfdec7d80f70"
-      hash: "blake3:c5ac141ca4a90a97e1eb37849b13de5b4809a72f7899910a875286e923045413"
+      commit: "053a662680eb18139202b9357408e07ba563bf33"
+      hash: "blake3:bfc3c761794a6cda6d61016a45b266ebbaf0e14a1f6e325ce690d670ba05df14"
       path: "tags/tags"
       deps: ["circulation", "ranking", "retrieval"]
       caps: [.Env, .Fs, .Random, .Stdio]
