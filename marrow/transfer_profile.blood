@@ -46,6 +46,7 @@ priv fn import_note(mut owner: Owner, item: Selected) -> Reply fails { Rejection
     .Saved(id)
 }
 
+// The caller holds the writer lease and commits only after the whole batch.
 priv fn append_snapshots(mut db: bsqlite.Database, mut owner: Owner, bundle: Bundle) -> Vec<u64>
     needs { std.sys.Fs } fails { bsqlite.Error, Rejection } {
     let ids: Vec<u64> = []
@@ -53,7 +54,6 @@ priv fn append_snapshots(mut db: bsqlite.Database, mut owner: Owner, bundle: Bun
         let .Saved(id) = record(mut db, mut owner, .Import(item.clone()))? else { fail .Stale }
         ids.push(id)
     }
-    let _ = db.exec("COMMIT")?
     ids
 }
 
@@ -82,6 +82,7 @@ priv fn read_bundle(file: str) -> Option<Bundle> needs { std.sys.Fs } fails { st
 priv fn import_verified(path: str, mut db: bsqlite.Database, mut owner: Owner, bundle: Bundle) -> Vec<u64>
     needs { std.sys.Fs } fails { bsqlite.Error, Rejection } {
     let ids = append_snapshots(mut db, mut owner, bundle)?
+    let _ = db.exec("COMMIT")?
     let after = inspect(path)?
     if after.account != owner.account { fail .Stale }
     for i in 0..ids.len() {

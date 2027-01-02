@@ -374,8 +374,8 @@ or a transfer service. For new tagging and search integrations, start with
   stays on the device.
 
 [Circulation](https://github.com/phren0logy/blood-circulation) supports the
-[tag handoff](docs/transfer.md#carry-one-hound-tag) and a separate
-[two-note trial](docs/trials.md#selected-note-transfer-lab).
+[tag handoff](docs/transfer.md#carry-one-hound-tag) and
+[reviewed note transfers](docs/transfer.md#in-the-desktop-app).
 See the [Blood projects overview](docs/blood-ecosystem.md).
 
 Weftbook sets rules for handling shared notes. Its repository needs permission

@@ -1,16 +1,29 @@
 namespace cli.transfer
 
 priv fn invoke(args: Vec<str>, input: str, expected: u8, transfer: bool = true) -> str
-    needs { std.sys.Fs, std.sys.Random } fails { std.sys.IoError, std.Malformed } {
+    needs { std.sys.Fs, std.sys.Random } fails { std.Malformed } {
     provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
         for arg in args { std.sys.Env.Test.push_arg(arg) }
         std.sys.Stdio.Capture.feed_text(input)
-        let code = if transfer { dispatch(std.os.args())? } else { marrow.run_cli() }
+        let code = if transfer { dispatch(std.os.args()) } else { marrow.run_cli() }
         assert code == expected
         let output = std.sys.Stdio.Capture.stdout_text()?
         let diagnostic = std.sys.Stdio.Capture.stderr_text()?
         if code == 0 { assert diagnostic == "" } else { assert output == "" && !diagnostic.is_empty() }
         output
+    }
+}
+
+test "transfer requires a profile and leaves the file alone on missing arguments" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("marrow-no-profile")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let file = dir.join("notes.json")?
+        let _ = invoke(["export", file.clone()], "", 2)?
+        assert !std.sys.Fs.exists(file)?
+        std.sys.write_text(file, "untouched")?
+        let _ = invoke(["receive", file.clone()], "", 2)?
+        assert std.sys.Fs.read_text(file)? == "untouched"
     }
 }
 

@@ -130,9 +130,9 @@ A returned edit remains a proposal. Use one replication owner per folder.
 retain the previous file in the same private folder. [Profile transfers](transfer.md)
 require review at both ends and cannot authenticate the sender.
 
-The [transfer lab](trials.md#selected-note-transfer-lab) exports only a
-fixed invented pair. Its receive check discards local stores. Circulation
-owns release and acceptance. The editor, power and seat workflows use
+The [import recovery test](trials.md#profile-import-recovery) retries
+invented snapshots in disposable profiles. Circulation owns release
+and acceptance. The editor, power and seat workflows use
 disposable data. Keep traces local. No
 workflow authorizes installation, transfer or a live profile.
 

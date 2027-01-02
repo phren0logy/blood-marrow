@@ -153,38 +153,21 @@ has 500 ms. **Current tags unavailable** leaves the attachment confirmed.
 ambiguous formatting can show only a count. Similar names can still look
 alike. See [display limits](../CLAIMS.md#hidden-controls-in-membership-names--observed-desktop-hold).
 
-## Selected-note transfer lab
+## Profile import recovery
 
-This [fixed fixture](../marrow/transfer.blood) exports invented Inbox IDs
-1 and 3 as one ordered JSON array with no trailing newline. Draft 2, the
-active pad and capture stash stay private. The [consumer](../cli/transfer.blood)
-takes a payload path only and discards its temporary stores. To check
-the fixture locally without sending anything, use a fresh directory.
+Use [reviewed profile transfer](transfer.md#separate-command-line-lab)
+for selected notes. The [Linux process test](../marrow/store_tests.blood)
+kills a writer after both imports are staged and again in a separate
+profile after commit, before reply. Each time it reopens the profile
+before retrying. Expect neither copy before commit and both after it.
+Two identical retries must return the same IDs and leave just two imports.
 
 ```sh
-umask 077
-mkdir -p .marrow-lab
-pair=$(mktemp -d "$PWD/.marrow-lab/pair.XXXXXXXX")
-blood build cli.transfer.main --opt 1 -o "${pair:?}/marrow-transfer"
-"$pair/marrow-transfer" export "$pair/selected.json"
-"$pair/marrow-transfer" receive "$pair/selected.json"
+PATH="$HOME/.blood/toolchains/v0.0.30:$PATH" BLOOD_NO_VERDICT_CACHE=1 blood test --engine native -k 'terminate pad'
 ```
 
-Stop on failure. Export refuses an existing file. Receive maps the pair
-to IDs 1 and 2, edits both copies of draft 1 independently, reopens the
-journals and replays the pair. Expect **Draft 1 needs review**. Both edits
-survive replay until disposal. Neither later edit travels with the pair.
-This local check cannot establish delivery or acceptance.
-
-For an authorized [offline handoff](https://github.com/phren0logy/blood-circulation/blob/444a66e0b72fe9e258153f76b6613b10dd7567e9/docs/paired-link.md#offline-handoff),
-Circulation owns release. After interruption, stop writers and
-[inspect the private directory](https://github.com/phren0logy/blood-circulation/blob/444a66e0b72fe9e258153f76b6613b10dd7567e9/docs/paired-link.md#inspect-an-interrupted-release).
-A temporary name may share the destination's inode. Never edit either
-name or import the temporary file. Preserve differences for review.
-Even if the bytes match, the receiver must explicitly repeat `accept`
-with the original staged envelope and independently approved run, sender,
-receiver and digest. Only after exit 0 pass the released output to
-`receive`. See [observed recovery and limits](../CLAIMS.md#interrupted-delivery--observed-once).
+This test also covers pad promotion, history import and proposal publication.
+It uses disposable files and performs no delivery.
 
 ## Virtual power cuts
 
@@ -197,10 +180,11 @@ PATH="$HOME/.blood/toolchains/v0.0.30:$PATH" blood run workflow.main -- power /a
 ```
 
 The [drill](../workflow/power.blood) boots eight temporary disk images
-twice each without networking. It cuts QEMU around pad and paired import
+twice each without networking. It cuts QEMU around pad and profile import
 commits and at four proposal write stages. Each reboot checks recovery
-before retry. The [guest results](../CLAIMS.md#paired-import-and-proposal-cut-points--observed)
-leave physical power loss untested.
+before retry. The [earlier guest results](../CLAIMS.md#paired-import-and-proposal-cut-points--observed)
+used the retired capture fixture. Guest recovery for profile imports and
+physical power loss remain untested.
 
 ## Choose a desktop layout
 

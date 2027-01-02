@@ -44,7 +44,7 @@ priv fn power_trial(kernel: str) -> bool needs { std.sys.Process, std.sys.Fs, st
         let _ = std.sys.Fs.copy_file("/usr/lib/$lib", "$root/usr/lib/$lib")?
     }
     run(["build", "--dev", "cli.drill.main", "-o", "$root/writer"])?
-    for phase in ["before", "after", "pair-before", "pair-after",
+    for phase in ["before", "after", "import-before", "import-after",
         "proposal-partial", "proposal-before", "proposal-after", "proposal-synced"] {
         let disk = temp.join("$phase.img")?
         if disk.contains(",") { return false }

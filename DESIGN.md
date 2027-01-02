@@ -357,29 +357,20 @@ shortcuts until cancellation or commit. [Caret layout](desktop/caret.blood)
 tracks wrapped text and composition. Actual candidate placement remains
 unverified.
 
-## Selected-note exercise
+## Selected-note transfer
 
-The [transfer fixture](marrow/transfer.blood) owns approval of a single
-ordered pair of invented notes for one destination. Approval covers exact canonical bytes,
-including the source account, saved ID, revision and current native note.
-On reopen a different revision invalidates approval even if the text was
-restored. Private drafts, unsaved capture, the active pad, history,
-receipts and external references stay local.
+[Profile transfer](docs/transfer.md) binds a review to the file, destination
+and ordered Inbox snapshots. Each includes the source account, saved ID,
+revision and current note. Unselected drafts, capture, the active pad,
+history and receipts stay local. Circulation owns any separate delivery.
 
-Circulation owns transport of the approved example. Marrow owns local
-conflicts. A fresh receiver uses the existing submission receipt for
-two reserved fixture requests. One writer lease covers fresh-state checks,
-both edits and both receipts. Reuse the same command recorder as capture
-so replay never needs a second journal format. Replay after a local edit leaves that edit
-in place. The disposable consumer reconstructs the invented sender
-locally to compare the two revision-one heads with their common base.
-Each side refuses the other edit against revision zero. The conflict
-remains for review. Only Circulation binds acceptance to the endpoints,
-run and digest before releasing bytes. Follow the
-[interrupted handoff procedure](docs/trials.md#selected-note-transfer-lab)
-before consuming the released file. The requests
-only work for this approved pair in disposable stores. This exercise
-provides no general peer identity or automatic conflict resolution.
+The [importer](marrow/transfer_profile.blood) records missing snapshots
+under one writer lease and commits the batch before reopening to check
+each receipt. Each source account, ID and revision identifies one local
+copy. Replay preserves local edits. A changed original or a filed copy
+blocks the batch. Import never submits a capture or reserves submission
+requests. The [restart check](marrow/drill.blood) inspects the profile
+before replaying the exact import review.
 
 ## Review and remaining acceptance work
 

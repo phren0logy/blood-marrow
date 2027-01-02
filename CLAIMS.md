@@ -2,8 +2,36 @@
 
 See the [local save and replay model](#proved-within-the-model),
 [proposal readback](#local-proposal-readback-and-handoff--observed) and
-[offline conflict trial](#offline-release-and-divergent-changes--observed-locally)
+[profile import recovery](#profile-import-recovery--observed)
 for tested bounds. Desktop rollout remains on hold.
+
+## Profile import recovery · observed
+
+Linux x86-64, Blood 0.0.30 (`b47e811c`), Marrow base `8a796e3`,
+marrow tree `7d18e9ee4f9c5f1821d4c917b2bd4802aae440c0`,
+CLI tree `65c0d0240e7c3b6889492d41603b825cfa7c8970`.
+Under one writer lease, a reviewed batch must recover as a whole.
+Replaying the same review must keep the original copies and source
+receipts without consuming the stash or submitting the active pad.
+
+The [Linux test](marrow/store_tests.blood) killed one child after
+[staging](marrow/transfer_profile.blood) two `Import` commands and
+another after commit before reply. The [reader](marrow/drill.blood)
+checked each disposable profile before retry. The first had no imports.
+The second had both, mapping source 17 revision 4 and source 9 revision 1
+to local IDs 2 and 3. Two identical command line retries per profile
+returned those IDs in order. Both notes, tags, flags and origins matched.
+Pad 1 remained active, capture stayed at generation 1 with its unfinished
+text and no submission receipts appeared. Committing just the first row
+early or skipping duplicate detection each made the restart assertion fail.
+
+The [headless workflow](README.md#check-your-copy) passed 221 tests.
+The optimized [transfer command](cli/transfer.blood) also imported IDs
+2 and 1 from a separate disposable source in that order. Repeating the
+review returned IDs 1 and 2 again. Reopening confirmed both origins.
+These observations cover scheduled process kills and local files.
+Guest reboot with this importer, physical power loss, interruption
+inside a storage call and delivery remain open.
 
 ## Relocated Linux renderer · observed
 
@@ -1856,16 +1884,20 @@ on hold.
 
 ## Paired import and proposal cut points · observed
 
+The guest used the retired Edit and Submit fixture. See
+[profile import recovery](#profile-import-recovery--observed) for the
+current process test.
+
 Linux x86-64, Blood 0.0.26, marrow tree
 `d2850000bbf4dc9c9dbc0e97a4fdcc30b74c4a0b`, workflow tree
 `64d13060013ec479a884c68bdd937737c2c52b43`. A single writer imports
 the reviewed pair together. Only a complete proposal may appear at the
 destination. The new name must survive a successful directory sync.
 
-The [guest drill](workflow/power.blood) used eight fresh 128 MiB ext4
+The guest drill used eight fresh 128 MiB ext4
 images under KVM, guest Linux 7.3.11-1-omarchy, virtio and cache=none.
 Each image booted once to the cut and once to check recovery and retry.
-Pad and pair cuts bracketed commit. The [reader](marrow/drill.blood)
+Pad and pair cuts bracketed commit. The guest reader
 found an empty receiver before pair commit and both notes after it.
 Replay retained both IDs, tags, flags and receipts at generation four.
 The proposal was absent after a 14-byte write, after file sync before
@@ -2665,16 +2697,16 @@ Blood 0.0.26 and BIR 32. No Oath result is claimed for this build.
 
 Marrow tree `d367610f36c9eaf17c399816bd0d3508757b13a9`, CLI tree
 `401691f3ad291f39175a9d80132efb8245f28bc1`, Linux x86-64, Blood 0.0.26.
-For Circulation’s `offline-01` trial, the [exporter](marrow/transfer.blood)
+For Circulation’s `offline-01` trial, the retired fixture exporter
 closed the 296-byte pair before editing source draft 1. The updated
 selection no longer matched the approval. The consumer ran once on
 Circulation’s released file. Byte comparison with the export passed
 before and after. The consumer reconstructed the invented sender locally.
 It reopened both journals, replayed the pair and refused both cross-edits
 against revision zero. Both distinct revision-one notes and their common
-history survived until temporary store disposal. The [native test](marrow/transfer_tests.blood)
-also checks that the reconstructed source equals the edited exporter and
-the receiver has just two notes, no active pad and an empty stash.
+history survived until temporary store disposal. The native test also
+checked that the reconstructed source equaled the edited exporter and
+the receiver had just two notes, no active pad and an empty stash.
 
 The release decision belongs to Circulation. Identical bytes alone do
 not establish which caller accepted them. The later source edit was
@@ -2684,15 +2716,15 @@ not general synchronization, automatic conflict resolution or grants.
 ## Paired receive interruption · observed locally
 
 CLI tree `6c2bd8a6204d698a8019a5fb39086c9890c60a7a`, Linux x86-64,
-Blood 0.0.26. The [lab command test](cli/transfer.blood) checks the
+Blood 0.0.26. The retired lab command test checked the
 temporary-store notice and unchanged payload on one native round trip.
-An extra newline must fail without success output. The command requires
+An extra newline failed without success output. The command required
 successful temporary directory cleanup before reporting success. Cleanup
 failure and process termination during cleanup were not injected.
 
 Marrow tree `4dd3238f1c0a0e7ebe164c4fd6a4ff76dff4886c`, Linux x86-64,
 Blood 0.0.26. Both notes and receipts must recover together in the
-disposable store. The [process drill](marrow/store_tests.blood) killed
+disposable store. The earlier process drill killed
 the real writer after staging all four commands and separately after
 commit before reply. Reopening before-commit recovered the untouched
 owner. After-commit recovered both rows and both receipts. Repeating
@@ -2758,9 +2790,9 @@ spaces and refused repeat creation. Native tags and flags stayed local.
 Assume trusted stable parent directories. No claim of atomic file
 visibility, recovery from partial writes or power-loss durability.
 
-The [selected pair tests](marrow/transfer_tests.blood) require exact
+The retired selected pair tests required exact
 ordered bytes for IDs 1 and 3 under 384 bytes. Reordered, duplicate,
-private and stale selections fail. A local file round trip preserved
+private and stale selections failed. A local file round trip preserved
 two drafts, one edit and one prior version on replay, then refused a
 stale competing edit. The receiver assumes a fresh exclusive disposable
 profile. No batch atomicity, general import or transport claim.
@@ -2774,12 +2806,12 @@ passed before and after receive. Replay and stale refusal passed locally.
 
 On 2026-12-29,
 `cut-strix-1229-01` used Blood 0.0.26, Marrow `a507205`, Circulation
-`444a66e` and Fibril `0d8de63`. The [export and receive trial](cli/transfer.blood)
+`444a66e` and Fibril `0d8de63`. The retired export and receive trial
 used invented Inbox drafts 1 and 3 on one existing Tailscale route from
 beefmarchy to Strix. The publisher was killed after creating the hard
 link. A wrong receiver was refused with exit 3. After separate explicit
 acceptance, both consumers read the same 296 bytes once each and exited
-0. The [Marrow replay](marrow/transfer.blood) preserved both independent
+0. The Marrow replay preserved both independent
 edits to draft 1 and reported that it needed review. It discarded the
 temporary journals. This checks process interruption on one route.
 Power loss, independent networks and import into a persistent profile

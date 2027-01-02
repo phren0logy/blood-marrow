@@ -1,14 +1,14 @@
 namespace cli.transfer
 
 priv fn offer(source: str, token: str, file: str) needs { std.sys.Fs, std.sys.Random }
-    fails { std.sys.IoError, std.Malformed } {
+    fails { std.Malformed } {
     let review = invoke(["--profile", source.clone(), "preview-export", file.clone(), token.clone(), "1"], "", 0)?
     assert !review.contains("unfinished")
     let _ = invoke(["--profile", source.clone(), "export", file.clone(), token.clone(), "1"], review, 0)?
 }
 
 priv fn deliver(profile: str, file: str, expected: u64) needs { std.sys.Fs, std.sys.Random }
-    fails { std.sys.IoError, std.Malformed } {
+    fails { std.Malformed } {
     let review = invoke(["--profile", profile.clone(), "preview-import", file.clone()], "", 0)?
     let ids = invoke(["--profile", profile.clone(), "import", file.clone()], review, if expected == 0 { 3u8 } else { 0u8 })?
     if expected != 0 { assert ids == "{\"ids\":[$expected]}\n" }

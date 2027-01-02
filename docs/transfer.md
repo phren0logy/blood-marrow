@@ -122,9 +122,6 @@ The copies are independent. Later edits on one side do not reach the other.
 who made it.** Use only invented notes and two separate disposable profiles,
 each prepared with `init`.
 
-This is separate from the [fixed two-note trial](trials.md#selected-note-transfer-lab),
-which can use Circulation, a library for exchanging records between devices.
-
 ## In the desktop app
 
 For one note, select it in **Notes → Inbox** and choose **Copy & export →
@@ -140,6 +137,14 @@ the file, choose **Bring in → Import a file accepted by Circulation** and
 enter the released JSON path. Marrow checks the destination account and
 shows the contents for a separate decision. It cannot verify how you
 obtained that file. Reimporting the same snapshot keeps the same local ID.
+
+If release is interrupted, stop writers and
+[inspect the private directory](https://github.com/phren0logy/blood-circulation/blob/444a66e0b72fe9e258153f76b6613b10dd7567e9/docs/paired-link.md#inspect-an-interrupted-release).
+A temporary name can share the destination's inode. Never edit either
+name or import the temporary file. Preserve differences for review.
+Repeat acceptance with the original envelope and independently approved
+run, sender, receiver and digest. Only review the released file for
+import after successful acceptance.
 
 For multiple notes, open **Notes → Inbox → Actions → Export or import notes** (X).
 The opening screen shows this profile's account. Give the receiving
@@ -190,6 +195,8 @@ and outside the exchange directory. Never redirect output to FILE.
 Exit 2 indicates invalid arguments or input. Exit 3 indicates refusal.
 Keep outside edits and review again. Exit 4 or lost output requires
 checking the profile and file before retrying the identical review.
+The [Linux restart test](trials.md#profile-import-recovery) checks both
+sides of the import commit with two snapshots.
 Diagnostics go to stderr. A preview alone cannot establish user consent.
 
 ## Format and observed bounds

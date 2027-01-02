@@ -7,33 +7,78 @@ priv fn pause_writer(signal: str) -> u8 needs { std.sys.Stdio } fails { std.sys.
     1
 }
 
-priv fn replay_pair(path: str, committed: bool) -> bool needs { std.sys.Fs } fails { bsqlite.Error, Rejection } {
-    let original = inspect(path)?
-    if original.account != "00000000000000000000000000000002" { return false }
-    if !committed && original != (Owner { account: original.account.clone() }) { return false }
-    if !receive_selected(path, APPROVED)? { return false }
-    let final = inspect(path)?
-    if committed && original != final { return false }
-    if final.inbox != [1, 2] || final.receipts.len() != 2 || final.generation != 4 || final.drafts.len() != 2 { return false }
-    if final.drafts[0].note != (Note { text: "pond", tags: ["lake"], flagged: true }) ||
-        final.drafts[1].note != (Note { text: "willow", tags: ["tree"], flagged: false }) { return false }
-    receive_selected(path, APPROVED)? && inspect(path)? == final
+priv const DRILL_SOURCE: str = "00000000000000000000000000000001"
+priv const DRILL_DESTINATION: str = "00000000000000000000000000000002"
+
+priv fn drill_bundle() -> Bundle {
+    Bundle { version: 1, notes: [
+        Selected { account: DRILL_SOURCE, destination: DRILL_DESTINATION, id: 17, revision: 4,
+            note: Note { text: "copper kite", tags: ["wind"], flagged: true } },
+        Selected { account: DRILL_SOURCE, destination: DRILL_DESTINATION, id: 9, revision: 1,
+            note: plain("paper glider") },
+    ] }
+}
+
+priv fn seed_import(profile: str) needs { std.sys.Fs } fails { bsqlite.Error, Rejection, std.sys.IoError } {
+    let path = "$profile/marrow-lab.db"
+    initialize(path, DRILL_DESTINATION)?
+    let _ = transact(path, .OpenPad)?
+    let _ = transact(path, .Edit { base: .Capture(0), note: plain("unfinished") })?
+    std.sys.Fs.write("$profile/snapshots.json", std.bytes.of_str(std.json.encode(drill_bundle())))?
+}
+
+priv fn matches_import(owner: Owner, committed: bool) -> bool {
+    let expected = Owner { account: DRILL_DESTINATION, generation: 1, stash: plain("unfinished"),
+        active: .Some(1), drafts: [Draft { note: plain("") }] }
+    if !committed { return owner == expected }
+    expected.inbox = [2, 3]
+    expected.imports = [
+        Imported { account: DRILL_SOURCE, source: 17, revision: 4, local: 2 },
+        Imported { account: DRILL_SOURCE, source: 9, revision: 1, local: 3 },
+    ]
+    expected.drafts.push(Draft { note: Note { text: "copper kite", tags: ["wind"], flagged: true } })
+    expected.drafts.push(Draft { note: plain("paper glider") })
+    owner.histories.len() == 2 && owner == Owner { histories: owner.histories.clone(), tick: 2, ..expected }
+}
+
+// Inspect before retry so a successful retry cannot hide a partially committed batch.
+priv fn replay_import(profile: str, committed: bool) -> bool needs { std.sys.Fs } fails { bsqlite.Error, std.Malformed } {
+    let path = "$profile/marrow-lab.db"
+    let previous = inspect(path)?
+    if !matches_import(previous, committed) { return false }
+    let file = "$profile/snapshots.json"
+    let review = TransferReview { action: "import", file: file.clone(), bundle: drill_bundle() }
+    let approved = "${std.json.encode(review)}\n"
+    for attempt in 0..2 {
+        provide { std.sys.Stdio.Capture } {
+            std.sys.Stdio.Capture.feed_text(approved)
+            if transfer_cli(["--profile", profile.clone(), "import", file.clone()]) != 0 ||
+                std.sys.Stdio.Capture.stdout_text()? != "{\"ids\":[2,3]}\n" ||
+                !std.sys.Stdio.Capture.stderr_text()?.is_empty() { return false }
+        }
+        let after = inspect(path)?
+        if !matches_import(after, true) { return false }
+        if (committed || attempt > 0) && after != previous { return false }
+        previous = move after
+    }
+    true
 }
 
 // Test child. The parent supplies a disposable working directory, then
-// terminates us while stdin is still open, without a submission reply.
+// terminates us while stdin is still open, before the reply.
 pub fn pause_at_commit() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } fails { bsqlite.Error, Rejection, std.sys.IoError, std.Malformed } {
     let args = std.os.args()
-    let path = "marrow-drill.db"
     let guest = args.len() == 2 && args[0] == "guest" && std.sys.Fs.exists("/marrow-guest")?
     let phase = if guest { args[1].clone() } else if args.len() == 1 { args[0].clone() } else { return 2 }
-    let pair = phase == "pair-before" || phase == "pair-after"
+    let importing = phase == "import-before" || phase == "import-after"
+    let profile = if guest { "/vault" } else { "." }
+    let path = if importing { "$profile/marrow-lab.db" } else { "marrow-drill.db" }
     let publishing = phase == "proposal-before" || phase == "proposal-after" || phase == "proposal-partial" || phase == "proposal-synced"
     let dest = "vault/Proposal.md"
     let signal = if guest { "cut-$phase\n" } else { "!" }
     if guest {
-        if phase == "read-pair-before" || phase == "read-pair-after" {
-            if !replay_pair(path, phase == "read-pair-after")? { return 3 }
+        if phase == "read-import-before" || phase == "read-import-after" {
+            if !replay_import(profile, phase == "read-import-after")? { return 3 }
             return pause_writer("verified-$phase\n")?
         }
         if phase.starts_with("read-proposal-") {
@@ -61,7 +106,7 @@ pub fn pause_at_commit() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } 
             return pause_writer("verified-$phase\n")?
         }
         if publishing { seed_transfer(path)? }
-        else if pair { initialize(path, "00000000000000000000000000000002")? }
+        else if importing { seed_import(profile)? }
         else if phase == "before" || phase == "after" {
             initialize(path, "00000000000000000000000000000001")?
             let _ = transact(path, .OpenPad)?
@@ -69,7 +114,7 @@ pub fn pause_at_commit() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } 
         }
     }
     let history = phase == "history-before" || phase == "history-after"
-    if !publishing && !pair && !history && phase != "before" && phase != "after" { return 2 }
+    if !publishing && !importing && !history && phase != "before" && phase != "after" { return 2 }
     if !std.sys.Fs.exists(path)? { return 2 }
     let db = bsqlite.Database.open_rw(path)?
     defer bsqlite.Database.close(move db)
@@ -101,8 +146,13 @@ pub fn pause_at_commit() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } 
         let (review,added) = prepare_sync(mut owner,.New,0,"","history.json")?
         if !added { return 3 }
         append_history(mut db,review)?
-    } else if pair {
-        if !stage_selected(mut db, APPROVED)? { return 3 }
+    } else if importing {
+        let _ = db.exec("BEGIN IMMEDIATE")?
+        let owner = recover(mut db)?
+        if !matches_import(owner, false) { return 3 }
+        let .Some(bundle) = read_bundle("$profile/snapshots.json") ?? { return 3 } else { return 3 }
+        if bundle != drill_bundle() || !valid_bundle(bundle, owner.account) { return 3 }
+        if append_snapshots(mut db, mut owner, bundle)? != [2, 3] { return 3 }
     } else {
         let o = recover(mut db)?
         let .Some(pad) = active_pad(o) else { return 3 }

@@ -44,17 +44,17 @@ test "terminate pad snapshot and history writers around commit and proposal writ
         for phase in ["proposal-partial", "proposal-before", "proposal-after", "proposal-occupied"] {
             interrupted_proposal(binary, dir.join(phase)?, phase)?
         }
-        for phase in ["before", "after", "pair-before", "pair-after", "history-before", "history-after"] {
-            let pair = phase.starts_with("pair-")
+        for phase in ["before", "after", "import-before", "import-after", "history-before", "history-after"] {
+            let importing = phase.starts_with("import-")
             let history = phase.starts_with("history-")
             let profile = dir.join(phase)?
-            let path = std.path.join(profile, "marrow-drill.db")
+            let path = std.path.join(profile, if importing { "marrow-lab.db" } else { "marrow-drill.db" })
             if history {
                 initialize(path,RECEIVER)?
                 let packet = HistoryFile { version: 1,source: SENDER,destination: RECEIVER,
                     history: Replica { draft: ROOT_ID,revisions: [branch_delivery(.Root),branch_delivery(.East)] } }
                 std.sys.write_text("$profile/history.json",std.json.encode(packet))?
-            } else if pair { initialize(path, "00000000000000000000000000000002")? }
+            } else if importing { seed_import(profile)? }
             else {
                 fixture_profile(path)?
                 let _ = transact(path, .OpenPad)?
@@ -84,8 +84,8 @@ test "terminate pad snapshot and history writers around commit and proposal writ
                 std.sys.Process.kill(child.pid().to_u64(), std.sys.SIGKILL)?
                 assert child.wait_within(5000000000)? == .Some(.Signal(9))
             }
-            if pair {
-                assert replay_pair(path, phase == "pair-after")?
+            if importing {
+                assert replay_import(profile, phase == "import-after")?
                 continue
             }
             let recovered = inspect(path)?
